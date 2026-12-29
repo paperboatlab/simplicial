@@ -1,5 +1,5 @@
-// What the pin blocks share: the pins of an Arduino Uno that a setting may name (0 and 1 are the line to the computer),
-// the look of their plates, and how one runs in a simulation.
+// What the pin blocks share: a setting that names a board's pin, the look of their plates, and how one runs in a
+// simulation and in a written program.
 #pragma once
 
 #include <functional>
@@ -9,19 +9,17 @@
 #include <utility>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include <paperboat/toolkit/code.hpp>
 #include <paperboat/toolkit/registry.hpp>
 
-namespace paperboat::toolkit::blocks_for_arduino {
+namespace paperboat::toolkit::pins {
 
-inline const std::vector<std::string> kAnalogPins = {"A0", "A1", "A2", "A3", "A4", "A5"};
-inline const std::vector<std::string> kDigitalPins = {"2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"};
-inline const std::vector<std::string> kPwmPins = {"3", "5", "6", "9", "10", "11"};
-inline const std::vector<std::string> kInterruptPins = {"2", "3"};  // where an encoder's A can be
-
-// A setting that names one of `pins`, which a target lists under `kind` (targets/<name>.toml).
-inline ParamDef pin(std::string id, std::string kind, const std::vector<std::string>& pins, std::string at) {
-  return {.id = std::move(id), .type = "enum", .default_text = std::move(at), .options = pins, .pins = std::move(kind)};
+// A setting that names a pin of the board's list `list`. Which pins there are, the flow's board says: the page offers
+// them, and gives a new block a free one.
+inline ParamDef pin(std::string id, std::string list) {
+  return {.id = std::move(id), .type = "text", .pins = std::move(list)};
 }
 
 // A block of a pin: its plate shows `drawing` (primitives of view.icon) over `words`, its pins.
@@ -29,7 +27,7 @@ inline Template pin_block(std::string type, std::string label, std::string descr
                           std::vector<PortDef> outputs, std::vector<ParamDef> params, const std::string& drawing,
                           const std::string& words) {
   Template t;
-  t.name = "blocks-for-arduino/" + type;
+  t.name = "pins/" + type;
   t.def.type = std::move(type);
   t.def.label = std::move(label);
   t.def.kind = Kind::Function;
@@ -65,12 +63,15 @@ decltype(Template::make) once_per_step(F value) {
 }
 
 // ---- in a written program -----------------------------------------------------------------------------------------
-// A block writes only its own text: a pin is the list's own word for it, chosen by the setting.
+// A block writes only its own text: a pin is the board's own word for it (Code::pin).
 
 // Gives `reading` at `port`, read once a step: a solver asks in between, and is given what was read.
 inline void read_once(Code& c, std::string_view port, const std::string& reading) {
   const std::string sample = c.sampling();
-  if (sample.empty()) return c.out(port, reading);
+  if (sample.empty()) {
+    c.out(port, reading);
+    return;
+  }
   const std::string held = c.object("float", "0.0f");
   c.out(port, sample + " ? (" + held + " = " + reading + ") : " + held);
 }
@@ -90,4 +91,4 @@ inline double zero_to_one(double x) { return x > 0 ? (x < 1 ? x : 1) : 0; }
 // A switch: on above a half.
 inline double on_or_off(double x) { return x > 0.5 ? 1 : 0; }
 
-}  // namespace paperboat::toolkit::blocks_for_arduino
+}  // namespace paperboat::toolkit::pins

@@ -1,11 +1,10 @@
-// What the toolkit's tests share: the toolkit compiled in, beside Simplicial's own blocks, and a flow's JSON.
+// What the pin blocks' tests share: Simplicial's blocks, and a flow's JSON.
 #pragma once
 
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "paperboat/toolkit/blocks-for-arduino.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 
 namespace rig {
@@ -14,11 +13,7 @@ namespace tk = paperboat::toolkit;
 using json = nlohmann::json;
 
 inline const tk::Registry& compiled_in() {
-  static const tk::Registry registry = [] {
-    tk::Registry r = tk::builtins();
-    tk::blocks_for_arduino::register_blocks_for_arduino(r);
-    return r;
-  }();
+  static const tk::Registry registry = tk::builtins();
   return registry;
 }
 

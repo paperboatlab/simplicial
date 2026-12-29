@@ -129,6 +129,11 @@
             },
             "default": {
               "type": "string"
+            },
+            "pins": {
+              "type": "string",
+              "enum": ["analog", "digital", "pwm", "interrupt"],
+              "description": "A text that names a pin of a board: the list of TargetDef.pins that holds the ones to offer. Absent: no pin."
             }
           }
         },

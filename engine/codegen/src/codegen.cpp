@@ -130,7 +130,8 @@ struct Place {
 // A run's graph, with each output's name and what feeds each input.
 struct Flow {
   const Graph& g;
-  std::map<PortRef, std::string> names;  // of the program's blocks' outputs
+  std::map<PortRef, std::string> names;     // of the program's blocks' outputs
+  const toolkit::Target* board = nullptr;  // the program is for, when it is for one
 
   static bool out_of_run(const Node& n) { return n.commented && n.comment_mode == "out"; }
   static bool passes(const Node& n) { return n.commented && n.comment_mode == "through"; }
@@ -233,6 +234,20 @@ void check_step(const toolkit::Target& board, double dt, bool upload) {
                                ", and this flow's is " + seconds(dt));
 }
 
+// The pin a flow's block has for setting `p`: "" for none.
+std::string pin_of(const toolkit::Config& config, const toolkit::ParamDef& p) {
+  const auto it = config.find(p.id);
+  return it == config.end() ? p.default_text : it->second;
+}
+
+// Why the board's list for setting `p` hasn't `pin`; "" when it has.
+std::string unlisted(const toolkit::Target& board, const toolkit::ParamDef& p, const std::string& pin) {
+  const auto* list = board.pins.of(p.pins);
+  if (list && std::ranges::find(*list, pin) != list->end()) return {};
+  const std::string kind = p.pins == "digital" ? "" : (p.pins == "pwm" ? "PWM" : p.pins) + " ";
+  return "the " + board.short_name + " has no " + kind + "pin " + pin;
+}
+
 // Each pin a block is put on is one the board has and can give here, and no two settings have the same one.
 void check_pins(const toolkit::Target& board, const std::vector<const Node*>& blocks) {
   std::set<std::string> types;
@@ -242,18 +257,10 @@ void check_pins(const toolkit::Target& board, const std::vector<const Node*>& bl
     const auto [params, config] = n->entry->settings(n->params, n->text);
     for (const auto& p : n->def.params) {
       if (p.pins.empty() || (!p.if_param.empty() && toolkit::get_or(params, p.if_param) == 0)) continue;
-      const double at = toolkit::get_or(params, p.id, -1);
-      if (!(at >= 0 && at < static_cast<double>(p.options.size()))) continue;  // the block's own code refuses it
-      const std::string& pin = p.options[static_cast<std::size_t>(at)];
       const auto refuse = [&](const std::string& why) { throw ProgramError(n->id, n->id + ": " + why); };
-      const auto& pins = p.pins == "analog"    ? board.pins.analog
-                         : p.pins == "digital" ? board.pins.digital
-                         : p.pins == "pwm"     ? board.pins.pwm
-                                               : board.pins.interrupt;
-      if (std::ranges::find(pins, pin) == pins.end()) {
-        const std::string kind = p.pins == "digital" ? "" : (p.pins == "pwm" ? "PWM" : p.pins) + " ";
-        refuse("the " + board.short_name + " has no " + kind + "pin " + pin);
-      }
+      const std::string pin = pin_of(config, p);
+      if (pin.empty()) refuse("pick a pin for it");
+      if (const auto why = unlisted(board, p, pin); !why.empty()) refuse(why);
       for (const auto& taken : board.pins.taken)
         if (std::ranges::find(taken.pins, pin) != taken.pins.end() && (taken.of.empty() || taken.of == p.pins) &&
             (taken.by.empty() || types.contains(taken.by)))
@@ -331,6 +338,18 @@ class BlockCode final : public toolkit::Code {
     if (def == node_.def.params.end() || !(at >= 0 && at < static_cast<double>(def->options.size())))
       throw std::invalid_argument(std::string(param) + " is none of its choices");
     return static_cast<std::size_t>(at);
+  }
+
+  std::string pin(std::string_view param) const override {
+    const auto def = std::ranges::find(node_.def.params, param, &toolkit::ParamDef::id);
+    if (def == node_.def.params.end() || def->pins.empty())
+      throw std::invalid_argument(std::string(param) + " is no pin");
+    if (!flow_.board) throw std::invalid_argument("a pin is a board's: pick one under Runs on");
+    const auto* list = flow_.board->pins.of(def->pins);
+    const std::string wanted = pin_of(config_, *def);
+    if (list)
+      if (const auto found = std::ranges::find(*list, wanted); found != list->end()) return *found;  // the board's word
+    throw std::invalid_argument(unlisted(*flow_.board, *def, wanted));
   }
 
   std::string out(std::string_view port, const std::string& expression) override {
@@ -575,8 +594,16 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   }
 
   const json by_name = toolkit::Variables(variables).values();  // the run took them, so they hold
-  Flow flow{.g = g, .names = {}};
-  Names names(board ? board->target.library.reserved : std::vector<std::string>{});
+  Flow flow{.g = g, .names = {}, .board = board ? &board->target : nullptr};
+  // the board's own names, and its pins': a program writes a pin as the target names it
+  std::vector<std::string> theirs;
+  if (board) {
+    theirs = board->target.library.reserved;
+    for (const auto* list : {&board->target.pins.analog, &board->target.pins.digital, &board->target.pins.pwm,
+                             &board->target.pins.interrupt})
+      theirs.insert(theirs.end(), list->begin(), list->end());
+  }
+  Names names(theirs);
   std::vector<const Node*> blocks, monitors;
   const std::set<std::string> own = pids_fed_by_samples(g, flow, kinds);
   std::size_t states = 0, integrated = 0;

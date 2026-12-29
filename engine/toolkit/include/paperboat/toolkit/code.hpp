@@ -13,7 +13,8 @@
 //
 // What a flow file says never goes into the program as it is (a file may come from someone else, and the program is
 // built on the reader's computer). A block writes its own C++ and what Code gives it, never the text of a setting: a
-// number goes in through value() or literal(), a choice as the block's own C++ for each choice it declares.
+// number goes in through value() or literal(), a choice as the block's own C++ for each choice it declares, a pin
+// through pin().
 
 #include <cstddef>
 #include <string>
@@ -52,6 +53,9 @@ class Code {
   // Which of the choices the block declares for `param` the flow has: its place among them. Refused when it is none
   // of them, so a block's C++ for a choice is its own.
   virtual std::size_t choice(std::string_view param) const = 0;
+  // The pin the setting `param` names (ParamDef::pins), for the program to write as it is: the board's target lists it
+  // for that setting. Refused otherwise, so nothing else of a flow's file reaches the program this way.
+  virtual std::string pin(std::string_view param) const = 0;
 
   // What the block gives at `port`, as a line in its place in the step: the name it has there, which an after() line
   // may read.

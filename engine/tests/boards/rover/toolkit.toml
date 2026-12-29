@@ -1,0 +1,4 @@
+# A made-up board, the Rover Mk2: an example of a board's package to copy, and the second board of Simplicial's tests.
+# docs/technical/boards.md says what each file is. It has no blocks of its own: Simplicial's pin blocks take its pins.
+name = "rover"
+version = "0.1.0"

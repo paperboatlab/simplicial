@@ -80,6 +80,16 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
   target_compile_definitions(paperboat_codegen_tests
     PRIVATE PAPERBOAT_CXX="${CMAKE_CXX_COMPILER}" PAPERBOAT_CODEGEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/codegen"
             PAPERBOAT_PROGRAM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../codegen/program")
+  # The pin blocks: on their stand-ins, and written and built for a board's package (PAPERBOAT_TEST_BOARD, or the made-up
+  # board in boards/rover; docs/technical/boards.md). Its programs are built and run by POSIX's shell.
+  if(TARGET paperboat_boards)
+    add_executable(paperboat_pins_tests pins_blocks_test.cpp $<$<NOT:$<BOOL:${WIN32}>>:pins_code_test.cpp>)
+    target_link_libraries(paperboat_pins_tests
+      PRIVATE paperboat::codegen paperboat::boards Catch2::Catch2WithMain paperboat_warnings)
+    target_compile_definitions(paperboat_pins_tests
+      PRIVATE PAPERBOAT_CXX="${CMAKE_CXX_COMPILER}" PAPERBOAT_AR="${CMAKE_AR}" PINS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+              PAPERBOAT_PROGRAM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../codegen/program")
+  endif()
 endif()
 if(PAPERBOAT_CORE_ONLY)
   if(TARGET paperboat_codegen_tests)
@@ -94,6 +104,9 @@ endif()
 include(Catch)
 catch_discover_tests(paperboat_core_tests)
 catch_discover_tests(paperboat_codegen_tests)
+if(TARGET paperboat_pins_tests)
+  catch_discover_tests(paperboat_pins_tests)
+endif()
 catch_discover_tests(paperboat_plugin_module_tests)
 endif()
 

@@ -274,6 +274,8 @@ tk::Target a_board(std::size_t signals) {
   board.short_name = "Mk2";
   board.signals = signals;
   board.step = {.min = 0.001, .max = 60, .unit = 0.001, .run_max = 60};
+  // the pins the stand-in blocks for hardware below are on
+  board.pins = {.analog = {"A0", "A1"}, .digital = {"2", "3", "12", "13"}, .pwm = {"3", "9"}, .interrupt = {"2", "3"}};
   return board;
 }
 
@@ -556,34 +558,29 @@ struct PinStandIn final : tk::Block {
 const tk::Catalog& with_pins() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    const auto pin = [](std::string id, std::string pins, std::vector<std::string> options) {
-      return tk::ParamDef{.id = std::move(id),
-                          .type = "enum",
-                          .default_text = options.front(),
-                          .options = options,
-                          .pins = std::move(pins)};
+    const auto pin = [](std::string id, std::string pins, std::string at) {
+      return tk::ParamDef{.id = std::move(id), .type = "text", .default_text = std::move(at), .pins = std::move(pins)};
     };
     auto sense = tk::define_block<PinStandIn<false>>("f", {.type = "sense",
                                                            .label = "Analog pin",
                                                            .inputs = {{.id = "sim", .stand_in = true}},
                                                            .outputs = {{"y"}},
-                                                           .params = {pin("pin", "analog", {"A0", "A1", "A7"})}});
+                                                           .params = {pin("pin", "analog", "A0")}});
     sense.code = [](tk::Code& c) {
       // its stand-in has no wire in a program: one that had it would not build
-      c.out("y", c.wired("sim") ? c.in("sim") + " + no_such" : "analogIn(" + std::to_string(c.choice("pin")) + ")");
+      c.out("y", c.wired("sim") ? c.in("sim") + " + no_such" : "analogIn(" + c.pin("pin") + ")");
     };
     r.add(std::move(sense));
     auto drive = tk::define_block<PinStandIn<true>>("f", {.type = "drive",
                                                           .label = "PWM pin",
                                                           .inputs = {{"u"}},
                                                           .outputs = {{.id = "sim", .stand_in = true}},
-                                                          .params = {pin("pin", "pwm", {"3", "9", "4"})}});
+                                                          .params = {pin("pin", "pwm", "3")}});
     drive.code = [](tk::Code& c) {
-      static const char* const pins[] = {"3", "9", "4"};
       c.out("sim", c.in("u"));
       const std::string sample = c.sampling();
-      c.after((sample.empty() ? std::string() : "if (" + sample + ") ") + "pwmOut(" + pins[c.choice("pin")] + ", " +
-              c.in("u") + ");");
+      c.after((sample.empty() ? std::string() : "if (" + sample + ") ") + "pwmOut(" + c.pin("pin") + ", " + c.in("u") +
+              ");");
     };
     r.add(std::move(drive));
     auto two = tk::define_block<PinStandIn<false>>(
@@ -591,7 +588,7 @@ const tk::Catalog& with_pins() {
               .label = "Two pins",
               .inputs = {{.id = "sim", .stand_in = true}},
               .outputs = {{"y"}},
-              .params = {pin("a", "interrupt", {"2", "3", "4"}), pin("b", "digital", {"3", "2", "4"})}});
+              .params = {pin("a", "interrupt", "2"), pin("b", "digital", "3")}});
     two.code = [](tk::Code& c) { c.out("y", "0.0f"); };
     r.add(std::move(two));
     return r;
@@ -607,8 +604,11 @@ core::Station pin_station() {
   return spec;
 }
 
+// For `board`, or one with their pins.
 core::Program on_pins(const json& graph, const core::RunSettings& settings, const core::ProgramBoard* board = nullptr) {
-  return core::write_program(pin_station(), graph, settings, nullptr, nullptr, {}, board);
+  static const tk::Target any = a_board(28);
+  static const core::ProgramBoard own{.target = any};
+  return core::write_program(pin_station(), graph, settings, nullptr, nullptr, {}, board ? board : &own);
 }
 
 bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
@@ -623,10 +623,10 @@ const tk::Catalog& with_lamp() {
          .label = "Lamp pin",
          .inputs = {{"u"}},
          .outputs = {{"y"}},
-         .params = {{.id = "pin", .type = "enum", .default_text = "13", .options = {"13", "12"}, .pins = "digital"},
+         .params = {{.id = "pin", .type = "text", .default_text = "13", .pins = "digital"},
                     {.id = "sample_time", .default_value = 0.0, .unit = "s"}}});
     lamp.code = [](tk::Code& c) {
-      const std::string pin = c.choice("pin") == 0 ? "13" : "12";
+      const std::string pin = c.pin("pin");
       c.setup("outputPin(" + pin + ");");
       c.out("y", c.in("u"));
       const std::string sample = c.sampling();
@@ -698,7 +698,12 @@ TEST_CASE("A block for hardware has its line of setup(), and once a step its own
     watch(graph, {"it.y"});
     return graph;
   };
-  const auto with = [&](const std::string& pin) { return core::write_program(spec, lit(pin, 0), spec.run); };
+  const tk::Target target = a_board(28);
+  const core::ProgramBoard board{.target = target};
+  const auto write = [&](const json& graph) {
+    return core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &board);
+  };
+  const auto with = [&](const std::string& pin) { return write(lit(pin, 0)); };
   const auto program = with("13");
   CHECK(program.sketch.find("void setup() {\n  outputPin(13);\n  computer.begin(") != std::string::npos);
   CHECK(program.sketch.find("\n  if (sample) digitalOut(13, rise > 0.5f);\n") != std::string::npos);
@@ -710,7 +715,7 @@ TEST_CASE("A block for hardware has its line of setup(), and once a step its own
   CHECK(built.back().at(0) > 0.9);
 
   // with a sample time of its own, what it writes runs at its hits, though its code asks nothing about them
-  const auto slow = core::write_program(spec, lit("13", 0.05), spec.run);
+  const auto slow = write(lit("13", 0.05));
   CHECK(slow.sketch.find("static simplicial::Every every_5(5, 0);") != std::string::npos);
   CHECK(slow.sketch.find("\n  if (sample && every_5.now) it_held = rise;\n") != std::string::npos);
   CHECK(slow.sketch.find("\n  if (every_5.now) {\n    if (sample) digitalOut(13, rise > 0.5f);\n  }\n") !=
@@ -1333,7 +1338,7 @@ TEST_CASE("What only feeds a stand-in is left out of the program") {
   CHECK_FALSE(has(program.sketch, "boost"));
   CHECK_FALSE(has(program.sketch, "motor"));
   CHECK_FALSE(has(program.sketch, "state["));  // the model's states aren't the program's
-  CHECK(has(program.sketch, "const float back = analogIn(0);"));
+  CHECK(has(program.sketch, "const float back = analogIn(A0);"));
   CHECK(has(program.sketch, "const float error = go - back;"));
   CHECK(has(program.sketch, "pwmOut(3, error);"));
   const auto built = build_and_run(program, 100);

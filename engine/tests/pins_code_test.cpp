@@ -1,8 +1,12 @@
-// The pin blocks' C++ in a written program (core/codegen.hpp): built with this computer's compiler against the board's
-// own header (board/simplicial.h), with board/host_board.cpp playing the board. The pins and sensors give, step by step,
-// what the simulation's stand-ins give, and the program must do what the simulation does: the same signals, and on the
-// pins what the output blocks' stand-ins show. BLOCKS_PROGRAMS names a folder: the programs the emulator runs
-// (tests/test_sim.cpp at the repository's root) are written into it.
+// The pin blocks' C++ in a written program (codegen/codegen.hpp), for a board's package: the one PAPERBOAT_TEST_BOARD
+// names (its folder), else the made-up board in boards/rover. Whoever brings a board runs this and sees what it lacks
+// (docs/technical/boards.md). Each block's program is
+// - built with this computer's compiler against boards/host/simplicial.h, with boards/host_board.cpp playing the
+//   board: the pins and sensors give, step by step, what the simulation's stand-ins give, and the program must do what
+//   the simulation does, the same signals, and on the pins what the output blocks' stand-ins show;
+// - built for the board by its target's commands with its library, so that a function the library lacks shows. The
+//   tools are in the folder PAPERBOAT_TEST_TOOLS names, one folder each; the made-up board's are this computer's.
+// PAPERBOAT_TEST_PROGRAMS names a folder: two whole programs are written into it, for a package's own tests to run.
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -22,14 +27,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include "boards/rig.hpp"
 #include "paperboat/boards/board_build.hpp"
-#include "paperboat/core/codegen.hpp"
+#include "paperboat/codegen/codegen.hpp"
 #include "paperboat/core/executor.hpp"
 #include "paperboat/toolkit/target.hpp"
-#include "paperboat/toolkit/wasm_plugin.hpp"
-#include "rig.hpp"
 
 namespace core = paperboat::core;
+namespace tk = paperboat::toolkit;
 using rig::flow;
 using rig::json;
 using rig::node;
@@ -39,6 +44,84 @@ using rig::Wires;
 namespace {
 
 constexpr double kStep = 0.01;
+
+std::string read(const std::filesystem::path& path) {
+  std::ostringstream out;
+  out << std::ifstream(path).rdbuf();
+  return out.str();
+}
+
+// The package under test, and every board it has a target for.
+std::filesystem::path package_folder() {
+  const char* named = std::getenv("PAPERBOAT_TEST_BOARD");
+  return named && *named ? std::filesystem::path(named) : std::filesystem::path(PINS_TESTS_DIR) / "boards" / "rover";
+}
+
+std::vector<tk::Target> boards() {
+  const std::filesystem::path folder = std::filesystem::canonical(package_folder());
+  std::vector<std::filesystem::path> files;
+  for (const auto& entry : std::filesystem::directory_iterator(folder / "targets"))
+    if (entry.path().extension() == ".toml") files.push_back(entry.path());
+  std::ranges::sort(files);
+  std::vector<tk::Target> out;
+  for (const auto& file : files)
+    out.push_back(tk::read_target(read(file), folder.filename().string(), file.stem().string(), folder));
+  REQUIRE_FALSE(out.empty());
+  return out;
+}
+
+// Pins of a board for a flow's blocks, as the page gives a new block a free one. `types`: the flow's blocks, as some
+// pins are only taken while one of a type is there.
+class Free {
+ public:
+  Free(const tk::Target& board, std::set<std::string> types) : board_(board), types_(std::move(types)) {}
+
+  // `preferred` when the board's `list` has it free, else the first free one of the list.
+  std::string take(const std::string& list, const std::string& preferred = {}) {
+    const std::vector<std::string>& pins = *board_.pins.of(list);
+    std::vector<std::string> tried = {preferred};
+    tried.insert(tried.end(), pins.begin(), pins.end());
+    for (const std::string& pin : tried)
+      if (std::ranges::find(pins, pin) != pins.end() && !used_.contains(pin) && !taken(pin, list)) {
+        used_.insert(pin);
+        return pin;
+      }
+    FAIL("the " << board_.short_name << " has no " << list << " pin left for the test");
+    return {};
+  }
+
+ private:
+  bool taken(const std::string& pin, const std::string& list) const {
+    return std::ranges::any_of(board_.pins.taken, [&](const tk::Target::Taken& t) {
+      return std::ranges::find(t.pins, pin) != t.pins.end() && (t.of.empty() || t.of == list) &&
+             (t.by.empty() || types_.contains(t.by));
+    });
+  }
+
+  const tk::Target& board_;
+  std::set<std::string> types_, used_;
+};
+
+// The number the test's board knows each pin by: a pin that is a number is that one, a name gets one of its own, which
+// pin_names.h defines for the program.
+struct Numbers {
+  std::map<std::string, int> of;
+  std::string header = "#pragma once\n#include <stdint.h>\n";
+  explicit Numbers(const tk::Target& board) {
+    int next = 100;
+    for (const auto* list : {&board.pins.analog, &board.pins.digital, &board.pins.pwm, &board.pins.interrupt})
+      for (const std::string& pin : *list) {
+        if (of.contains(pin)) continue;
+        if (pin.find_first_not_of("0123456789") == std::string::npos) {
+          of[pin] = std::stoi(pin);
+        } else {
+          header += "const uint8_t " + pin + " = " + std::to_string(next) + ";\n";
+          of[pin] = next++;
+        }
+      }
+  }
+  std::string at(const std::string& pin) const { return std::to_string(of.at(pin)); }
+};
 
 core::Station station(const rig::tk::Catalog& catalog, const std::string& solver) {
   core::Station s{.engine = "test", .catalog = &catalog, .run = {.dt = kStep, .duration = 2, .real_time = false}};
@@ -72,12 +155,6 @@ Shown simulate(const json& graph, const core::Station& spec) {
 
 std::string quoted(const std::filesystem::path& path) { return "'" + path.string() + "'"; }
 
-std::string read(const std::filesystem::path& path) {
-  std::ostringstream out;
-  out << std::ifstream(path).rdbuf();
-  return out.str();
-}
-
 void shell(const std::string& command, const std::filesystem::path& log) {
   const int status = std::system((command + " > " + quoted(log) + " 2>&1").c_str());
   INFO(command);
@@ -90,13 +167,19 @@ struct Ran {
   std::vector<std::map<std::string, double>> steps;  // what host_board printed after each
 };
 
-// The program built as the Arduino app builds it (gnu++11) and as C++17, warnings as errors and no C++ library, then
-// run with `table` for `steps` steps.
-Ran build_and_run(const std::string& sketch, const std::map<std::string, std::vector<double>>& table, long steps) {
-  std::string name = (std::filesystem::temp_directory_path() / "blocks-for-arduino-XXXXXX").string();
+std::filesystem::path temporary() {
+  std::string name = (std::filesystem::temp_directory_path() / "paperboat-pins-XXXXXX").string();
   REQUIRE(mkdtemp(name.data()));
-  const std::filesystem::path dir = name, board = BLOCKS_BOARD_DIR, tests = BLOCKS_TESTS_DIR;
+  return name;
+}
+
+// The program built as gnu++11 and as C++17, warnings as errors and no C++ library, then run with `table` for `steps`
+// steps.
+Ran build_and_run(const std::string& sketch, const Numbers& pins,
+                  const std::map<std::string, std::vector<double>>& table, long steps) {
+  const std::filesystem::path dir = temporary(), tests = PINS_TESTS_DIR;
   std::ofstream(dir / "sketch.cpp") << sketch;
+  std::ofstream(dir / "pin_names.h") << pins.header;
   {
     std::ofstream out(dir / "table");
     out.precision(9);
@@ -107,12 +190,13 @@ Ran build_and_run(const std::string& sketch, const std::map<std::string, std::ve
     }
   }
   INFO(sketch);
-  const std::string cxx = quoted(PAPERBOAT_CXX) + " -O2 -ffp-contract=off -I" + quoted(board);
+  const std::string cxx = quoted(PAPERBOAT_CXX) + " -O2 -ffp-contract=off -I" + quoted(dir) + " -I" +
+                          quoted(tests / "boards" / "host");
   for (const char* standard : {"c++17", "gnu++11"})
     shell(cxx + " -std=" + standard + " -Wall -Wextra -Werror -Wno-unused-variable -Wdouble-promotion -nostdinc++ -I" +
               quoted(PAPERBOAT_PROGRAM_DIR) + " -c " + quoted(dir / "sketch.cpp") + " -o " + quoted(dir / "sketch.o"),
           dir / "log");
-  shell(cxx + " -std=c++17 " + quoted(dir / "sketch.o") + " " + quoted(tests / "board" / "host_board.cpp") + " -o " +
+  shell(cxx + " -std=c++17 " + quoted(dir / "sketch.o") + " " + quoted(tests / "boards" / "host_board.cpp") + " -o " +
             quoted(dir / "program"),
         dir / "log");
   shell(quoted(dir / "program") + " " + quoted(dir / "table") + " " + std::to_string(steps), dir / "out");
@@ -141,13 +225,28 @@ struct Input {
   bool low = false;
 };
 
-// `graph` simulated, written, built and run with the board's inputs given what the simulation's blocks gave, and its
-// outputs (`pins`: what is on a pin, and the scope on that block's stand-in) held against the simulation.
-void compare(const json& graph, const std::string& solver, const std::vector<Input>& inputs,
-             const std::map<std::string, std::string>& pins, const std::set<std::string>& setup) {
+core::Program write(const json& graph, const std::string& solver, const tk::Target& board) {
+  static const tk::Catalog catalog = rig::catalog_of(rig::compiled_in());
+  const auto spec = station(catalog, solver);
+  const core::ProgramBoard on{board};
+  return core::write_program(spec, graph, spec.run, nullptr, nullptr, "the pin blocks' test", &on);
+}
+
+// A flow of pin blocks on a board's pins, and what the test's board is to see of it.
+struct Bench {
+  json graph;
+  std::vector<Input> inputs;
+  std::map<std::string, std::string> pins;  // what is on a pin, and the scope on that block's stand-in
+  std::set<std::string> setup;              // what is asked of the board before the first step
+};
+
+// The flow simulated, written, built and run with the board's inputs given what the simulation's blocks gave, and its
+// outputs held against the simulation.
+void compare(const Bench& bench, const std::string& solver, const tk::Target& board) {
+  const auto& [graph, inputs, pins, setup] = bench;
   const auto catalog = rig::catalog_of(rig::compiled_in());
   const auto spec = station(catalog, solver);
-  const auto program = core::write_program(spec, graph, spec.run, nullptr, nullptr, "the toolkit's test");
+  const auto program = write(graph, solver, board);
   const Shown shown = simulate(graph, spec);
   const auto steps = std::lround(spec.run.duration / kStep);
 
@@ -158,7 +257,7 @@ void compare(const json& graph, const std::string& solver, const std::vector<Inp
       for (double& v : values) v = 1 - v;
     table[in.name] = std::move(values);
   }
-  const Ran ran = build_and_run(program.sketch, table, steps);
+  const Ran ran = build_and_run(program.sketch, Numbers(board), table, steps);
   INFO(program.sketch);
 
   // the pins are set up before the computer is listened to and the steps start
@@ -174,13 +273,13 @@ void compare(const json& graph, const std::string& solver, const std::vector<Inp
     INFO("at " << static_cast<double>(k) * kStep << " s");
     for (std::size_t i = 0; i < program.signals.size(); ++i) {
       INFO("what " << program.signals[i].first << " shows");
-      const double simulated = shown.at(program.signals[i].first).at(k), board = step.at("sig" + std::to_string(i));
-      if (!near(simulated, board)) FAIL("simulated " << simulated << ", the program " << board);
+      const double simulated = shown.at(program.signals[i].first).at(k), got = step.at("sig" + std::to_string(i));
+      if (!near(simulated, got)) FAIL("simulated " << simulated << ", the program " << got);
     }
     for (const auto& [pin, seen_by] : pins) {
       INFO("on " << pin);
-      const double simulated = shown.at(seen_by).at(k), board = step.at(pin);
-      if (!near(simulated, board)) FAIL("simulated " << simulated << ", on the pin " << board);
+      const double simulated = shown.at(seen_by).at(k), got = step.at(pin);
+      if (!near(simulated, got)) FAIL("simulated " << simulated << ", on the pin " << got);
     }
     for (const auto& in : inputs) {  // once a step, also where the solver asks in between
       INFO(in.name);
@@ -189,96 +288,147 @@ void compare(const json& graph, const std::string& solver, const std::vector<Inp
   }
 }
 
-// Every pin block with a source on its stand-in, its values leaving its range. The sources are Steps, which a program
-// can hold (a wave reads the time between two steps, which it can't yet); they integrate nothing.
-struct Bench {
-  json nodes;
-  Wires wires;
-  std::vector<Input> inputs;
-  std::map<std::string, std::string> pins;
-  std::set<std::string> setup;
-};
-
-Bench bench() {
-  Bench b;
-  b.nodes = {node("volts", "step", {{"at", 0.5}, {"value", 1.3}}),
-             node("low", "constant", {{"value", -0.2}}),
-             node("swing", "sum", {{"signs", "++"}}),
-             node("knob", "analog_in"),
-             node("dim", "pwm_out", {{"pin", "6"}}),
-             node("press", "step", {{"at", 0.3}, {"value", 1}}),
-             node("button", "digital_in", {{"pin", "7"}}),
-             node("lamp", "digital_out", {{"pin", "8"}}),
-             node("switch", "digital_in", {{"pin", "12"}, {"pull_up", false}}),
-             node("far", "step", {{"at", 0.4}, {"value", 1.4}}),
-             node("eye", "distance", {{"trigger", "4"}, {"echo", "5"}}),
-             node("degrees", "gain", {{"k", 200}}),
-             node("arm", "servo", {{"pin", "10"}}),
-             node("turning", "step", {{"at", 0.2}, {"value", 12}}),
-             node("shaft", "encoder", {{"b", "11"}, {"pulses", 20}}),
-             node("share", "gain", {{"k", 0.05}}),
-             node("drive", "pwm_out", {{"pin", "3"}}),
-             node("picture", "arduino_board")};
-  b.wires = {{"volts.y", "swing.a"},   {"low.y", "swing.b"},    {"swing.y", "knob.sim"},
-             {"knob.y", "dim.u"},      {"press.y", "button.sim"}, {"button.y", "lamp.u"},
-             {"press.y", "switch.sim"}, {"far.y", "eye.sim"},  {"eye.y", "degrees.u"},    {"degrees.y", "arm.u"},
-             {"turning.y", "shaft.sim"}, {"shaft.speed", "share.u"}, {"share.y", "drive.u"}};
-  for (const auto& [id, from] : std::vector<std::pair<std::string, std::string>>{{"s_knob", "knob.y"},
-                                                                                {"s_dim", "dim.sim"},
-                                                                                {"s_button", "button.y"},
-                                                                                {"s_lamp", "lamp.sim"},
-                                                                                {"s_switch", "switch.y"},
-                                                                                {"s_eye", "eye.y"},
-                                                                                {"s_arm", "arm.sim"},
-                                                                                {"s_angle", "shaft.angle"},
-                                                                                {"s_speed", "shaft.speed"},
-                                                                                {"s_drive", "drive.sim"}}) {
-    b.nodes.push_back(scope(id));
-    b.wires.push_back({from, id + ".a"});
+// A flow of `nodes` with `wires`, and a scope on each of `seen` named after it: "knob.y" is shown by s_knob_y.
+json scoped(json nodes, Wires wires, const std::vector<std::string>& seen) {
+  for (std::string from : seen) {
+    std::string id = "s_" + from;
+    std::ranges::replace(id, '.', '_');
+    nodes.push_back(scope(id));
+    wires.push_back({from, id + ".a"});
   }
-  b.inputs = {{"a14", "s_knob"},   {"d7", "s_button", true}, {"d12", "s_switch"},
-              {"metres4", "s_eye"}, {"angle2", "s_angle"},    {"speed2", "s_speed"}};
-  b.pins = {{"p6", "s_dim"}, {"d8", "s_lamp"}, {"s10", "s_arm"}, {"p3", "s_drive"}};
-  b.setup = {"pwm 6",     "input 7 pullup",    "output 8", "input 12 floating", "distance 4 5",
-             "servo 10",  "encoder 2 11 20",   "pwm 3"};
-  return b;
+  return flow(nodes, wires);
+}
+
+// Each pin block in a flow of its own, with a source on its stand-in or its input, its values leaving its range. The
+// sources are Steps and Constants, so that a program holds them.
+std::map<std::string, Bench> each_block(const tk::Target& board) {
+  const Numbers n(board);
+  const json swing = json::array({node("volts", "step", {{"at", 0.5}, {"value", 1.3}}),
+                                  node("low", "constant", {{"value", -0.2}}), node("swing", "sum", {{"signs", "++"}})});
+  const Wires swung = {{"volts.y", "swing.a"}, {"low.y", "swing.b"}};
+  const auto with = [](json nodes, const json& more) {
+    for (const auto& one : more) nodes.push_back(one);
+    return nodes;
+  };
+  const auto and_then = [](Wires wires, const Wires& more) {
+    wires.insert(wires.end(), more.begin(), more.end());
+    return wires;
+  };
+  const json press = node("press", "step", {{"at", 0.3}, {"value", 1}});
+  std::map<std::string, Bench> out;
+  {
+    const std::string pin = Free(board, {"analog_in"}).take("analog");
+    out["analog_in"] = {scoped(with(swing, json::array({node("knob", "analog_in", {{"pin", pin}})})),
+                               and_then(swung, {{"swing.y", "knob.sim"}}), {"knob.y"}),
+                        {{"a" + n.at(pin), "s_knob_y"}},
+                        {},
+                        {}};
+  }
+  {
+    const std::string pin = Free(board, {"pwm_out"}).take("pwm");
+    out["pwm_out"] = {scoped(with(swing, json::array({node("dim", "pwm_out", {{"pin", pin}})})),
+                             and_then(swung, {{"swing.y", "dim.u"}}), {"dim.sim"}),
+                      {},
+                      {{"p" + n.at(pin), "s_dim_sim"}},
+                      {"pwm " + n.at(pin)}};
+  }
+  for (const bool pull_up : {true, false}) {
+    const std::string pin = Free(board, {"digital_in"}).take("digital");
+    out[pull_up ? "digital_in" : "digital_in without its pull-up"] = {
+        scoped({press, node("button", "digital_in", {{"pin", pin}, {"pull_up", pull_up}})},
+               {{"press.y", "button.sim"}}, {"button.y"}),
+        {{"d" + n.at(pin), "s_button_y", pull_up}},
+        {},
+        {"input " + n.at(pin) + (pull_up ? " pullup" : " floating")}};
+  }
+  {
+    const std::string pin = Free(board, {"digital_out"}).take("digital");
+    out["digital_out"] = {scoped({press, node("lamp", "digital_out", {{"pin", pin}})}, {{"press.y", "lamp.u"}},
+                                 {"lamp.sim"}),
+                          {},
+                          {{"d" + n.at(pin), "s_lamp_sim"}},
+                          {"output " + n.at(pin)}};
+  }
+  {
+    const std::string pin = Free(board, {"servo"}).take("digital");
+    out["servo"] = {scoped(with(swing, {node("degrees", "gain", {{"k", 200}}), node("arm", "servo", {{"pin", pin}})}),
+                           and_then(swung, {{"swing.y", "degrees.u"}, {"degrees.y", "arm.u"}}), {"arm.sim"}),
+                    {},
+                    {{"s" + n.at(pin), "s_arm_sim"}},
+                    {"servo " + n.at(pin)}};
+  }
+  {
+    Free free(board, {"distance"});
+    const std::string trigger = free.take("digital"), echo = free.take("digital");
+    out["distance"] = {
+        scoped({node("far", "step", {{"at", 0.4}, {"value", 1.4}}),
+                node("eye", "distance", {{"trigger", trigger}, {"echo", echo}})},
+               {{"far.y", "eye.sim"}}, {"eye.y"}),
+        {{"metres" + n.at(trigger), "s_eye_y"}},
+        {},
+        {"distance " + n.at(trigger) + " " + n.at(echo)}};
+  }
+  {
+    Free free(board, {"encoder"});
+    const std::string one = free.take("interrupt"), two = free.take("digital");
+    out["encoder"] = {
+        scoped({node("turning", "step", {{"at", 0.2}, {"value", 12}}),
+                node("shaft", "encoder", {{"a", one}, {"b", two}, {"pulses", 20}})},
+               {{"turning.y", "shaft.sim"}}, {"shaft.angle", "shaft.speed"}),
+        {{"angle" + n.at(one), "s_shaft_angle"}, {"speed" + n.at(one), "s_shaft_speed"}},
+        {},
+        {"encoder " + n.at(one) + " " + n.at(two) + " 20"}};
+  }
+  return out;
 }
 
 // A motor's speed held by a PID, the motor a model on the encoder's stand-in: the loop closes through the pins.
-json motor_loop() {
-  json nodes = {node("target", "constant", {{"value", 50}}),
-                node("error", "sum", {{"signs", "+-"}}),
-                node("controller", "pid", {{"kp", 0.02}, {"ki", 0.06}, {"u_min", 0}, {"u_max", 1}}),
-                node("drive", "pwm_out", {{"pin", "9"}}),
-                node("motor", "transfer_fn", {{"num", "100"}, {"den", "0.36 1"}}),
-                node("shaft", "encoder", {{"pulses", 360}}),
-                scope("s_target"),
-                scope("s_speed"),
-                scope("s_drive"),
-                scope("s_angle")};
-  return flow(nodes, {{"target.y", "error.a"},
-                      {"shaft.speed", "error.b"},
-                      {"error.y", "controller.e"},
-                      {"controller.u", "drive.u"},
-                      {"drive.sim", "motor.u"},
-                      {"motor.y", "shaft.sim"},
-                      {"target.y", "s_target.a"},
-                      {"shaft.speed", "s_speed.a"},
-                      {"drive.sim", "s_drive.a"},
-                      {"shaft.angle", "s_angle.a"}});
+Bench motor_loop(const tk::Target& board) {
+  Free free(board, {"pwm_out", "encoder"});
+  const std::string drive = free.take("pwm", "9"), a = free.take("interrupt", "2"), b = free.take("digital", "3");
+  const json nodes = {node("target", "constant", {{"value", 50}}),
+                      node("error", "sum", {{"signs", "+-"}}),
+                      node("controller", "pid", {{"kp", 0.02}, {"ki", 0.06}, {"u_min", 0}, {"u_max", 1}}),
+                      node("drive", "pwm_out", {{"pin", drive}}),
+                      node("motor", "transfer_fn", {{"num", "100"}, {"den", "0.36 1"}}),
+                      node("shaft", "encoder", {{"a", a}, {"b", b}, {"pulses", 360}}),
+                      scope("s_target"),
+                      scope("s_speed"),
+                      scope("s_drive"),
+                      scope("s_angle")};
+  const Numbers n(board);
+  return {flow(nodes, {{"target.y", "error.a"},
+                       {"shaft.speed", "error.b"},
+                       {"error.y", "controller.e"},
+                       {"controller.u", "drive.u"},
+                       {"drive.sim", "motor.u"},
+                       {"motor.y", "shaft.sim"},
+                       {"target.y", "s_target.a"},
+                       {"shaft.speed", "s_speed.a"},
+                       {"drive.sim", "s_drive.a"},
+                       {"shaft.angle", "s_angle.a"}}),
+          {{"angle" + n.at(a), "s_angle"}, {"speed" + n.at(a), "s_speed"}},
+          {{"p" + n.at(drive), "s_drive"}},
+          {"pwm " + n.at(drive), "encoder " + n.at(a) + " " + n.at(b) + " 360"}};
 }
 
-// For the emulator: every pin block, with nothing on the stand-ins.
-json pins_of_a_board() {
-  json nodes = {node("knob", "analog_in", {{"pin", "A0"}}),
-                node("dim", "pwm_out", {{"pin", "6"}}),
-                node("button", "digital_in", {{"pin", "7"}}),
-                node("lamp", "digital_out", {{"pin", "8"}}),
-                node("eye", "distance", {{"trigger", "12"}, {"echo", "4"}}),
-                node("shaft", "encoder"),
-                node("turn", "analog_in", {{"pin", "A5"}}),
+// Every pin block in one program, with nothing on the stand-ins: what a package's own tests run. The pins an Uno has
+// by these names are taken first.
+json pins_of_a_board(const tk::Target& board) {
+  Free free(board, {"analog_in", "pwm_out", "digital_in", "digital_out", "distance", "encoder", "servo"});
+  const std::string knob = free.take("analog", "A0"), turn = free.take("analog", "A5"), dim = free.take("pwm", "6"),
+                    a = free.take("interrupt", "2"), b = free.take("digital", "3"), button = free.take("digital", "7"),
+                    lamp = free.take("digital", "8"), trigger = free.take("digital", "12"),
+                    echo = free.take("digital", "4"), arm = free.take("digital", "10");
+  json nodes = {node("knob", "analog_in", {{"pin", knob}}),
+                node("dim", "pwm_out", {{"pin", dim}}),
+                node("button", "digital_in", {{"pin", button}}),
+                node("lamp", "digital_out", {{"pin", lamp}}),
+                node("eye", "distance", {{"trigger", trigger}, {"echo", echo}}),
+                node("shaft", "encoder", {{"a", a}, {"b", b}}),
+                node("turn", "analog_in", {{"pin", turn}}),
                 node("degrees", "gain", {{"k", 180}}),
-                node("arm", "servo", {{"pin", "10"}}),
+                node("arm", "servo", {{"pin", arm}}),
                 scope("s_distance"),
                 scope("s_speed"),
                 scope("s_angle"),
@@ -297,123 +447,130 @@ json pins_of_a_board() {
                       {"arm.sim", "s_arm.a"}});
 }
 
+// The folders of a board's tools: what PAPERBOAT_TEST_TOOLS holds, or for the made-up board this computer's own.
+std::optional<core::BoardTools> tools_of(const tk::Target& board) {
+  const char* named = std::getenv("PAPERBOAT_TEST_TOOLS");
+  if (named && *named) return core::board_tools(board, named);
+  if (const char* other = std::getenv("PAPERBOAT_TEST_BOARD"); other && *other) return std::nullopt;
+  // the compiler and the archiver as they are here; a size that says nothing and a copy stand in for the rest
+  // Each in a shell that waits for it: cp closes its output before it ends, and core::ProcessRunner then ends it.
+  static const std::filesystem::path made = [] {
+    const std::filesystem::path dir = temporary(), bin = dir / "rover-gcc" / "bin";
+    std::filesystem::create_directories(bin);
+    const auto script = [&](const char* name, const std::string& line) {
+      std::ofstream(bin / name) << "#!/bin/sh\n" << line << "\nexit $?\n";
+      std::filesystem::permissions(bin / name, std::filesystem::perms::owner_all);
+    };
+    script("g++", quoted(PAPERBOAT_CXX) + " \"$@\"");
+    script("ar", quoted(PAPERBOAT_AR) + " \"$@\"");
+    script("size", "printf 'text data bss\\n0 0 0\\n'");
+    script("copy", "cp \"$1\" \"$2\"");
+    return dir;
+  }();
+  return core::board_tools(board, made);
+}
+
 }  // namespace
 
-TEST_CASE("A written program does what the simulation does, its pins fed as the stand-ins") {
-  const Bench b = bench();
-  compare(flow(b.nodes, b.wires), "rk4", b.inputs, b.pins, b.setup);
+TEST_CASE("Each pin block's program does what the simulation does, its pins fed as the stand-ins") {
+  for (const tk::Target& board : boards())
+    for (const auto& [block, bench] : each_block(board)) {
+      DYNAMIC_SECTION(board.id << " " << block) { compare(bench, "rk4", board); }
+    }
 }
 
 // With something to integrate the solver asks the blocks several times a step: the pins are read and written once.
-TEST_CASE("A written program that integrates reads and writes its pins once a step") {
-  for (const std::string solver : {"euler", "rk2", "rk4"}) {
-    INFO(solver);
-    Bench b = bench();
-    b.nodes.push_back(node("charge", "transfer_fn", {{"num", "1"}, {"den", "1 0"}}));
-    b.nodes.push_back(node("slow", "pwm_out", {{"pin", "11"}}));
-    b.nodes.push_back(scope("s_slow"));
-    b.wires.push_back({"knob.y", "charge.u"});
-    b.wires.push_back({"charge.y", "slow.u"});
-    b.wires.push_back({"slow.sim", "s_slow.a"});
-    b.pins["p11"] = "s_slow";
-    b.setup.insert("pwm 11");
-    compare(flow(b.nodes, b.wires), solver, b.inputs, b.pins, b.setup);
+TEST_CASE("A program that integrates reads and writes its pins once a step") {
+  for (const tk::Target& board : boards())
+    for (const std::string solver : {"euler", "rk2", "rk4"}) {
+      DYNAMIC_SECTION(board.id << " " << solver) {
+        Free free(board, {"analog_in", "pwm_out"});
+        const std::string knob = free.take("analog"), slow = free.take("pwm");
+        const Numbers n(board);
+        const json graph = scoped({node("volts", "step", {{"at", 0.3}, {"value", 0.4}}),
+                                   node("knob", "analog_in", {{"pin", knob}}),
+                                   node("charge", "transfer_fn", {{"num", "1"}, {"den", "1 0"}}),
+                                   node("slow", "pwm_out", {{"pin", slow}})},
+                                  {{"volts.y", "knob.sim"}, {"knob.y", "charge.u"}, {"charge.y", "slow.u"}},
+                                  {"knob.y", "slow.sim"});
+        compare({graph, {{"a" + n.at(knob), "s_knob_y"}}, {{"p" + n.at(slow), "s_slow_sim"}}, {"pwm " + n.at(slow)}},
+                solver, board);
+      }
+    }
+}
+
+TEST_CASE("A control loop closes through the encoder and the PWM pin") {
+  for (const tk::Target& board : boards()) {
+    DYNAMIC_SECTION(board.id) { compare(motor_loop(board), "rk4", board); }
   }
 }
 
-TEST_CASE("A written control loop closes through the encoder and the PWM pin") {
-  compare(motor_loop(), "rk4", {{"angle2", "s_angle"}, {"speed2", "s_speed"}}, {{"p9", "s_drive"}},
-          {"pwm 9", "encoder 2 3 360"});
-}
-
-TEST_CASE("The WebAssembly plugin writes the same programs") {
-  const char* wasm = std::getenv("BLOCKS_PLUGIN");
-  if (!wasm || !*wasm) SKIP("BLOCKS_PLUGIN names no plugin");
-  rig::tk::Registry plugin = rig::tk::builtins();
-  REQUIRE_FALSE(rig::tk::load_wasm_plugin(plugin, wasm).empty());
-  const auto ours = rig::catalog_of(rig::compiled_in()), theirs = rig::catalog_of(plugin);
-  Bench with_sum = bench();  // and one that integrates, so that what samples does
-  with_sum.nodes.push_back(node("charge", "transfer_fn", {{"num", "1"}, {"den", "1 0"}}));
-  with_sum.wires.push_back({"knob.y", "charge.u"});
-  const Bench plain = bench();
-  for (const json& graph : {flow(plain.nodes, plain.wires), flow(with_sum.nodes, with_sum.wires), motor_loop(), pins_of_a_board()}) {
-    const auto written = [&](const rig::tk::Catalog& catalog) {
-      const auto spec = station(catalog, "rk4");
-      return core::write_program(spec, graph, spec.run, nullptr, nullptr, "the toolkit's test").sketch;
-    };
-    CHECK(written(theirs) == written(ours));
-  }
-}
-
-TEST_CASE("Two of a block's settings on one pin are refused when the program is written") {
-  const auto catalog = rig::catalog_of(rig::compiled_in());
-  const auto spec = station(catalog, "rk4");
-  const auto written = [&](const json& one) {
-    core::write_program(spec, flow(json::array({one}), {}), spec.run, nullptr, nullptr, "the toolkit's test");
-  };
+TEST_CASE("A pin that the board hasn't, or that two settings name, is refused when the program is written") {
   using Catch::Matchers::ContainsSubstring;
-  CHECK_THROWS_WITH(written(node("shaft", "encoder", {{"b", "2"}})), ContainsSubstring("a and b are the same pin"));
-  CHECK_THROWS_WITH(written(node("eye", "distance", {{"echo", "2"}})),
-                    ContainsSubstring("trigger and echo are the same pin"));
+  for (const tk::Target& board : boards()) {
+    DYNAMIC_SECTION(board.id) {
+      const auto written = [&](const json& one) { write(flow(json::array({one}), {}), "rk4", board); };
+      CHECK_THROWS_WITH(written(node("lamp", "digital_out", {{"pin", "nowhere"}})),
+                        "lamp: the " + board.short_name + " has no pin nowhere");
+      CHECK_THROWS_WITH(written(node("dim", "pwm_out", {{"pin", "nowhere"}})),
+                        "dim: the " + board.short_name + " has no PWM pin nowhere");
+      CHECK_THROWS_WITH(written(node("lamp", "digital_out")), "lamp: pick a pin for it");
+      const std::string pin = Free(board, {"distance"}).take("digital");
+      CHECK_THROWS_WITH(written(node("eye", "distance", {{"trigger", pin}, {"echo", pin}})),
+                        "eye: two of its settings are pin " + pin);
+    }
+  }
 }
 
-// What Run and Upload do with a written program: the engine writes it for the board and builds it with the target's
-// commands (core/board_build.hpp). AVR_GCC names the folder of avr-gcc, the one with bin/.
-TEST_CASE("The target's commands build the written programs small and fast, and they fit the board") {
-  const char* gcc = std::getenv("AVR_GCC");
-  if (!gcc || !*gcc) SKIP("AVR_GCC names no avr-gcc");
-  const std::filesystem::path package = std::filesystem::path(BLOCKS_BOARD_DIR).parent_path();
-  const auto uno = rig::tk::read_target(read(package / "targets" / "uno-r3.toml"), "blocks-for-arduino", "uno-r3", package);
-  const auto catalog = rig::catalog_of(rig::compiled_in());
-  const auto spec = station(catalog, "rk4");
-  const core::ProgramBoard board{uno};
-  // the bytes of program it takes; the build refuses one that doesn't fit
-  const auto build = [&](const json& graph, core::BoardWay way) {
-    const auto program = core::write_program(spec, graph, spec.run, nullptr, nullptr, "the toolkit's test", &board);
-    std::string name = (std::filesystem::temp_directory_path() / "blocks-for-arduino-XXXXXX").string();
-    REQUIRE(mkdtemp(name.data()));
-    const std::filesystem::path dir = name;
-    const std::filesystem::path math = std::filesystem::path(PAPERBOAT_PROGRAM_DIR) / "simplicial_math.h";
-    core::write_board_folder(uno, program.sketch, {{"simplicial_math.h", read(math)}}, dir);
-    const auto image = core::build_board(uno, {{"avr-gcc", gcc}}, dir, way,  // nothing is sent: no avrdude
-                                         [](const std::string& line) { UNSCOPED_INFO(line); });
-    CHECK(std::filesystem::file_size(image.image) > 0);
-    std::filesystem::remove_all(dir);
-    return image.flash;
-  };
-  build(pins_of_a_board(), core::BoardWay::small);
-  const std::size_t small = build(motor_loop(), core::BoardWay::small), fast = build(motor_loop(), core::BoardWay::fast);
-  INFO("small " << small << ", fast " << fast);
-  CHECK(fast != small);  // the way reaches the commands
+TEST_CASE("The target's commands build each block's program with the board's library") {
+  for (const tk::Target& board : boards()) {
+    const auto tools = tools_of(board);
+    if (!tools) SKIP("PAPERBOAT_TEST_TOOLS names no folder with the board's tools");
+    std::map<std::string, json> flows = {{"a control loop", motor_loop(board).graph},
+                                         {"every block", pins_of_a_board(board)}};
+    for (const auto& [block, bench] : each_block(board)) flows[block] = bench.graph;
+    for (const auto& [name, graph] : flows) {
+      DYNAMIC_SECTION(board.id << " " << name) {
+        const auto program = write(graph, "rk4", board);
+        const std::filesystem::path dir = temporary(), math = std::filesystem::path(PAPERBOAT_PROGRAM_DIR) / "simplicial_math.h";
+        core::write_board_folder(board, program.sketch, {{"simplicial_math.h", read(math)}}, dir);
+        std::string said;  // what the board's tools printed: a function the library lacks is named there
+        try {
+          const auto image = core::build_board(board, *tools, dir, core::BoardWay::small,
+                                               [&](const std::string& line) { said += line + "\n"; });
+          CHECK(std::filesystem::file_size(image.image) > 0);
+        } catch (const core::BoardRefusal& why) {
+          FAIL(why.what() << "\n" << said);
+        }
+        std::filesystem::remove_all(dir);
+      }
+    }
+  }
 }
 
-// the owner's words, word for word: what may be done with a program travels in the program itself
-TEST_CASE("A program written for the board says at its head who may use it") {
-  const std::filesystem::path package = std::filesystem::path(BLOCKS_BOARD_DIR).parent_path();
-  const auto uno = rig::tk::read_target(read(package / "targets" / "uno-r3.toml"), "blocks-for-arduino", "uno-r3", package);
-  const auto catalog = rig::catalog_of(rig::compiled_in());
-  const auto spec = station(catalog, "rk4");
-  const core::ProgramBoard board{uno};
-  const auto program =
-      core::write_program(spec, pins_of_a_board(), spec.run, nullptr, nullptr, "the toolkit's test", &board);
-  CHECK(program.sketch.find("\n// Made with the Paperboat Simplicial Toolkit for Arduino. This program is generated code "
-                            "for noncommercial use only: neither the program nor a device that holds it may be sold. See "
-                            "LICENSE.\n") != std::string::npos);
+// what may be done with a program travels in the program itself
+TEST_CASE("A program written for a board begins with the board's notice") {
+  for (const tk::Target& board : boards()) {
+    if (board.notice.empty()) continue;
+    DYNAMIC_SECTION(board.id) {
+      CHECK(write(pins_of_a_board(board), "rk4", board).sketch.find("\n// " + board.notice + "\n") !=
+            std::string::npos);
+    }
+  }
 }
 
-TEST_CASE("The programs the emulator runs") {
-  const char* folder = std::getenv("BLOCKS_PROGRAMS");
-  if (!folder || !*folder) SKIP("BLOCKS_PROGRAMS names no folder");
-  const auto catalog = rig::catalog_of(rig::compiled_in());
-  const auto spec = station(catalog, "rk4");
+TEST_CASE("The programs a package's own tests run") {
+  const char* folder = std::getenv("PAPERBOAT_TEST_PROGRAMS");
+  if (!folder || !*folder) SKIP("PAPERBOAT_TEST_PROGRAMS names no folder");
   std::filesystem::create_directories(folder);
-  // the order the board sends each program's signals in, as tests/test_sim.cpp reads them
+  const tk::Target board = boards().front();
+  // the order the board sends each program's signals in
   const std::vector<std::tuple<std::string, json, std::vector<std::string>>> programs = {
-      {"written_pins", pins_of_a_board(), {"s_distance", "s_speed", "s_angle", "s_dim", "s_lamp", "s_arm"}},
-      {"written_motor", motor_loop(), {"s_target", "s_speed", "s_angle", "s_drive"}}};
+      {"written_pins", pins_of_a_board(board), {"s_distance", "s_speed", "s_angle", "s_dim", "s_lamp", "s_arm"}},
+      {"written_motor", motor_loop(board).graph, {"s_target", "s_speed", "s_angle", "s_drive"}}};
   for (const auto& [name, graph, order] : programs) {
     INFO(name);
-    const auto program = core::write_program(spec, graph, spec.run, nullptr, nullptr, "the toolkit's test");
+    const auto program = write(graph, "rk4", board);
     std::vector<std::string> shown;
     for (const auto& [monitor, port] : program.signals) shown.push_back(monitor);
     CHECK(shown == order);

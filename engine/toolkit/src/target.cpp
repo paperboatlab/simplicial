@@ -74,12 +74,21 @@ bool inside(const std::string& path) {
          std::ranges::none_of(p, [](const std::filesystem::path& part) { return part == ".."; });
 }
 
+// A list of pins. A program writes a pin as it is named here, so a name is a number or a word of C++.
+std::vector<std::string> pins_in(const toml::table& in, std::string_view key) {
+  std::vector<std::string> out = texts_of(in, key, "pins.");
+  for (const std::string& pin : out)
+    if (pin.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos)
+      refuse("pins." + std::string(key) + " names a pin that is no number or word: letters, digits and _ only");
+  return out;
+}
+
 Target::Pins pins_of(const toml::table& in) {
   only(in, {"analog", "digital", "pwm", "interrupt", "taken"}, "pins.");
-  Target::Pins pins{.analog = texts_of(in, "analog", "pins."),
-                    .digital = texts_of(in, "digital", "pins."),
-                    .pwm = texts_of(in, "pwm", "pins."),
-                    .interrupt = texts_of(in, "interrupt", "pins.")};
+  Target::Pins pins{.analog = pins_in(in, "analog"),
+                    .digital = pins_in(in, "digital"),
+                    .pwm = pins_in(in, "pwm"),
+                    .interrupt = pins_in(in, "interrupt")};
   if (!in.contains("taken")) return pins;
   const auto* list = in["taken"].as_array();
   if (!list) refuse("pins.taken must be [[pins.taken]] tables");

@@ -105,8 +105,9 @@ struct ParamDef {
   std::string unit = {};                  // a number's unit ("N", "m", "rad"…), shown in the UI; "" none
   // The id of a boolean param (a switch): the UI shows this one only while it is on. Off, it keeps its value.
   std::string if_param = {};
-  // An enum whose choices are pins of a board: which of a target's lists holds them ("analog", "digital", "pwm" or
-  // "interrupt"), so that the UI can grey the ones the board doesn't have or can't give here. "": no pin.
+  // A text setting that names a pin of a board: which of a target's lists holds it ("analog", "digital", "pwm" or
+  // "interrupt"). The page offers that list's pins, and a program gets the text only if the list has it (Code::pin).
+  // "": no pin.
   std::string pins = {};
 
   bool is_number() const { return type == "number" || type == "boolean"; }

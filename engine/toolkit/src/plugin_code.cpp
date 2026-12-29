@@ -57,6 +57,7 @@ class Noting final : public Code {
       throw std::invalid_argument(std::string(param) + " is none of its choices");
     return static_cast<std::size_t>(at);
   }
+  std::string pin(std::string_view param) const override { return mark('P', param); }
   std::string out(std::string_view port, const std::string& expression) override {
     return mark('n', note({"out", port, expression}));
   }
@@ -119,6 +120,7 @@ std::string filled(const std::string& text, Code& block, const std::vector<std::
     else if (kind == 'I') out += block.into();
     else if (kind == 'a') out += block.sampling();
     else if (kind == 'r') out += block.again();
+    else if (kind == 'P') out += block.pin(about);
     else if (kind == 'n' && number_in(about) < got.size()) out += got[number_in(about)];
     else if (kind == 's' && number_in(about) < block.states()) out += block.state(number_in(about));
     else if (kind == 'd' && number_in(about) < block.states()) out += block.derivative(number_in(about));

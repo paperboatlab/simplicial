@@ -78,6 +78,14 @@ struct Target {
   struct Pins {
     std::vector<std::string> analog = {}, digital = {}, pwm = {}, interrupt = {};
     std::vector<Taken> taken = {};
+    // The list a setting's `pins` names; null for a name that is none of the four.
+    const std::vector<std::string>* of(std::string_view list) const {
+      return list == "analog"      ? &analog
+             : list == "digital"   ? &digital
+             : list == "pwm"       ? &pwm
+             : list == "interrupt" ? &interrupt
+                                   : nullptr;
+    }
   } pins;
   std::vector<std::string> tools;
   struct Library {

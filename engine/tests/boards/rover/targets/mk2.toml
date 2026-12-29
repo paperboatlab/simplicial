@@ -1,0 +1,51 @@
+# The Rover Mk2, as a flow names it: rover/mk2.
+name = "Rover Mk2"
+short = "Mk2"
+usb = ["1209:0001"]
+flash = 262144  # bytes a program may take
+ram = 32768     # bytes of memory
+mhz = 48
+signals = 16    # as many as the library sends to the computer
+tools = ["rover-gcc"]
+notice = "Made for the Rover Mk2, a board that does not exist."  # every program written for it begins with this line
+
+[step]  # seconds: the library counts in milliseconds
+min = 0.001
+max = 60.0
+unit = 0.001
+run_max = 0.5  # a run switches the outputs off after this long without the computer
+
+[pins]  # the names the library's header gives them
+analog = ["IN1", "IN2", "IN3"]
+digital = ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "D12"]
+pwm = ["D2", "D3", "D5", "D9"]
+interrupt = ["D7", "D8"]  # where an encoder's `a` can be
+
+[[pins.taken]]
+pins = ["D1"]
+why = "The Rover talks to the computer over D1"
+
+[[pins.taken]]
+pins = ["D3", "D5"]
+of = "pwm"
+by = "servo"
+why = "A Servo takes the timer that gives D3 and D5 their PWM"
+
+[library]
+folder = "lib"
+main = "simplicial_main.cpp"
+
+[optimize]
+small = "-Os"
+fast = "-O2"
+
+# {rover-gcc} is the folder of the tool of that name, which the package installs
+[commands]
+compile = [
+  "{rover-gcc}/bin/g++", "-std=gnu++17", "{optimize}", "-I{library}", "-c", "{source}", "-o", "{object}",
+]
+archive = ["{rover-gcc}/bin/ar", "rcs", "{archive}", "{objects}"]
+link = ["{rover-gcc}/bin/g++", "{objects}", "{archive}", "-o", "{elf}"]
+image = ["{rover-gcc}/bin/copy", "{elf}", "{image}"]
+size = ["{rover-gcc}/bin/size", "{elf}"]  # prints GNU size's "text data bss" table
+send = ["{rover-gcc}/bin/copy", "{image}", "{port}"]

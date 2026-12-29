@@ -283,7 +283,7 @@ TEST_CASE("every text and choice setting of the built-in blocks changes what a r
     for (const auto& [form, p] : settings) {
       if (p.is_number()) continue;
       const std::string setting = type + (form.empty() ? "" : "." + form) + "." + p.id;
-      if (not_in_a_run.contains(setting)) continue;
+      if (not_in_a_run.contains(setting) || !p.pins.empty()) continue;  // a pin: a run has its stand-in
       std::vector<std::string> values = p.options;
       if (p.type != "enum") {
         INFO("give " << setting << " another value here, or name it in not_in_a_run if no run reads it");

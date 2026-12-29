@@ -49,6 +49,8 @@ export type ParamDef = {
   if?: string;
   type: "text" | "key" | "file" | "variable" | "matrix";
   default: string;
+  /** A text that names a pin of a board: the list of TargetDef.pins that holds the ones to offer. Absent: no pin. */
+  pins?: "analog" | "digital" | "pwm" | "interrupt";
 } | {
   id: string;
   /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */

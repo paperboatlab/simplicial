@@ -1,7 +1,7 @@
-// The board's functions for this computer, behind the board's own header, for code_test.cpp: what the pins and sensors
+// A board for this computer, behind host/simplicial.h, for pins_code_test.cpp: what the pins and sensors
 // give comes from a table, a value a step, and what goes out on them is printed after each step.
 //   program <table> <steps>
-// The table: lines of "<name> <value of step 0> <of step 1> …", names as what is printed: a14 (A0), d7 (pin 7),
+// The table: lines of "<name> <value of step 0> <of step 1> …", names as what is printed: a14 (pin 14), d7 (pin 7),
 // angle2 and speed2 (the encoder whose A is 2), metres12 (the sensor whose trigger is 12). Printed: a line "setup …"
 // for each thing asked of the board before the first step, then a line a step: sig<i>=, what is on each pin written so
 // far (p9= a PWM pin's share, d8= a digital pin, s10= a servo's degrees), and how often each input was read (read:a14=).
@@ -67,26 +67,24 @@ bool digitalIn(uint8_t pin) { return given(named("d", pin)) != 0.0f; }
 void digitalOut(uint8_t pin, bool on) { on_pins[named("d", pin)] = on ? 1.0f : 0.0f; }
 void pwmOut(uint8_t pin, float duty) { on_pins[named("p", pin)] = duty; }
 
-Encoder::Encoder(uint8_t a, uint8_t b, uint16_t pulses_per_turn)
-    : a_(a), b_(b), a_mask_(0), b_mask_(0), b_in_(nullptr), per_count_(pulses_per_turn), count_(0), last_(0) {}
-void Encoder::begin() { printf("setup encoder %d %d %d\n", a_, b_, static_cast<int>(per_count_)); }
-float Encoder::angle() const { return given(named("angle", a_)); }
+Encoder::Encoder(uint8_t a_pin, uint8_t b_pin, uint16_t pulses_per_turn) : a(a_pin), b(b_pin), pulses(pulses_per_turn) {}
+void Encoder::begin() { printf("setup encoder %d %d %d\n", a, b, pulses); }
+float Encoder::angle() const { return given(named("angle", a)); }
 float Encoder::speed(float dt) {
   if (dt != step_length) {
     fprintf(stderr, "speed() was told a step of %g s\n", static_cast<double>(dt));
     exit(2);
   }
-  return given(named("speed", a_));
+  return given(named("speed", a));
 }
 
-Servo::Servo(uint8_t pin) : pin_(pin), index_(0) {}
-void Servo::begin() { printf("setup servo %d\n", pin_); }
-void Servo::write(float deg) { on_pins[named("s", pin_)] = deg; }
+Servo::Servo(uint8_t at_pin) : pin(at_pin) {}
+void Servo::begin() { printf("setup servo %d\n", pin); }
+void Servo::write(float deg) { on_pins[named("s", pin)] = deg; }
 
-Distance::Distance(uint8_t trigger, uint8_t echo)
-    : trigger_(trigger), echo_(echo), high_(false), asked_ms_(0), rose_us_(0), echo_us_(0), next_(nullptr) {}
-void Distance::begin() { printf("setup distance %d %d\n", trigger_, echo_); }
-float Distance::metres() { return given(named("metres", trigger_)); }
+Distance::Distance(uint8_t trigger_pin, uint8_t echo_pin) : trigger(trigger_pin), echo(echo_pin) {}
+void Distance::begin() { printf("setup distance %d %d\n", trigger, echo); }
+float Distance::metres() { return given(named("metres", trigger)); }
 
 void setup();
 void loop();
