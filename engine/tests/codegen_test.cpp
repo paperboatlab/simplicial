@@ -1430,7 +1430,8 @@ TEST_CASE("A control of the Board is a value of the program, and a constant in o
 
 TEST_CASE("A Choice's text is refused, as other text is") {
   CHECK(refusal(flow({node("gear", "choice"), node("seen", "scope", {{"inputs", 1}})},
-                     {wire("gear.name", "seen.a")})) == "seen: reads gear's name, which a program can't yet");
+                     json::array({wire("gear.name", "seen.a")}))) ==
+        "seen: reads gear's name, which a program can't yet");
 }
 
 TEST_CASE("What only feeds a stand-in is left out of the program") {
