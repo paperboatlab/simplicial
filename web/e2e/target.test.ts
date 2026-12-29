@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { Page } from "playwright-core";
 import type { StationFlow } from "../src/protocol.ts";
-import { standInBoard, UNO } from "./boardStation.ts";
+import { standInBoard, ROVER } from "./boardStation.ts";
 import { missing, waitFor } from "./harness.ts";
 import { pairFlow, taken, windows } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
@@ -45,7 +45,7 @@ async function step(p: Page, value: string) {
   await field.press("Enter");
 }
 
-async function opened(t: TestContext, seed: StationFlow, targets = [UNO]) {
+async function opened(t: TestContext, seed: StationFlow, targets = [ROVER]) {
   const w = await windows(t, seed);
   const board = await standInBoard(w.a, w.station, targets);
   await w.a.goto(w.url);
@@ -91,12 +91,12 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   assert.ok(await select(a, "Speed").isEnabled());
   assert.deepEqual(board.asked, []);
 
-  await pick(a, "Runs on", UNO.name);
+  await pick(a, "Runs on", ROVER.name);
   await waitFor("the page to watch the board", () => board.asked.length === 1);
-  assert.deepEqual(board.asked[0], { type: "target.watch", on: UNO.id });
+  assert.deepEqual(board.asked[0], { type: "target.watch", on: ROVER.id });
   // no Output: a board sends what it measures once a step
   assert.deepEqual(await groups(a), ["Target", "Time", "Solver", "Code"]);
-  await row(a, "Runs on").getByText("32 KB for the program, 2 KB of memory, 16 MHz").waitFor();
+  await row(a, "Runs on").getByText("256 KB for the program, 32 KB of memory, 48 MHz").waitFor();
 
   // Automatic says the port it took: of the two, the one that says it is a board
   await select(a, "Port").getByText("Automatic").waitFor();
@@ -108,30 +108,30 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   // real time, and fixed steps
   assert.ok(await select(a, "Speed").isDisabled());
   assert.equal(await select(a, "Speed").textContent(), "real time");
-  await row(a, "Speed").getByText("The Uno R3 runs in real time").waitFor();
+  await row(a, "Speed").getByText("The Mk2 runs in real time").waitFor();
   assert.equal(await select(a, "Solver").textContent(), "RK4");
   await menu(a, "Solver");
   const varying = items(a).filter({ hasText: "RK45" });
   assert.equal(await varying.getAttribute("aria-disabled"), "true");
-  assert.equal(await varying.getAttribute("title"), "Its steps vary, and the Uno R3 needs fixed ones");
+  assert.equal(await varying.getAttribute("title"), "Its steps vary, and the Mk2 needs fixed ones");
   await a.keyboard.press("Escape");
 
   // a step the board can't take is said where it is typed
   const clock = row(a, "Clock step");
   await step(a, "0.0005");
-  await clock.getByText("The Uno R3 takes steps of 1 ms to 60 s, in multiples of 1 ms").waitFor();
+  await clock.getByText("The Mk2 takes steps of 1 ms to 60 s, in multiples of 1 ms").waitFor();
   await step(a, "1");
   await clock.getByText("A run's step has to be shorter than 500 ms: Upload takes this one").waitFor();
   await step(a, "0.01");
-  await clock.getByText("One step every 10 ms on the Uno R3").waitFor();
+  await clock.getByText("One step every 10 ms on the Mk2").waitFor();
   board.now({ step_us: 300 });
-  await clock.getByText("One step every 10 ms on the Uno R3. This flow needs about 0.3 ms of it").waitFor();
+  await clock.getByText("One step every 10 ms on the Mk2. This flow needs about 0.3 ms of it").waitFor();
   board.now({ step_us: 300, late: 3 });
   await clock.getByText("about 0.3 ms of it. 3 steps started late").waitFor();
 
   await pick(a, "Port", "/dev/ttyUSB0");
   await waitFor("the page to watch that port", () => board.asked.length === 2);
-  assert.deepEqual(board.asked[1], { type: "target.watch", on: UNO.id, port: "/dev/ttyUSB0" });
+  assert.deepEqual(board.asked[1], { type: "target.watch", on: ROVER.id, port: "/dev/ttyUSB0" });
   await dialog(a).getByRole("radio", { name: "Stop", exact: true }).click();
   await row(a, "Late step").getByText("A step that takes too long switches every output off").waitFor();
   await dialog(a).getByRole("switch", { name: "Keep the sketch" }).click();
@@ -142,9 +142,9 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   await a.keyboard.press("Escape");
   await dialog(a).waitFor({ state: "detached" });
   await a.keyboard.press(shortcut("s"));
-  await waitFor("the file to name the board", () => disk().run?.on === UNO.id);
+  await waitFor("the file to name the board", () => disk().run?.on === ROVER.id);
   // the step is the station's own, so the flow doesn't keep it
-  assert.deepEqual(disk().run, { duration: 0.1, on: UNO.id, port: "/dev/ttyUSB0", late: "stop", keep: true });
+  assert.deepEqual(disk().run, { duration: 0.1, on: ROVER.id, port: "/dev/ttyUSB0", late: "stop", keep: true });
 
   // back on this computer the flow keeps nothing of the board, and the page stops watching it
   await settings(a);
@@ -174,7 +174,7 @@ test("Save results after a run on a board says which board computed them", {
   skip: missing,
   timeout: 120_000,
 }, async (t) => {
-  const { a, board, errors } = await opened(t, { ...pairFlow, run: { on: UNO.id } });
+  const { a, board, errors } = await opened(t, { ...pairFlow, run: { on: ROVER.id } });
   await waitFor("the page to watch the board", () => board.asked.length === 1);
   // a run of the board's, as the station says one: it starts while its program is on the way there
   board.now({ state: "sending" });
@@ -185,6 +185,6 @@ test("Save results after a run on a board says which board computed them", {
   board.now({ state: "ready" });
   await a.locator('.run-state[data-status="done"]').waitFor({ state: "attached" });
   await a.keyboard.press(shortcut("Alt+s"));
-  await a.locator(".save-run").getByText("settings, run on the Uno R3, Simplicial", { exact: false }).waitFor();
+  await a.locator(".save-run").getByText("settings, run on the Mk2, Simplicial", { exact: false }).waitFor();
   assert.deepEqual(errors, []);
 });

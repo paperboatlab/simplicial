@@ -170,11 +170,11 @@ test("a side is turned once a level name would stand so far aside that its wire 
     sides(28).map((n) => n.x),
     [100, 128, 100],
   );
-  // a level name goes past the board to stand over its pin: two at the ends of the Uno's analogue header stay level
+  // a level name goes past the board to stand over its pin: two at the ends of a header of six stay level
   const header = [254, 317.5].map((x, i) => ({ pin: `A${i}`, at: [x, 259] as [number, number] }));
-  const uno = { size: [343, 266.5] as [number, number], shapes: [], pins: header };
+  const board = { size: [343, 266.5] as [number, number], shapes: [], pins: header };
   const two = layout(
-    uno,
+    board,
     header.map(({ pin }) => ({ pin, block: pin, label: "Analog input" })),
   );
   assert.deepEqual(
@@ -205,29 +205,29 @@ test("turned names don't touch, a very long one is cut short, and the box holds 
   // as wide as the board with its column, however many names stand over it
   assert.ok(all.box[2] < 300 + 24 + 200);
 
-  // eight on the Uno's pins, 12.7 apart: each over its own, its wire upright, none crossing
-  const uno = {
+  // eight on pins 12.7 apart: each over its own, its wire upright, none crossing
+  const board = {
     size: [343, 266.5] as [number, number],
     shapes: [],
     pins: [] as { pin: string; at: [number, number] }[],
   };
-  uno.pins = Array.from({ length: 8 }, (_, i) => ({ pin: `${i}`, at: [289.6 - 12.7 * i, 7.5] as [number, number] }));
+  board.pins = Array.from({ length: 8 }, (_, i) => ({ pin: `${i}`, at: [289.6 - 12.7 * i, 7.5] as [number, number] }));
   const eight = layout(
-    uno,
-    uno.pins.map(({ pin }) => ({ pin, block: pin, label: "Digital output" })),
+    board,
+    board.pins.map(({ pin }) => ({ pin, block: pin, label: "Digital output" })),
   );
   assert.ok(eight.names.every((n) => n.turned && n.shown === "Digital output"));
   apart(eight.names, () => LINE);
   for (const n of eight.names) {
     assert.ok(Math.abs(n.x - n.pins[0][0]) < 1e-9, `${n.block} at ${n.x}`);
-    assert.deepEqual(wires(n, uno.size), [`M${n.x} 7V-4L${n.x} -9`]);
+    assert.deepEqual(wires(n, board.size), [`M${n.x} 7V-4L${n.x} -9`]);
   }
   inside(eight.names, eight.box);
   // nothing under it: no room is kept there, so that the drawing gets the height
-  assert.ok(eight.box[1] + eight.box[3] < uno.size[1] + 10);
+  assert.ok(eight.box[1] + eight.box[3] < board.size[1] + 10);
   // with level names, the room over and under the board is as it was, used or not
-  const one = layout(uno, [{ pin: "0", block: "0", label: "Digital output" }]);
-  assert.deepEqual([one.box[1], one.box[1] + one.box[3]], [-34, uno.size[1] + 34]);
+  const one = layout(board, [{ pin: "0", block: "0", label: "Digital output" }]);
+  assert.deepEqual([one.box[1], one.box[1] + one.box[3]], [-34, board.size[1] + 34]);
 });
 
 test("a row or a column longer than the board stands over its middle, and the box holds it", () => {

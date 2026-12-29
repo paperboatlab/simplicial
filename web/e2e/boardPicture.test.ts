@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import type { BlockDef } from "../src/protocol.ts";
-import { standInBoard, UNO } from "./boardStation.ts";
+import { standInBoard, ROVER } from "./boardStation.ts";
 import {
   browser,
   missing,
@@ -85,7 +85,7 @@ test("a package's picture of a board is given its pins and what was built and ru
     JSON.stringify({
       paperboat: 1,
       station: { name: "scratchpad" },
-      run: { on: UNO.id, dt: 0.01 },
+      run: { on: ROVER.id, dt: 0.01 },
       flow: {
         nodes: [
           { id: "picture", type: "pin-board", pos: [0, 0] },
@@ -110,16 +110,16 @@ test("a package's picture of a board is given its pins and what was built and ru
   const page = await chrome.newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const board = await standInBoard(page, station, [UNO], DEFS);
+  const board = await standInBoard(page, station, [ROVER], DEFS);
   await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:flow.psf`);
   await page.locator(".react-flow__node").first().waitFor();
   await page.keyboard.press("Alt+3");
   const given = page.locator(".pg-board .given");
-  await page.getByText("Uno R3 / plugged in / D3 Level on a pin / not built / not run / 0.01 s").waitFor();
+  await page.getByText("Mk2 / plugged in / D3 Level on a pin / not built / not run / 0.01 s").waitFor();
   board.now({ size: { flash: 8500, ram: 510 }, step_us: 900 });
-  await page.getByText("Uno R3 / plugged in / D3 Level on a pin / 8500 and 510 bytes / 900 us / 0.01 s").waitFor();
+  await page.getByText("Mk2 / plugged in / D3 Level on a pin / 8500 and 510 bytes / 900 us / 0.01 s").waitFor();
   board.now({ plugged: false });
-  await page.getByText(/^Uno R3 \/ not plugged in /).waitFor();
+  await page.getByText(/^Mk2 \/ not plugged in /).waitFor();
   await given.click();
   await page.locator('.react-flow__node[data-id="level"].selected').waitFor();
   assert.deepEqual(errors, []);

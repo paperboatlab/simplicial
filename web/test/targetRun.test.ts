@@ -4,25 +4,25 @@ import type { Graph, TargetDef } from "../src/protocol.ts";
 import type { TargetState } from "../src/target.ts";
 import { clockTime, HOSTS, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
 
-const uno = { id: "kit/uno", short: "Uno R3" } as TargetDef;
+const rover = { id: "rover/mk2", short: "Mk2" } as TargetDef;
 const stands = (more: Partial<TargetState> = {}): TargetState => ({
   type: "target.state",
-  on: "kit/uno",
+  on: "kit/rover",
   state: "ready",
   plugged: true,
   ...more,
 });
 
 test("the well says how the board stands", () => {
-  assert.deepEqual(wellOf(uno, stands(), false), { state: "ready", says: "Ready", busy: false, why: "" });
-  assert.deepEqual(wellOf(uno, stands({ plugged: false }), false), {
+  assert.deepEqual(wellOf(rover, stands(), false), { state: "ready", says: "Ready", busy: false, why: "" });
+  assert.deepEqual(wellOf(rover, stands({ plugged: false }), false), {
     state: "away",
     says: "Not plugged in",
     busy: false,
-    why: "No Uno R3 is plugged in",
+    why: "No Mk2 is plugged in",
   });
-  assert.deepEqual(wellOf(uno, null, false), { state: "away", says: "", busy: false, why: "" }, "not heard of yet");
-  const ways = (["writing", "building", "sending"] as const).map((state) => wellOf(uno, stands({ state }), false));
+  assert.deepEqual(wellOf(rover, null, false), { state: "away", says: "", busy: false, why: "" }, "not heard of yet");
+  const ways = (["writing", "building", "sending"] as const).map((state) => wellOf(rover, stands({ state }), false));
   assert.deepEqual(
     ways.map((w) => [w.state, w.says, w.busy]),
     [
@@ -34,48 +34,53 @@ test("the well says how the board stands", () => {
   const [writing = 0, building = 0, sending = 0] = ways.map((w) => w.progress);
   assert.ok(0 < writing && writing < building && building < sending, "the line grows");
   // a sender that says how far it is moves it: on from Building's place, to the end
-  const sent = (part: number) => wellOf(uno, stands({ state: "sending", sent: part }), false).progress;
+  const sent = (part: number) => wellOf(rover, stands({ state: "sending", sent: part }), false).progress;
   assert.deepEqual([sent(0), sent(1)], [building, 1]);
   assert.ok(Math.abs((sent(0.5) ?? 0) - (building + 1) / 2) < 1e-9);
-  assert.equal(wellOf(uno, stands({ state: "building", sent: 0.5 }), false).progress, building, "only while sending");
-  assert.deepEqual(wellOf(uno, stands({ state: "running" }), false), { state: "busy", says: "", busy: true, why: "" });
+  assert.equal(wellOf(rover, stands({ state: "building", sent: 0.5 }), false).progress, building, "only while sending");
+  assert.deepEqual(wellOf(rover, stands({ state: "running" }), false), {
+    state: "busy",
+    says: "",
+    busy: true,
+    why: "",
+  });
 });
 
 test("a program left running: when it was, with the board out too", () => {
   const at = new Date(2026, 11, 28, 20, 31).getTime() / 1000;
   assert.equal(clockTime(at), "20:31");
-  assert.equal(wellOf(uno, stands({ uploaded: at }), false).says, "Uploaded 20:31");
-  const out = wellOf(uno, stands({ uploaded: at, plugged: false }), false);
-  assert.deepEqual([out.state, out.says, out.why], ["holds", "Uploaded 20:31", "No Uno R3 is plugged in"]);
+  assert.equal(wellOf(rover, stands({ uploaded: at }), false).says, "Uploaded 20:31");
+  const out = wellOf(rover, stands({ uploaded: at, plugged: false }), false);
+  assert.deepEqual([out.state, out.says, out.why], ["holds", "Uploaded 20:31", "No Mk2 is plugged in"]);
 });
 
 test("what of the computer stands in the way is said at the board, until it works", () => {
   const rights = { why: "rights" as const, text: "Your account may not use /dev/ttyACM0" };
-  const no = wellOf(uno, stands({ refused: rights }), false);
+  const no = wellOf(rover, stands({ refused: rights }), false);
   assert.deepEqual([no.state, no.says, no.why], ["away", "No access", rights.text]);
   // busy is what the last press met: said at the board, and the keys stay on for the next one
   const held = { why: "busy" as const, text: "Another program holds /dev/ttyACM0" };
-  const busy = wellOf(uno, stands({ refused: held }), false);
+  const busy = wellOf(rover, stands({ refused: held }), false);
   assert.deepEqual([busy.says, busy.why], ["Port busy", ""]);
-  assert.equal(wellOf(uno, stands({ refused: held }), true).why, HOSTS);
+  assert.equal(wellOf(rover, stands({ refused: held }), true).why, HOSTS);
   // no port at all: the station's sentence over the plain one, and what was uploaded stays said
-  const cable = { why: "unplugged" as const, text: "No Uno R3 is found: many USB cables only charge" };
-  const none = wellOf(uno, stands({ plugged: false, refused: cable }), false);
+  const cable = { why: "unplugged" as const, text: "No Mk2 is found: many USB cables only charge" };
+  const none = wellOf(rover, stands({ plugged: false, refused: cable }), false);
   assert.deepEqual([none.says, none.why], ["Not plugged in", cable.text]);
-  const left = wellOf(uno, stands({ plugged: false, uploaded: 1, refused: cable }), false);
+  const left = wellOf(rover, stands({ plugged: false, uploaded: 1, refused: cable }), false);
   assert.deepEqual([left.state, left.why], ["holds", cable.text]);
   // only an unplugged board with nothing to run stays off the line over the flow
   assert.equal(overFlow(cable), false);
   assert.equal(overFlow({ ...cable, command: "sudo true" }), true);
   assert.equal(overFlow(rights), true);
   // another refusal is about what was asked, not the board
-  assert.equal(wellOf(uno, stands({ refused: { why: "build", text: "The build failed" } }), false).says, "Ready");
-  assert.equal(wellOf(uno, stands({ refused: rights }), true).why, HOSTS);
+  assert.equal(wellOf(rover, stands({ refused: { why: "build", text: "The build failed" } }), false).says, "Ready");
+  assert.equal(wellOf(rover, stands({ refused: rights }), true).why, HOSTS);
 });
 test("a guest sees the board and can't use it", () => {
-  const w = wellOf(uno, stands(), true);
+  const w = wellOf(rover, stands(), true);
   assert.deepEqual([w.state, w.says, w.why], ["ready", "Ready", HOSTS]);
-  assert.equal(wellOf(uno, stands({ plugged: false }), true).why, HOSTS);
+  assert.equal(wellOf(rover, stands({ plugged: false }), true).why, HOSTS);
 });
 
 test("the program's key: the blocks, settings, wires, variables and steps, not where the blocks stand", () => {
@@ -86,7 +91,7 @@ test("the program's key: the blocks, settings, wires, variables and steps, not w
     ],
     edges: [{ from: ["k", "y"], to: ["s", "in"] }],
   };
-  const settings = { on: "kit/uno", dt: 0.01, solver: "rk4" as const };
+  const settings = { on: "kit/rover", dt: 0.01, solver: "rk4" as const };
   const key = programKey(graph, [], settings);
   const moved: Graph = {
     nodes: [{ ...graph.nodes[0], pos: [80, 40], comment: "the gain" }, graph.nodes[1]],
