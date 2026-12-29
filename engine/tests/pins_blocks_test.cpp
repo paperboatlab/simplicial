@@ -96,7 +96,15 @@ TEST_CASE("The pin blocks have the ports and the settings of the design, and no 
       {"servo", "Servo", {"u"}, {"sim"}, {{"pin", "", "digital"}}},
       {"distance", "Distance sensor", {"sim"}, {"y"}, {{"trigger", "", "digital"}, {"echo", "", "digital"}}},
   };
-  CHECK(blocks.size() == wanted.size());
+  // and the picture of the board, a monitor with no ports
+  CHECK(blocks.size() == wanted.size() + 1);
+  const json picture = block(blocks, "board");
+  CHECK(picture.at("label") == "Board picture");
+  CHECK(picture.at("kind") == "monitor");
+  CHECK(picture.at("instrument") == "board_picture");
+  CHECK(picture.at("inputs").empty());
+  CHECK(picture.at("outputs").empty());
+  CHECK(picture.at("params").empty());
   const auto ids = [](const json& list) {
     std::vector<std::string> out;
     for (const auto& x : list) out.push_back(x.at("id").get<std::string>());
@@ -204,6 +212,6 @@ TEST_CASE("The stand-in ports are marked") {
         CHECK(port.value("stand_in", false) == (port.at("id") == "sim"));
         stand_ins += port.value("stand_in", false);
       }
-    CHECK(stand_ins == 1);
+    CHECK(stand_ins == (b.at("type") == "board" ? 0 : 1));  // the picture of the board is no pin
   }
 }

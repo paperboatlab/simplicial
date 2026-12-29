@@ -619,6 +619,11 @@
       "title": "Analog input"
     },
     {
+      "id": "simplicial.block.board",
+      "kind": "block",
+      "title": "Board picture"
+    },
+    {
       "id": "simplicial.block.digital-in",
       "kind": "block",
       "title": "Digital input"

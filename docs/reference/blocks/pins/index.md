@@ -2,9 +2,9 @@
 
 Read the sensors on a board's pins and drive what is wired to them.
 
-Each of these blocks is a pin of a board, or a part on its pins. Which boards there are comes from the packages you install. Pick the flow's board under **Runs on** in **Run settings**: the blocks then offer that board's pins.
+Each block under Inputs and Outputs is a pin of a board, or a part on its pins. Which boards there are comes from the packages you install. Pick the flow's board under **Runs on** in **Run settings**: the blocks then offer that board's pins.
 
-Every block has a **stand-in**, a port named `sim`, so that a flow runs in a simulation without the board. A model wired to the stand-in takes the place of the part, and stays on the computer when the flow runs on the board.
+Each of them has a **stand-in**, a port named `sim`, so that a flow runs in a simulation without the board. A model wired to the stand-in takes the place of the part, and stays on the computer when the flow runs on the board.
 
 ## Blocks
 
@@ -37,6 +37,16 @@ Every block has a **stand-in**, a port named `sim`, so that a flow runs in a sim
 | ![Digital output](digital_out-light.svg) | [[reference/blocks/pins/digital_out\|Digital output]] | Switch a light or a relay. |
 | ![PWM output](pwm_out-light.svg) | [[reference/blocks/pins/pwm_out\|PWM output]] | Drive a motor driver, a heater or a light by a share of the time. |
 | ![Servo](servo-light.svg) | [[reference/blocks/pins/servo\|Servo]] | Turn a hobby servo to an angle. |
+
+### The board
+
+```toctree hidden
+[[reference/blocks/pins/board]]
+```
+
+|  | Block | What it does |
+| :---: | --- | --- |
+| ![Board picture](board-light.svg) | [[reference/blocks/pins/board\|Board picture]] | Show the flow's board on the Board, with the pins its blocks are on. |
 
 ## Related information
 

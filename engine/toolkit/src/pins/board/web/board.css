@@ -1,0 +1,38 @@
+/* The Board picture's instrument: a drawing on the panel's ground, not a black screen, and three bars under it. */
+.instrument.board-picture > .screen {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px; box-sizing: border-box;
+  background: var(--surface-panel); color: var(--text); --focus: var(--text);
+}
+.board-picture .board-drawing { flex: 1 1 0; min-height: 0; width: 100%; }
+.board-picture .board-none { margin: auto; max-width: 30ch; text-align: center; font-size: var(--size-xs); color: var(--text-muted); }
+.board-picture .board-full { flex: none; margin: 0; display: grid; gap: 4px; font-size: var(--size-xs); }
+.board-picture .board-full div { display: grid; grid-template-columns: 62px 1fr; align-items: center; }
+.board-picture .board-full dt { color: var(--text-muted); }
+.board-picture .board-full dd {
+  margin: 0; display: grid; grid-template-columns: 1fr 98px; gap: 10px; align-items: center;
+  font: var(--size-2xs) var(--font-mono); white-space: nowrap;
+}
+.board-picture .board-meter { height: 4px; border-radius: var(--radius-round); background: var(--surface-sunken); overflow: hidden; }
+.board-picture .board-meter i { display: block; height: 100%; background: var(--accent); }
+
+/* What a target's file calls its parts (look), in the page's colours and letters. */
+.board-drawing text { font: 10px var(--font-mono); fill: var(--text-muted); }
+.board-drawing .look-board { fill: var(--surface-raised); stroke: var(--line-strong); stroke-width: 1.4; }
+.board-drawing .look-metal { fill: var(--surface-sunken); stroke: var(--line-strong); }
+.board-drawing .look-dark { fill: var(--line-strong); stroke: var(--line-strong); }
+.board-drawing .look-chip { fill: var(--surface-sunken); stroke: var(--line-strong); }
+.board-drawing .look-header { fill: var(--surface-sunken); stroke: var(--line); }
+.board-drawing text.look-part { font-size: 11px; }
+.board-drawing text.look-name { font: 600 14px var(--font-sans); fill: var(--text); }
+.board-drawing text.look-small { font-size: 9px; }
+
+.board-drawing .use { cursor: pointer; }
+.board-drawing .use path { stroke: var(--accent); stroke-width: 1.4; fill: none; }
+.board-drawing .use text { font: 500 11.5px var(--font-sans); fill: var(--text); }
+.board-drawing .use:hover text, .board-drawing .use.picked text { text-decoration: underline; }
+.board-drawing .pin rect { fill: var(--line-strong); }
+.board-drawing .pin.used { cursor: pointer; }
+.board-drawing .pin.used rect { fill: var(--accent); }
+.board-drawing .pin.used text { fill: var(--text); font-weight: 600; }
+.board-drawing .led { fill: var(--line-strong); }
+.board-drawing .led.on { fill: var(--signal); }

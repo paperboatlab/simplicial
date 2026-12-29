@@ -170,6 +170,62 @@ TEST_CASE("a target file may say how its sender draws how far a send is") {
   CHECK(tk::read_target(without, "rover", "mk2").send_progress.bars.empty());
 }
 
+TEST_CASE("a target file may draw its board, with a place for every pin of its lists") {
+  const std::string picture = R"(
+[picture]
+size = [100, 50]
+light = [90, 10]
+shapes = [
+  { path = "M0 0H100V50H0Z", look = "board" },
+  { rect = [-10, 20, 20, 10], round = 2, look = "metal" },
+  { text = "Mk2", at = [50, 25], look = "name", align = "middle" },
+]
+pins = [
+  { pin = "A0", at = [10, 45] },
+  { pin = "2", at = [20, 5] },
+  { pin = "3", at = [30, 5] },
+  { pin = "GND", at = [40, 5] },
+]
+)";
+  const auto drawn = [&](const std::string& from = "", const std::string& to = "") {
+    std::string text = picture;
+    if (!from.empty()) {
+      const auto at = text.find(from);
+      REQUIRE(at != std::string::npos);
+      text.replace(at, from.size(), to);
+    }
+    return std::string(kRover) + text;
+  };
+  const json told = json::parse(R"({
+    "size": [100, 50], "light": [90, 10],
+    "shapes": [{"path": "M0 0H100V50H0Z", "look": "board"}, {"rect": [-10, 20, 20, 10], "round": 2, "look": "metal"},
+               {"text": "Mk2", "at": [50, 25], "look": "name", "align": "middle"}],
+    "pins": [{"pin": "A0", "at": [10, 45]}, {"pin": "2", "at": [20, 5]}, {"pin": "3", "at": [30, 5]},
+             {"pin": "GND", "at": [40, 5]}]})");
+  CHECK(tk::target_json(tk::read_target(drawn(), "rover", "mk2")).at("picture") == told);
+  CHECK_FALSE(tk::target_json(tk::read_target(kRover, "rover", "mk2")).contains("picture"));
+
+  const std::vector<std::pair<std::string, std::string>> cases = {
+      {drawn("{ pin = \"3\", at = [30, 5] },", ""), "picture.pins has no place for 3, which pins.digital names"},
+      {drawn("M0 0H100V50H0Z", "M0 0 url(#x)"), "path is path commands"},
+      {drawn("M0 0H100V50H0Z", "H100"), "path is path commands"},
+      {drawn("look = \"board\"", "look = \"wood\""), "look of a shape"},
+      {drawn("look = \"name\"", "look = \"board\""), "look of a text"},
+      {drawn("align = \"middle\"", "align = \"left\""), "align is middle or end"},
+      {drawn("look = \"board\"", "rect = [0, 0, 1, 1], look = \"board\""), "a path, a rect or a text"},
+      {drawn("[-10, 20, 20, 10]", "[-10, 20, 0, 10]"), "rect is x, y, width and height"},
+      {drawn("size = [100, 50]", "size = [100]"), "picture.size must be 2 numbers"},
+      {drawn("light = [90, 10]", "light = [90, inf]"), "picture.light must be 2 numbers"},
+      {drawn("light = [90, 10]", "colour = \"red\""), "unknown field \"colour\""},
+      {drawn("pin = \"GND\"", "pin = \"5 V\""), "picture.pins.pin"},
+      {std::string(kRover) + "\n[picture]\nsize = [1, 1]\nshapes = []\npins = []\n", "picture.shapes"},
+  };
+  for (const auto& [text, why] : cases) {
+    INFO(why);
+    CHECK_THROWS_WITH(tk::read_target(text, "rover", "mk2"), ContainsSubstring(why));
+  }
+}
+
 TEST_CASE("a target file that says something else is refused") {
   const std::vector<std::pair<std::string, std::string>> cases = {
       {mk2_with("flash = 32256", "flash = 0"), "flash"},

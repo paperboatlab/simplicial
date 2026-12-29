@@ -719,10 +719,106 @@
           },
           "required": ["analog", "digital", "pwm", "interrupt", "taken"],
           "additionalProperties": false
+        },
+        "picture": {
+          "$ref": "#/$defs/TargetPicture"
         }
       },
       "required": ["id", "name", "short", "usb", "flash", "ram", "signals", "step", "pins"],
       "additionalProperties": false
+    },
+    "TargetPicture": {
+      "description": "A board as the page draws it (targets/<name>.toml [picture]), in the page's own colours: x to the right and y down, from the board's top left corner. Absent from a target: it has no picture.",
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "The board's width and height; five units to a millimetre keep the words readable."
+        },
+        "light": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Its power light, lit while the board is plugged in. Absent: none."
+        },
+        "shapes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TargetShape" },
+          "description": "The board and its parts, drawn in this order."
+        },
+        "pins": {
+          "type": "array",
+          "description": "The middle of each pin's pad; a name may be on the board more than once (GND).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pin": { "type": "string" },
+              "at": {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "x and y."
+              }
+            },
+            "required": ["pin", "at"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["size", "shapes", "pins"],
+      "additionalProperties": false
+    },
+    "TargetShape": {
+      "description": "A path, a rectangle or a text of a board's picture; `look` says which of the page's colours and letters.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string", "description": "An SVG path: commands and numbers only." },
+            "look": { "type": "string", "enum": ["board", "metal", "dark", "chip", "header"] }
+          },
+          "required": ["path", "look"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rect": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 4,
+              "maxItems": 4,
+              "description": "x, y, width, height."
+            },
+            "round": { "type": "number", "exclusiveMinimum": 0 },
+            "look": { "type": "string", "enum": ["board", "metal", "dark", "chip", "header"] }
+          },
+          "required": ["rect", "look"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": { "type": "string" },
+            "at": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Where it starts, or its middle or end (align)."
+            },
+            "look": { "type": "string", "enum": ["name", "part", "small"] },
+            "align": { "type": "string", "enum": ["middle", "end"] }
+          },
+          "required": ["text", "at", "look"],
+          "additionalProperties": false
+        }
+      ]
     },
     "BlockDef": {
       "type": "object",

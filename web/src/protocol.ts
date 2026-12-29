@@ -246,6 +246,41 @@ export type TargetDef = {
       by?: string;
     })[];
   };
+  picture?: TargetPicture;
+};
+
+/** A board as the page draws it (targets/<name>.toml [picture]), in the page's own colours: x to the right and y down, from the board's top left corner. Absent from a target: it has no picture. */
+export type TargetPicture = {
+  /** The board's width and height; five units to a millimetre keep the words readable. */
+  size: [number, number];
+  /** Its power light, lit while the board is plugged in. Absent: none. */
+  light?: [number, number];
+  /** The board and its parts, drawn in this order. */
+  shapes: TargetShape[];
+  /** The middle of each pin's pad; a name may be on the board more than once (GND). */
+  pins: {
+    pin: string;
+    /** x and y. */
+    at: [number, number];
+  }[];
+};
+
+/** A path, a rectangle or a text of a board's picture; `look` says which of the page's colours and letters. */
+export type TargetShape = {
+  /** An SVG path: commands and numbers only. */
+  path: string;
+  look: "board" | "metal" | "dark" | "chip" | "header";
+} | {
+  /** x, y, width, height. */
+  rect: [number, number, number, number];
+  round?: number;
+  look: "board" | "metal" | "dark" | "chip" | "header";
+} | {
+  text: string;
+  /** Where it starts, or its middle or end (align). */
+  at: [number, number];
+  look: "name" | "part" | "small";
+  align?: "middle" | "end";
 };
 
 export type BlockDef = {

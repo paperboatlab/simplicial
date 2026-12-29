@@ -50,3 +50,37 @@ link = ["{rover-gcc}/bin/g++", "{objects}", "{archive}", "-o", "{elf}"]
 image = ["{rover-gcc}/bin/copy", "{elf}", "{image}"]
 size = ["{rover-gcc}/bin/size", "{elf}"]  # prints GNU size's "text data bss" table
 send = ["{rover-gcc}/bin/copy", "{image}", "{port}"]
+
+# The board as the page draws it on the Board: five units to a millimetre, x to the right and y down.
+[picture]
+size = [300, 200]
+light = [40, 170]  # lit while the board is plugged in
+shapes = [  # drawn in this order, in the page's own colours
+  { path = "M10 0H290A10 10 0 0 1 300 10V190A10 10 0 0 1 290 200H10A10 10 0 0 1 0 190V10A10 10 0 0 1 10 0Z", look = "board" },
+  { rect = [262, 68, 58, 44], round = 3, look = "metal" },  # a socket that sticks out at the right
+  { rect = [108, 92, 84, 40], round = 3, look = "chip" },
+  { rect = [30, 2, 240, 13], round = 2, look = "header" },
+  { rect = [2, 50, 13, 80], round = 2, look = "header" },
+  { text = "RV48", at = [150, 116], look = "part", align = "middle" },
+  { text = "Rover Mk2", at = [150, 70], look = "name", align = "middle" },
+  { text = "ON", at = [50, 174], look = "small" },
+]
+pins = [  # the middle of each pin's pad: every pin of the lists above, and what else the board prints
+  { pin = "D1", at = [40, 8] },
+  { pin = "D2", at = [60, 8] },
+  { pin = "D3", at = [80, 8] },
+  { pin = "D4", at = [100, 8] },
+  { pin = "D5", at = [120, 8] },
+  { pin = "D6", at = [140, 8] },
+  { pin = "D7", at = [160, 8] },
+  { pin = "D8", at = [180, 8] },
+  { pin = "D9", at = [200, 8] },
+  { pin = "D10", at = [220, 8] },
+  { pin = "D11", at = [240, 8] },
+  { pin = "D12", at = [260, 8] },
+  { pin = "IN1", at = [8, 60] },
+  { pin = "IN2", at = [8, 90] },
+  { pin = "IN3", at = [8, 120] },
+  { pin = "5V", at = [292, 140] },
+  { pin = "GND", at = [292, 165] },
+]

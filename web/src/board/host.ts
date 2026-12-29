@@ -13,7 +13,7 @@ import type { BoardPicture } from "./boardPicture.ts";
 
 export type { BoardPicture } from "./boardPicture.ts";
 export type { Channel } from "../traces.ts";
-export type { InstrumentSettings, ParamValue } from "../protocol.ts";
+export type { InstrumentSettings, ParamValue, TargetDef, TargetPicture, TargetShape } from "../protocol.ts";
 export type { Size } from "./boardLayout.ts";
 
 /** An output a monitor can be wired to ("+ tap"): an id the host understands, and what to show. */
@@ -54,7 +54,7 @@ export interface InstrumentProps {
   /** Save results… (simplicial#466): the run's results as the engine kept them, of this monitor, `range` the time it
    *  shows (null: the whole run); `why` it can't now ("" when it can). */
   saveResults?: { why: string; run: (range: [number, number] | null) => void };
-  /** The board the flow runs on, for a package's picture of it (boardPicture.ts). Absent: it runs on this computer. */
+  /** The board the flow runs on, for a picture of it (boardPicture.ts). Absent: it runs on this computer. */
   board?: BoardPicture;
   /** A block picked on the picture, shown on the canvas. */
   onBlock?: (block: string) => void;

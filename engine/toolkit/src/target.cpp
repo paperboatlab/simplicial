@@ -74,11 +74,17 @@ bool inside(const std::string& path) {
          std::ranges::none_of(p, [](const std::filesystem::path& part) { return part == ".."; });
 }
 
-// A list of pins. A program writes a pin as it is named here, so a name is a number or a word of C++.
+// A pin's name: a number or a word of C++, as a program writes it.
+bool pin_name(std::string_view name) {
+  return !name.empty() && name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") ==
+                              std::string_view::npos;
+}
+
+// A list of pins.
 std::vector<std::string> pins_in(const toml::table& in, std::string_view key) {
   std::vector<std::string> out = texts_of(in, key, "pins.");
   for (const std::string& pin : out)
-    if (pin.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos)
+    if (!pin_name(pin))
       refuse("pins." + std::string(key) + " names a pin that is no number or word: letters, digits and _ only");
   return out;
 }
@@ -107,6 +113,117 @@ Target::Pins pins_of(const toml::table& in) {
     pins.taken.push_back(std::move(taken));
   }
   return pins;
+}
+
+// The `N` numbers at `key` of a picture, each within what a drawing can mean.
+template <std::size_t N>
+std::array<double, N> numbers_of(const toml::table& in, std::string_view key, const std::string& at) {
+  std::array<double, N> out = {};
+  const auto* list = in[key].as_array();
+  bool good = list && list->size() == N;
+  for (std::size_t i = 0; good && i < N; ++i) {
+    const auto value = (*list)[i].value<double>();
+    good = value && std::isfinite(*value) && std::abs(*value) <= 1e5;
+    if (good) out[i] = *value;
+  }
+  if (!good) refuse(at + std::string(key) + " must be " + integer_text(N) + " numbers");
+  return out;
+}
+
+// The tables of the list `key` of a picture; at least one.
+std::vector<const toml::table*> tables_of(const toml::table& in, std::string_view key) {
+  const auto* list = in[key].as_array();
+  std::vector<const toml::table*> out;
+  if (list)
+    for (const auto& item : *list)
+      if (const auto* table = item.as_table()) out.push_back(table);
+  if (!list || out.empty() || out.size() != list->size())
+    refuse("picture." + std::string(key) + " must be a list of tables");
+  return out;
+}
+
+Target::Picture::Shape shape_of(const toml::table& in) {
+  const std::string at = "picture.shapes.";
+  Target::Picture::Shape shape;
+  if (static_cast<int>(in.contains("path")) + static_cast<int>(in.contains("rect")) +
+          static_cast<int>(in.contains("text")) !=
+      1)
+    refuse("each of picture.shapes is a path, a rect or a text");
+  if (in.contains("text")) {
+    only(in, {"text", "at", "look", "align"}, at);
+    shape.text = text_of(in, "text", at);
+    shape.at = numbers_of<2>(in, "at", at);
+    shape.look = text_of(in, "look", at);
+    if (shape.look != "name" && shape.look != "part" && shape.look != "small")
+      refuse(at + "look of a text is name, part or small");
+    if (in.contains("align")) {
+      shape.align = text_of(in, "align", at);
+      if (shape.align != "middle" && shape.align != "end") refuse(at + "align is middle or end");
+    }
+    return shape;
+  }
+  if (in.contains("path")) {
+    only(in, {"path", "look"}, at);
+    shape.path = text_of(in, "path", at);
+    // a package's file: nothing but what draws
+    if (shape.path.front() != 'M' ||
+        shape.path.find_first_not_of("MmLlHhVvCcSsQqTtAaZz0123456789 .,-") != std::string::npos)
+      refuse(at + "path is path commands and numbers, beginning with M");
+  } else {
+    only(in, {"rect", "round", "look"}, at);
+    shape.rect = numbers_of<4>(in, "rect", at);
+    if (shape.rect[2] <= 0 || shape.rect[3] <= 0) refuse(at + "rect is x, y, width and height");
+    if (in.contains("round")) shape.round = above_0(in, "round", at);
+  }
+  shape.look = text_of(in, "look", at);
+  if (shape.look != "board" && shape.look != "metal" && shape.look != "dark" && shape.look != "chip" &&
+      shape.look != "header")
+    refuse(at + "look of a shape is board, metal, dark, chip or header");
+  return shape;
+}
+
+// [picture], with a place for every pin of `pins`' lists: a pin without one would be on no drawing.
+Target::Picture picture_of(const toml::table& in, const Target::Pins& pins) {
+  only(in, {"size", "light", "shapes", "pins"}, "picture.");
+  Target::Picture picture;
+  picture.size = numbers_of<2>(in, "size", "picture.");
+  if (picture.size[0] <= 0 || picture.size[1] <= 0) refuse("picture.size is the board's width and height");
+  if (in.contains("light")) picture.light = numbers_of<2>(in, "light", "picture.");
+  for (const toml::table* table : tables_of(in, "shapes")) picture.shapes.push_back(shape_of(*table));
+  for (const toml::table* table : tables_of(in, "pins")) {
+    only(*table, {"pin", "at"}, "picture.pins.");
+    Target::Picture::Pin pin{.pin = text_of(*table, "pin", "picture.pins.")};
+    if (!pin_name(pin.pin)) refuse("picture.pins.pin is a number or a word: letters, digits and _ only");
+    pin.at = numbers_of<2>(*table, "at", "picture.pins.");
+    picture.pins.push_back(std::move(pin));
+  }
+  for (const std::string_view list : {"analog", "digital", "pwm", "interrupt"})
+    for (const std::string& pin : *pins.of(list))
+      if (std::ranges::find(picture.pins, pin, &Target::Picture::Pin::pin) == picture.pins.end())
+        refuse("picture.pins has no place for " + pin + ", which pins." + std::string(list) + " names");
+  return picture;
+}
+
+nlohmann::json picture_json(const Target::Picture& picture) {
+  nlohmann::json shapes = nlohmann::json::array(), pins = nlohmann::json::array();
+  for (const auto& shape : picture.shapes) {
+    nlohmann::json one = {{"look", shape.look}};
+    if (!shape.path.empty()) {
+      one["path"] = shape.path;
+    } else if (!shape.text.empty()) {
+      one["text"] = shape.text;
+      one["at"] = shape.at;
+      if (!shape.align.empty()) one["align"] = shape.align;
+    } else {
+      one["rect"] = shape.rect;
+      if (shape.round > 0) one["round"] = shape.round;
+    }
+    shapes.push_back(std::move(one));
+  }
+  for (const auto& pin : picture.pins) pins.push_back({{"pin", pin.pin}, {"at", pin.at}});
+  nlohmann::json out = {{"size", picture.size}, {"shapes", std::move(shapes)}, {"pins", std::move(pins)}};
+  if (picture.light) out["light"] = *picture.light;
+  return out;
 }
 
 // One command: a program of one of the tools and its arguments, with no placeholder but `places` and the tools.
@@ -155,7 +272,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   }
   only(doc,
        {"name", "short", "usb", "flash", "ram", "mhz", "signals", "tools", "step", "pins", "library", "commands",
-        "optimize", "notice", "send_progress"},
+        "optimize", "notice", "send_progress", "picture"},
        "");
   t.name = text_of(doc, "name", "");
   t.short_name = text_of(doc, "short", "");
@@ -193,6 +310,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   if (t.step.max < t.step.min) refuse("step.max is below step.min");
 
   if (doc.contains("pins")) t.pins = pins_of(table_of(doc, "pins"));
+  if (doc.contains("picture")) t.picture = picture_of(table_of(doc, "picture"), t.pins);
 
   const auto& library = table_of(doc, "library");
   only(library, {"folder", "main", "reserved"}, "library.");
@@ -249,6 +367,7 @@ nlohmann::json target_json(const Target& t) {
         {"interrupt", t.pins.interrupt},
         {"taken", std::move(taken)}}}};
   if (t.mhz > 0) out["mhz"] = t.mhz;
+  if (t.picture) out["picture"] = picture_json(*t.picture);
   return out;
 }
 
