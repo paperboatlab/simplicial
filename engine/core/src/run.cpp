@@ -2318,7 +2318,7 @@ void Run::advance_states() {
     ctx_.t = t;
   }
   // Zero crossings (#114): a sign change of a block's or a Model's event function inside the step ends the
-  // step there, located by bisection.
+  // step there, to 1e-12 s (1e-12 of the time, past 1 s).
   auto& events = step_events_;  // (continuous_ index, its event) at the step's end
   events.clear();
   if (!whole_steps_ && crossings_ && continuous_blocks_) {
@@ -2367,11 +2367,53 @@ void Run::advance_states() {
         solve(x, t0, s);
         return x;
       };
+      // The step ends where halving it again and again would put the first change of sign. Looking at every half
+      // would take some thirty looks, so a narrow bracket is closed round the change first (nothing crossed at a,
+      // something at b), and a half that falls outside it is answered without a look. For functions that change sign
+      // once in the step, that is halving's answer, bit for bit.
+      const double near = 1e-12 * std::max(1.0, t0 + h);
+      double a = 0, b = h;
+      auto& ga = step_ga_;
+      auto& gb = step_gb_;
+      ga = g0;
+      gb = g1;
+      std::optional<bool> moved;  // the end the last look moved: true, b
+      const auto look = [&](double s) {
+        crossings(t0 + s, state_at(s), step_g_);
+        const bool over = crossed(g0, step_g_);
+        // An end that stays put two looks running has its values weakened, by how little the new ones at the other
+        // end differ from those they replace (Anderson and Björck), so that the secant goes over to its side.
+        if (over == moved) {
+          auto& stayed = over ? ga : gb;
+          const auto& replaced = over ? gb : ga;
+          for (std::size_t k = 0; k < stayed.size() && k < replaced.size() && k < step_g_.size(); ++k) {
+            const double less = 1 - step_g_[k] / replaced[k];
+            stayed[k] *= less > 0 ? less : 0.5;
+          }
+        }
+        moved = over;
+        (over ? b : a) = s;
+        (over ? gb : ga).swap(step_g_);
+      };
+      // The bracket closes by the secant through its ends, held near enough to the middle that a function that jumps,
+      // or lies flat, never takes more than a few looks over what halving would.
+      const double eps = near / 4;  // half the width it closes to
+      const int most = std::ilogb(h / (2 * eps)) + 5;
+      for (int i = 0; i < 100 && b - a > 2 * eps; ++i) {
+        const double mid = (a + b) / 2;
+        double s = b;  // of the functions that crossed by b, the first to meet zero on its secant
+        for (std::size_t k = 0; k < g0.size() && k < ga.size() && k < gb.size(); ++k)
+          if (cuts(k) && across(g0[k], gb[k])) s = std::min(s, a + (b - a) * (ga[k] / (ga[k] - gb[k])));
+        s = std::clamp(s, a + eps, b - eps);
+        const double room = eps * std::ldexp(1.0, most - i) - (b - a) / 2;
+        if (std::abs(s - mid) > room) s = s < mid ? mid - room : mid + room;
+        look(s > a && s < b ? s : mid);
+      }
       double lo = 0, hi = h;
-      for (int i = 0; i < 100 && hi - lo > 1e-12 * std::max(1.0, t0 + h); ++i) {
+      for (int i = 0; i < 100 && hi - lo > near; ++i) {
         const double mid = (lo + hi) / 2;
-        crossings(t0 + mid, state_at(mid), step_g_);
-        (crossed(g0, step_g_) ? hi : lo) = mid;
+        if (mid > a && mid < b) look(mid);
+        (mid >= b ? hi : lo) = mid;
       }
       x1 = state_at(hi);
       auto& g = step_g_;
