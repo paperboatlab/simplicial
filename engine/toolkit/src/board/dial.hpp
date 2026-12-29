@@ -5,7 +5,6 @@
 
 #include "board/instruments_shared.hpp"
 #include "paperboat/toolkit/code.hpp"
-#include "paperboat/toolkit/control.hpp"
 
 namespace paperboat::toolkit::board {
 
