@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Graph, TargetDef } from "../src/protocol.ts";
 import type { TargetState } from "../src/target.ts";
-import { HOSTS, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
+import { HOSTS, HOSTS_EMULATED, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
 
 const rover = { id: "rover/mk2", short: "Mk2" } as TargetDef;
 const stands = (more: Partial<TargetState> = {}): TargetState => ({
@@ -80,6 +80,8 @@ test("a guest sees the board and can't use it", () => {
   const w = wellOf(rover, stands(), true);
   assert.deepEqual([w.state, w.says, w.why], ["ready", "Ready", HOSTS]);
   assert.equal(wellOf(rover, stands({ plugged: false }), true).why, HOSTS);
+  // an emulated board is plugged into nothing, and is still the host's
+  assert.equal(wellOf(rover, stands(), true, true).why, HOSTS_EMULATED);
 });
 
 test("the program's key: the blocks, settings, wires, variables and steps, not where the blocks stand", () => {

@@ -1,11 +1,14 @@
 // The board in the run controls, in the place of the replay, the time and the speed (protocol/README.md "Boards"): the
 // kit's NotchWell with our own drawing of a board, how it stands, and Upload, or End it while it runs this flow alone.
 import { Key, NotchTime, NotchWell } from "@paperboatlab/ui";
+import { emulatedName } from "./behindPins.ts";
 import type { TargetDef } from "./protocol.ts";
 import type { Well } from "./targetRun.ts";
 
 export type TargetControls = {
   def: TargetDef;
+  /** The flow runs on the board's emulator: no port, and nothing to upload to. */
+  emulated?: boolean;
   well: Well;
   /** The port the board is on, as the station says. */
   port?: string;
@@ -40,11 +43,12 @@ export function TargetWell({
   ...p
 }: TargetControls & { /** The run's time, s. */ time: number; pins?: PinsName }) {
   const { def, well } = p;
+  const called = (name: string) => (p.emulated ? emulatedName(name) : name);
   return (
     <NotchWell
       art={art}
-      name={pins?.says ?? def.short}
-      title={`${def.name}${p.port ? ` on ${p.port}` : ""}. Opens ${pins ? "where the flow runs and what is behind its pins" : "the target in Run settings"}`}
+      name={pins?.says ?? called(def.short)}
+      title={`${called(def.name)}${p.port ? ` on ${p.port}` : ""}. Opens ${pins ? "where the flow runs and what is behind its pins" : "the target in Run settings"}`}
       onOpen={pins?.onToggle ?? p.onSettings}
       expanded={pins?.open}
       className={pins?.real ? "is-real-pins" : undefined}
@@ -52,7 +56,7 @@ export function TargetWell({
       says={<span className="target-says">{p.live ? <NotchTime value={time.toFixed(1)} unit="s" /> : well.says}</span>}
       progress={well.progress}
     >
-      {p.alone && !well.busy ? (
+      {p.emulated ? null : p.alone && !well.busy ? (
         <Key
           size="sm"
           disabled={!!well.why}
