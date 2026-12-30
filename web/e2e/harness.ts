@@ -24,6 +24,34 @@ export const BUILD = process.env.SIMPLICIAL_BUILD ?? path.join(ROOT, "engine/bui
 export const ENGINE = path.join(BUILD, "tools/simplicial-engine");
 export const STATION = path.join(BUILD, "scratchpad/paperboat-scratchpad");
 export const PAGE = path.join(ROOT, "web/dist/index.html");
+/** `paperboat share` runs the Simplicial installed in the sandbox's Paperboat. This lays this checkout's build out there
+ *  as an installed one, so that a shared hub's test is of it. Another one there, a release say, would be run in its place
+ *  and pass for it: that is refused. What this lays out stays, for this checkout's next test. */
+export function installThisBuild() {
+  const at = path.join(process.env.PAPERBOAT_HOME!, "apps/simplicial");
+  fs.mkdirSync(path.join(at, "bin"), { recursive: true });
+  const ours = ["web", "engine", "protocol", "scripts", "app.toml", "addons.toml", "commands.toml"];
+  // the engine first: a release is refused before anything is added to it
+  for (const [from, to] of [
+    [ENGINE, "bin/simplicial-engine"],
+    [STATION, "bin/paperboat-scratchpad"],
+    ...ours.map((name) => [path.join(ROOT, name), name] as const),
+  ] as const) {
+    const there = path.join(at, to);
+    try {
+      fs.symlinkSync(from, there);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      assert.equal(
+        fs.realpathSync(there),
+        fs.realpathSync(from),
+        `${at} is another Simplicial: remove it, then run again`,
+      );
+    }
+  }
+  // the command finds its app by its own place: a copy, not a link
+  fs.copyFileSync(path.join(ROOT, "bin/simplicial"), path.join(at, "bin/simplicial"));
+}
 /** The browser's command, and whether it is the Flatpak: browser.ts. */
 export const browser = () => findBrowser();
 export const missing =

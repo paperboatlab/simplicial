@@ -124,7 +124,7 @@ The Paperboat guide has [every other command](pb:paperboat/reference/commands).
 
 ## Ports
 
-Simplicial answers on this computer only. The window is served on port 30471, or the next free one up to 30499. A station takes the port of `--port`, or the one in its `station.toml`, or else 51301. A station that runs on that port already is stopped first. When the window starts a station, it looks for a free port from 51301 to 51399 by itself.
+Simplicial answers on this computer only. The window is served on port 30471, or the next free one up to 30499. A station takes the port of `--port`, or the one in its `station.toml`, or else 51301. A station that runs on that port already is stopped first. When the window starts a station, it looks for a free port from 51301 to 51399 by itself, and stops nothing there. If another program takes that port before the station is on it, the window starts it again on another.
 
 ## See also
 

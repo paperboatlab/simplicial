@@ -1,7 +1,6 @@
 // Save results in a shared hub: one person signed in through Paperboat's gateway runs a flow and saves its results, and
 // another finds the file in Files and opens it. The share's run is not kept among the host's own. An installed suite
-// test, as sharedWorkspace.test.ts: it runs with SIMPLICIAL_SHARE_GATEWAY set to the gateway bundle and the matching
-// apps in the sandbox's Paperboat home; the gateway is one that names a share's folder for its runs.
+// test, as sharedWorkspace.test.ts, and set up the same way; the gateway is one that names a share's folder for its runs.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -10,7 +9,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { chromium, type Page } from "playwright-core";
-import { browser, endsWithUs, port, ROOT, tempDir, removeTemp, waitFor } from "./harness.ts";
+import { browser, endsWithUs, installThisBuild, missing, port, ROOT, tempDir, removeTemp, waitFor } from "./harness.ts";
 import { shortcut } from "./shortcuts.ts";
 
 if (process.env.SIMPLICIAL_E2E_TMP) process.env.TMPDIR = process.env.SIMPLICIAL_E2E_TMP;
@@ -35,12 +34,13 @@ const FLOW = {
 };
 
 test("a person in a shared hub saves a run's results, and another finds the file in Files and opens it", {
-  skip: !gateway || !browser(),
+  skip: !gateway || missing,
   timeout: 100000,
 }, async (t) => {
   const root = tempDir("shared-results"),
     id = crypto.randomUUID();
   const home = process.env.PAPERBOAT_HOME!;
+  installThisBuild();
   const codes = await import(pathToFileURL(path.join(home, "apps/malachite/server/shareCode.ts")).href);
   fs.mkdirSync(path.join(root, ".paperboat"));
   fs.writeFileSync(path.join(root, ".paperboat/hub.toml"), `schema = 3\nid = "${id}"\nname = "Lab"\n`);

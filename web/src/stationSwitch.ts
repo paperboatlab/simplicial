@@ -19,7 +19,7 @@ import {
 import type { MessageId, Values } from "./messages.ts";
 import { exampleFlow, startOf, toSearch } from "./stationLink.ts";
 import type { Waiting } from "./stationRouting.ts";
-import { keepWhy } from "./waits.ts";
+import { keepAsked, keepWhy } from "./waits.ts";
 
 /** The ways the window goes to another station; `failed`: say an error as a toast. */
 export function stationSwitch(
@@ -84,6 +84,7 @@ export function stationSwitch(
           navigating = true;
           return true;
         }
+        if (o.asked) keepAsked(sessionStorage, started.port, start);
         station = GUEST ? `${APP_BASE}/ws/station/${started.port}` : (started.ws ?? `ws://localhost:${started.port}`);
       }
       const search = toSearch(

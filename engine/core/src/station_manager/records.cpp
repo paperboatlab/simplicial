@@ -265,6 +265,7 @@ bool stage_start_record(StartingStation& b, const fs::path& tmp) {
   if (!b.missing.empty()) doc["missing"] = b.missing;
   if (!b.package_path.empty()) doc["package_path"] = b.package_path.string();
   if (!b.package_sha256.empty()) doc["package_sha256"] = b.package_sha256;
+  if (b.port_taken) doc["port_taken"] = true;
   std::ofstream out(tmp);
   if (!out) return false;
   out << doc.dump() << '\n';
@@ -334,6 +335,7 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
         b.missing = doc.value("missing", std::vector<std::string>{});
         b.package_path = doc.value("package_path", "");
         b.package_sha256 = doc.value("package_sha256", "");
+        b.port_taken = doc.value("port_taken", false);
       } catch (...) {
         b.pid = 0;  // unreadable: pruned below
       }
@@ -399,6 +401,7 @@ std::string StationManager::status_json(std::string_view filter) {
     if (!b.error.empty()) one["error"] = b.error;
     if (b.error == kStationWaits) one["waits"] = true;
     if (!b.missing.empty()) one["missing"] = b.missing;
+    if (b.port_taken) one["port_taken"] = true;
     list.push_back(std::move(one));
   }
   const int64_t now_s = now / 1000;
