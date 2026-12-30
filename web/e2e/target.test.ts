@@ -167,11 +167,37 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   assert.deepEqual(errors, []);
 });
 
-test("a flow that names a board this station lacks says so", { skip: missing, timeout: 120_000 }, async (t) => {
+test("a flow that names a board this station lacks says which, and how to get it", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
   const { a, errors } = await opened(t, { ...pairFlow, run: { duration: 1, on: "another-package/board" } }, []);
+  // what `paperboat package check` says of the package, as the page server passes it on; none to ask at first
+  let said: object | null = null;
+  await a.route("**/__paperboat/package/check*", (r) =>
+    said ? r.fulfill({ json: [said] }) : r.fulfill({ status: 404, body: "" }),
+  );
+  const need = { kind: "toolkit", name: "another-package", range: "", have: null, from: null, install: null };
+  const hint = async (words: string) => {
+    await a.keyboard.press("Escape");
+    await dialog(a).waitFor({ state: "detached" });
+    await settings(a);
+    await row(a, "Runs on").getByText(words, { exact: false }).waitFor();
+  };
   await settings(a);
   await select(a, "Runs on").getByText("another-package/board").waitFor();
-  await row(a, "Runs on").getByText("No package here has this board").waitFor();
+  await row(a, "Runs on").getByText("This station has no board board of the package another-package").waitFor();
+
+  const install = { package: "another-package", version: "1.2.0", update: false };
+  said = { ...need, state: "missing", install };
+  await hint("The board board is in the package another-package, which isn't installed");
+  await row(a, "Runs on").getByText("paperboat package install another-package").waitFor();
+  said = { ...need, state: "unknown" }; // no index lists it: nothing to run
+  await hint("which isn't installed");
+  assert.equal(await row(a, "Runs on").getByText("paperboat package install").count(), 0);
+  said = { ...need, state: "ok", have: "1.2.0" };
+  await hint("The package another-package is installed, but this station has no board board");
+
   await pick(a, "Runs on", "This computer");
   assert.deepEqual(await groups(a), ["Time", "Output", "Solver"]);
   assert.deepEqual(errors, []);
