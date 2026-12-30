@@ -52,17 +52,18 @@ export function runsOn(place: string): RunSettings {
 }
 
 /** What Runs on offers after this computer: each board, with its emulator under it where its file has one, and then the
- *  flow's own place where the station offers no such one, with why. `called`: what a board is called here. */
+ *  flow's own place where the station offers no such one, with why. `called`: what a board's own row calls it. An
+ *  emulator's row takes the short name: a closed list cuts "Emulated" before a whole one. */
 export function places(targets: TargetDef[], value: RunSettings, called: (t: TargetDef) => string) {
   const offered: { value: string; label: string; meta?: string }[] = targets.flatMap((t) => [
     { value: t.id, label: called(t) },
-    ...(t.emulator ? [{ value: emulatorOf(t.id), label: emulatedName(called(t)) }] : []),
+    ...(t.emulator ? [{ value: emulatorOf(t.id), label: emulatedName(t.short) }] : []),
   ]);
   const now = placeOf(value);
   if (now && !offered.some((o) => o.value === now)) {
     // a board that no package here has, as the flow names it, or one without an emulator
     const board = targets.find((t) => t.id === value.on);
-    const name = board ? called(board) : value.on!;
+    const name = board?.short ?? value.on!;
     offered.push({
       value: now,
       label: value.emulated ? emulatedName(name) : name,

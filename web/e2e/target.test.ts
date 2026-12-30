@@ -236,13 +236,13 @@ test("Runs on has an emulated board under each board whose file has an emulator,
   const { a, board, disk, errors } = await opened(t, pairFlow, [{ ...ROVER, emulator: true }, mk1]);
   await settings(a);
   await menu(a, "Runs on");
-  assert.deepEqual(await items(a).allTextContents(), ["This computer", "Rover Mk2", "Emulated Rover Mk2", "Rover Mk1"]);
+  assert.deepEqual(await items(a).allTextContents(), ["This computer", "Rover Mk2", "Emulated Mk2", "Rover Mk1"]);
   await a.keyboard.press("Escape");
 
-  await pick(a, "Runs on", "Emulated Rover Mk2");
+  await pick(a, "Runs on", "Emulated Mk2");
   await waitFor("the page to watch the board", () => board.asked.length === 1);
   assert.deepEqual(board.asked[0], { type: "target.watch", on: ROVER.id });
-  assert.equal(await select(a, "Runs on").textContent(), "Emulated Rover Mk2");
+  assert.equal(await select(a, "Runs on").textContent(), "Emulated Mk2");
   // the program is built as for the board, and goes to no port
   await row(a, "Runs on").getByText("256 KB for the program, 32 KB of memory, 48 MHz").waitFor();
   assert.deepEqual(await groups(a), ["Target", "Time", "Solver", "Code"]);

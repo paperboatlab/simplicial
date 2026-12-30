@@ -87,20 +87,20 @@ test("another target starts with the model behind its pins and no port of the la
 });
 
 test("Runs on has a row for the emulator of a board whose file has one, and keeps the flow's own place", () => {
-  const rover = { id: "rover/mk2", name: "Rover Mk2", emulator: true } as TargetDef;
-  const bare = { id: "rover/mk1", name: "Rover Mk1" } as TargetDef;
+  const rover = { id: "rover/mk2", name: "Rover Mk2", short: "Mk2", emulator: true } as TargetDef;
+  const bare = { id: "rover/mk1", name: "Rover Mk1", short: "Mk1" } as TargetDef;
   const named = (value: Parameters<typeof places>[1]) =>
     places([rover, bare], value, (t) => t.name).map((p) => [p.value, p.label, p.meta]);
   const rows = [
     ["rover/mk2", "Rover Mk2", undefined],
-    [emulatorOf("rover/mk2"), "Emulated Rover Mk2", undefined],
+    [emulatorOf("rover/mk2"), "Emulated Mk2", undefined],
     ["rover/mk1", "Rover Mk1", undefined],
   ];
   assert.deepEqual(named({}), rows);
   assert.deepEqual(named({ on: "rover/mk2", emulated: true }), rows);
   assert.deepEqual(named({ on: "rover/mk1", emulated: true }), [
     ...rows,
-    [emulatorOf("rover/mk1"), "Emulated Rover Mk1", "no emulator"],
+    [emulatorOf("rover/mk1"), "Emulated Mk1", "no emulator"],
   ]);
   assert.deepEqual(named({ on: "kit/board" }), [...rows, ["kit/board", "kit/board", "not installed"]]);
   assert.deepEqual(named({ on: "kit/board", emulated: true }), [
