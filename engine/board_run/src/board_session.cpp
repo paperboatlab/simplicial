@@ -13,7 +13,11 @@
 
 #include "paperboat/boards/board_build.hpp"
 #include "paperboat/codegen/codegen.hpp"
+#include "paperboat/core/board_step.hpp"
+#include "paperboat/core/executor.hpp"
+#include "paperboat/core/graph.hpp"
 #include "paperboat/toolkit/installer.hpp"
+#include "paperboat/toolkit/number.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/variables.hpp"
@@ -37,6 +41,28 @@ BoardFiles own_files() { return {{"simplicial_math.h", kSimplicialMath}}; }
 
 // The solvers whose steps vary: a board steps only every clock step.
 bool varies(const std::string& solver) { return solver == "rk45" || solver == "cvode" || solver == "ida"; }
+
+// Whether the job's run has a model behind the pins: the station has ports that the flow's pins are joined to by name,
+// and Real pins wasn't chosen. A flow or a station that can't be read has none: the writing says what is wrong with it.
+bool behind_model(const BoardJob& job) {
+  if (job.kind != BoardJob::Kind::run || job.settings.behind == "real" || !job.spec) return false;
+  try {
+    const toolkit::Catalog& catalog = *job.spec->catalog;
+    const toolkit::Variables variables(job.variables);
+    return has_pin_ports(toolkit::resolve_graph(job.graph, catalog, variables), catalog,
+                         make_station(toolkit::resolve_station(job.station, catalog, variables), catalog));
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+
+// What the formulas typed into the Board's blocks come to, as a run says them as it starts (core/run.hpp). The program
+// was written from these, so they resolve.
+json formulas_of(const BoardJob& job) {
+  const toolkit::Catalog& catalog = *job.spec->catalog;
+  const json resolved = toolkit::resolve_graph(job.graph, catalog, toolkit::Variables(job.variables));
+  return board_formulas(job.graph, resolved, catalog);
+}
 
 // The board sends its signals every this many steps: about a hundred frames a second, and two where it has none to show.
 std::uint8_t every_for(double dt, bool signals) {
@@ -126,13 +152,15 @@ json tuned(json list, const json& sent) {
 }
 
 // What the results of a run on a board keep as its settings: those its program is written with, and the board. A board
-// keeps real time and has nothing between its steps.
-json results_settings(const RunSettings& written, const std::string& on) {
-  json settings = settings_json(written);
+// keeps real time and has nothing between its steps. With a model behind the pins they are the model's, computed here.
+json results_settings(const RunSettings& used, const std::string& on, bool model) {
+  json settings = settings_json(used);
   settings["on"] = on;
   settings["speed"] = 1;
-  settings.erase("refine");
-  settings.erase("output_step");
+  if (!model) {
+    settings.erase("refine");
+    settings.erase("output_step");
+  }
   return settings;
 }
 
@@ -160,6 +188,7 @@ struct BoardSession::State {
     BoardJob job;
     toolkit::Target target;
     Program program;  // starts: those of the last writing of the flow
+    bool model = false;  // a model is behind its pins
     std::uint32_t warned = 0;
   };
   std::optional<Running> running;
@@ -179,6 +208,7 @@ struct BoardSession::State {
   bool run_job = false;                 // the job under way is a run's
   std::vector<std::pair<std::uint8_t, float>> pending;  // values to send
   std::optional<json> latest;  // the flow's variables, when they changed since the job under way was taken
+  std::optional<json> model_variables;  // those, for the model of a run: taken between its steps
   std::mutex apply_mutex;      // one change of them at a time, so that the newest is the last to be sent
   std::condition_variable_any wake;
   std::mutex say_mutex;  // one target.state at a time, so that the last one said is the newest
@@ -188,11 +218,19 @@ struct BoardSession::State {
   void publish(const std::string& target_id, const std::string& asked_port, const json& refused, bool anyway);
   void work(BoardJob job, std::stop_token stop);
   void job_of(const BoardJob& job, std::stop_token stop);
-  void follow(const BoardJob& job, const toolkit::Target& target, Program program, const std::string& path,
+  void follow(const BoardJob& job, const toolkit::Target& target, Program program, const std::string& path, bool model,
               std::stop_token stop);
+  void follow_model(const BoardJob& job, const toolkit::Target& target, Program program, BoardPort& line,
+                    BoardLink& link, std::stop_token stop);
+  // The program's run has started: the board takes its controls and keys from now on.
+  void started_running(const BoardJob& job, const toolkit::Target& target, Program program, bool model);
+  // The values a person changed go to the board; one of an input stays there for a step before the next one goes.
+  void send_pending(BoardLink& link, std::chrono::steady_clock::time_point now, double dt);
+  void say_signal(const std::pair<std::string, std::string>& signal, double t, float value);
+  void say_controls(double t);  // said by this computer, which knows what the board has: they take none of its signals
   void send_variables();
   void take_keys(const toolkit::KeySet& held, double dt);  // the inputs' blocks take them; with `mutex` held
-  void keys_changed();                                     // with `mutex` held
+  void keys_changed();  // with `mutex` held
   void phase_is(const char* now) {
     {
       std::lock_guard lock(mutex);
@@ -317,8 +355,10 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
   const toolkit::Target& target = *found;
 
   Program program;
+  const bool model = behind_model(job);
+  std::string kept;  // the sketch that is kept beside the flow: the one with the real pins behind it
   if (job.kind == BoardJob::Kind::end) {
-    program.sketch = kNothing;
+    program.sketch = kept = kNothing;
   } else {
     if (!job.spec) throw BoardRefusal("flow", "this station can't run a flow on a board");
     RunSettings settings = job.settings;
@@ -326,9 +366,18 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
     phase_is("writing");
     const ProgramBoard board{.target = target,
                              .upload = job.kind == BoardJob::Kind::upload,
-                             .confirmed = job.kind == BoardJob::Kind::upload ? job.confirmed : json()};
+                             .confirmed = job.kind == BoardJob::Kind::upload ? job.confirmed : json(),
+                             .model = model};
     program = write_program(*job.spec, job.graph, settings, job.station, job.variables, job.name, &board);
-    if (job.kind == BoardJob::Kind::run && host.written) host.written(job.id, results_settings(settings, job.on));
+    kept = program.sketch;
+    if (model && job.settings.keep) {
+      RunSettings real = settings;
+      real.behind = "real";
+      const ProgramBoard as_it_is{.target = target};
+      kept = write_program(*job.spec, job.graph, real, job.station, job.variables, job.name, &as_it_is).sketch;
+    }
+    if (job.kind == BoardJob::Kind::run && host.written)
+      host.written(job.id, results_settings(model ? job.settings : settings, job.on, model));
   }
 
   const std::vector<FoundBoard> boards = named(host.boards(), targets);
@@ -337,12 +386,12 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
   const std::string path = board->path;
   const BoardTools tools = board_tools(target, host.tools);
   if (job.kind != BoardJob::Kind::end && job.settings.keep && !job.beside.empty())
-    keep_sketch(target, program.sketch, own_files(), job.beside, job.name);
+    keep_sketch(target, kept, own_files(), job.beside, job.name);
 
   const BuildFolder folder;
   const BoardLog log = [this](const std::string& line) { host.log("error", line); };
   phase_is("building");
-  write_board_folder(target, program.sketch, own_files(), folder.at);
+  write_board_folder(target, program.sketch, own_files(), folder.at, model);
   const BoardImage image = build_board(target, tools, folder.at, kWay, log, stop);
   {
     std::lock_guard lock(mutex);
@@ -385,11 +434,73 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
   fs::create_directories(host.remembered.parent_path(), ec);
   std::ofstream(host.remembered) << remember.dump(1) << '\n';
 
-  if (job.kind == BoardJob::Kind::run && !stop.stop_requested()) follow(job, target, std::move(program), path, stop);
+  if (job.kind == BoardJob::Kind::run && !stop.stop_requested())
+    follow(job, target, std::move(program), path, model, stop);
+}
+
+void BoardSession::State::started_running(const BoardJob& job, const toolkit::Target& target, Program program,
+                                          bool model) {
+  const double dt = job.settings.dt;
+  {
+    std::lock_guard lock(mutex);
+    run = job.id;
+    phase = "running";
+    for (const ProgramInput& input : program.inputs) {
+      const float start = program.starts.at(input.value);
+      inputs.push_back({.of = input, .latest = start, .held = start});
+    }
+    running = Running{job, target, std::move(program), model};
+    for (const toolkit::KeySet& held : before) take_keys(held, dt);  // done while the program was written and sent
+    before.clear();
+    stats.reset();
+    model_variables = model ? latest : std::nullopt;
+  }
+  publish(on, port, nullptr, false);
+  send_variables();  // what changed while the program was written, built and sent
+}
+
+void BoardSession::State::send_pending(BoardLink& link, std::chrono::steady_clock::time_point now, double dt) {
+  // a value of an input stays on the board for a step before the next one goes: a tap is seen
+  const auto a_step =
+      std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(dt + 0.005));
+  std::vector<std::pair<std::uint8_t, float>> send;
+  {
+    std::lock_guard lock(mutex);
+    send.swap(pending);
+    for (State::Input& input : inputs) {
+      const auto index = static_cast<std::uint8_t>(input.of.value);
+      if (input.sent) {
+        if (link.unconfirmed(index)) continue;
+        input.held = *input.sent;
+        input.sent.reset();
+        input.acknowledged = now;
+      }
+      if (input.to_send.empty() || now - input.acknowledged < a_step) continue;
+      input.sent = input.to_send.front();
+      input.to_send.erase(input.to_send.begin());
+      send.emplace_back(index, *input.sent);
+    }
+  }
+  for (const auto& [index, value] : send) link.set(index, value);
+}
+
+void BoardSession::State::say_signal(const std::pair<std::string, std::string>& signal, double t, float value) {
+  json sample = {{"type", "signal"}, {"node", signal.first}, {"t", t}, {"v", value}};
+  if (signal.second != "in") sample["port"] = signal.second;
+  host.emit(sample);
+}
+
+void BoardSession::State::say_controls(double t) {
+  std::vector<std::pair<std::string, float>> worked;  // each control and what the board has of it
+  {
+    std::lock_guard lock(mutex);
+    for (const State::Input& input : inputs) worked.emplace_back(input.of.node, input.held);
+  }
+  for (const auto& [node, value] : worked) host.emit({{"type", "signal"}, {"node", node}, {"t", t}, {"v", value}});
 }
 
 void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& target, Program program,
-                                 const std::string& path, std::stop_token stop) {
+                                 const std::string& path, bool model, std::stop_token stop) {
   OpenedPort opened = host.open(path, target.baud.value_or(sbp::BAUD));
   if (opened.error != PortError::none) throw BoardRefusal("lost", path + " didn't open again: " + opened.why);
   BoardPort& line = *opened.port;
@@ -415,56 +526,31 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
     throw BoardRefusal("send",
                        "the library of " + target.id + " speaks another version of the line: update the package");
 
+  if (model && !hello->pins)
+    throw BoardRefusal("package",
+                       "the library of " + target.id + " can't run a model behind its pins: update the package");
+  if (model) return follow_model(job, target, std::move(program), line, link, stop);
+
   const std::string id = job.id;
   const double dt = job.settings.dt, duration = job.settings.duration;
   const std::vector<std::pair<std::string, std::string>> signals = program.signals;
   const bool worked_on = !program.inputs.empty();
   json started = {{"type", "run.started"}, {"run", id}, {"duration", duration}};
-  {  // as a computer's run says them (core/run.hpp); the program was written from these, so they resolve
-    const toolkit::Catalog& catalog = *job.spec->catalog;
-    const json resolved = toolkit::resolve_graph(job.graph, catalog, toolkit::Variables(job.variables));
-    if (json formulas = board_formulas(job.graph, resolved, catalog); !formulas.empty())
-      started["formulas"] = std::move(formulas);
-  }
+  if (json formulas = formulas_of(job); !formulas.empty()) started["formulas"] = std::move(formulas);
   host.emit(started);
-  {
-    std::lock_guard lock(mutex);
-    run = id;
-    phase = "running";
-    for (const ProgramInput& input : program.inputs) {
-      const float start = program.starts.at(input.value);
-      inputs.push_back({.of = input, .latest = start, .held = start});
-    }
-    running = Running{job, target, std::move(program)};
-    for (const toolkit::KeySet& held : before) take_keys(held, dt);  // done while the program was written and sent
-    before.clear();
-    stats.reset();
-  }
-  publish(on, port, nullptr, false);
-  send_variables();  // what changed while the program was written, built and sent
+  started_running(job, target, std::move(program), false);
 
   double reached = 0, counted = 0;  // the run's time the board has said, and what the page was last told of it
   std::uint32_t step_us = 0, late = 0;
   std::optional<BoardStopped> ended;
-  std::vector<std::pair<std::string, float>> worked;  // each control and what the board has of it
   link.on_signals = [&](const BoardSignals& s) {
     const double t = s.step * dt;
     step_us = std::max<std::uint32_t>(step_us, s.step_us);
     late = s.late;
     if (duration > 0 && t > duration + dt / 2) return;
     reached = t;
-    for (std::size_t i = 0; i < s.values.size() && i < signals.size(); ++i) {
-      json sample = {{"type", "signal"}, {"node", signals[i].first}, {"t", t}, {"v", s.values[i]}};
-      if (signals[i].second != "in") sample["port"] = signals[i].second;
-      host.emit(sample);
-    }
-    // the controls with them, said by this computer, which knows what the board has: they take none of its signals
-    {
-      std::lock_guard lock(mutex);
-      worked.clear();
-      for (const State::Input& input : inputs) worked.emplace_back(input.of.node, input.held);
-    }
-    for (const auto& [node, value] : worked) host.emit({{"type", "signal"}, {"node", node}, {"t", t}, {"v", value}});
+    for (std::size_t i = 0; i < s.values.size() && i < signals.size(); ++i) say_signal(signals[i], t, s.values[i]);
+    say_controls(t);  // with them
   };
   link.on_stopped = [&](const BoardStopped& s) { ended = s; };
   bool restarted = false;
@@ -474,30 +560,8 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   const auto went = line.now();
   auto told = went;
   bool there = true;
-  // a value of an input stays on the board for a step before the next one goes: a tap is seen
-  const auto a_step =
-      std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(dt + 0.005));
   while (!stop.stop_requested() && !ended && !restarted) {
-    std::vector<std::pair<std::uint8_t, float>> send;
-    {
-      std::lock_guard lock(mutex);
-      send.swap(pending);
-      const auto now = line.now();
-      for (State::Input& input : inputs) {
-        const auto index = static_cast<std::uint8_t>(input.of.value);
-        if (input.sent) {
-          if (link.unconfirmed(index)) continue;
-          input.held = *input.sent;
-          input.sent.reset();
-          input.acknowledged = now;
-        }
-        if (input.to_send.empty() || now - input.acknowledged < a_step) continue;
-        input.sent = input.to_send.front();
-        input.to_send.erase(input.to_send.begin());
-        send.emplace_back(index, *input.sent);
-      }
-    }
-    for (const auto& [index, value] : send) link.set(index, value);
+    send_pending(link, line.now(), dt);
     if (!(there = link.poll(50ms))) break;
     // how far a run with a length is, as a run on this computer says it: the page's clock is the length times this
     if (duration > 0 && reached > counted) {
@@ -543,6 +607,162 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
                                                           : "the board stopped by itself");
 }
 
+// A run with a model behind the pins. The model runs here, a major step at a time, and the board takes a step each time
+// the model has what its program reads; what the board writes stands until its next step. No pin of the board is set up.
+void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Target& target, Program program,
+                                       BoardPort& line, BoardLink& link, std::stop_token stop) {
+  using Clock = std::chrono::steady_clock;
+  const auto seconds = [](double s) {
+    return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(s));
+  };
+  const std::string id = job.id;
+  const double dt = job.settings.dt;
+
+  std::optional<BoardOuts> came;  // the last the board sent
+  std::optional<BoardStopped> ended;
+  bool restarted = false, there = true, silent = false;
+  link.on_outs = [&](const BoardOuts& o) { came = o; };
+  link.on_stopped = [&](const BoardStopped& s) { ended = s; };
+  link.on_restarted = [&] { restarted = true; };
+  const auto over = [&] { return stop.stop_requested() || ended || restarted || !there || silent; };
+  // Sends what the model gives the pins for step k, again while no answer comes, until the board's answer for it (or
+  // for a later step, where one of its own took long) is here. False: the run is over.
+  const auto answered = [&](std::uint32_t k, bool clockless, std::span<const float> values) {
+    // a step on the board's clock is answered at its tick, at the latest a period after its values came
+    const Clock::duration again = std::max<Clock::duration>(100ms, seconds(1.5 * dt));
+    const auto from = line.now();
+    auto asked = from;
+    link.pins(k, clockless, values);
+    while (!over() && !(came && came->step >= k)) {
+      send_pending(link, line.now(), dt);
+      if (!(there = link.poll(20ms))) break;
+      if (line.now() - asked >= again) {
+        link.pins(k, clockless, values);
+        asked = line.now();
+      }
+      silent = !(came && came->step >= k) && line.now() - from > 2s + seconds(dt);
+    }
+    return !over();
+  };
+
+  // How long a step takes over the line, before anything runs: the board answers each at once until it is told to go.
+  // The first isn't timed: a board that started again as its port opened answers it only once it is up.
+  const std::vector<float> nothing(program.reads.size(), 0.0f);
+  constexpr int kProbes = 20;
+  Clock::duration slowest{};
+  for (int i = 0; i <= kProbes; ++i) {
+    came.reset();
+    const auto from = line.now();
+    if (!answered(0, false, nothing)) break;
+    if (i > 0) slowest = std::max(slowest, line.now() - from);
+  }
+  // a shorter step can't keep the board's clock: the steps go as fast as the line takes them
+  const bool clockless = slowest >= seconds(dt);
+  came.reset();
+  answered(0, clockless, nothing);  // the board reads at go how its steps are to run
+  if (stop.stop_requested()) return;
+  if (!there) throw BoardRefusal("lost", "the line to the " + target.short_name + " went: is the cable in?");
+  if (over()) throw BoardRefusal("send", "the " + target.short_name + " doesn't answer after the program was sent");
+  if (clockless)
+    host.log("warn", "a step over the line takes about " +
+                         toolkit::number_text(std::ceil(std::chrono::duration<double, std::milli>(slowest).count())) +
+                         " ms, and the flow's is " + toolkit::number_text(dt * 1000) +
+                         " ms: the run is slower than real time");
+
+  const std::vector<std::pair<std::string, std::string>> signals = program.signals;
+  const std::size_t reads = program.reads.size(), writes = program.writes.size();
+  json finished;  // the model's run.finished, said here once the board has stopped
+  const json formulas = formulas_of(job);
+  const Emit emit = [&](const json& m) {
+    const std::string type = m.value("type", "");
+    if (type == "run.finished") {
+      finished = m;
+    } else if (type == "run.started" && !formulas.empty()) {
+      json started = m;
+      started["formulas"] = formulas;
+      host.emit(started);
+    } else {
+      host.emit(m);
+    }
+  };
+  json settings = settings_json(job.settings);
+  settings.erase("solvers");
+  const KeysNow held = [this] {
+    std::lock_guard lock(mutex);
+    return keys;
+  };
+  const VariablesNow changed = [this]() -> std::optional<json> {
+    std::lock_guard lock(mutex);
+    return std::exchange(model_variables, std::nullopt);
+  };
+  std::uint32_t step_us = 0, late = 0, waited = 0;  // of the board's steps, as it says them
+  auto told = line.now();
+  SteppedRun model(id, model_side(job.graph, program), job.station, *job.spec, emit, settings, job.variables, nullptr,
+                   held, changed);
+  const auto exchange = [&](double t, std::span<const double> read, std::span<double> written) {
+    if (over()) return;  // what was written stays: the run stops after this step
+    const auto k = static_cast<std::uint32_t>(std::llround(t / dt));
+    // (a block has a port on each side: where the program reads or writes nothing, one is left unused)
+    const std::vector<float> values(read.begin(), read.begin() + static_cast<std::ptrdiff_t>(reads));
+    if (!(came && came->step >= k) && !answered(k, clockless, values)) return;
+    if (came->values.size() != writes + signals.size()) {
+      silent = true;
+      return;
+    }
+    for (std::size_t i = 0; i < writes; ++i) written[i] = came->values[i];
+    step_us = std::max<std::uint32_t>(step_us, came->step_us);
+    late = came->late;
+    waited = came->waited;
+    for (std::size_t i = 0; i < signals.size(); ++i) say_signal(signals[i], t, came->values[writes + i]);
+    say_controls(t);
+    if (line.now() - told >= 1s && step_us > 0) {
+      {
+        std::lock_guard lock(mutex);
+        stats = {step_us, late};
+      }
+      publish(on, port, nullptr, false);
+      step_us = 0;
+      told = line.now();
+    }
+  };
+
+  started_running(job, target, std::move(program), true);
+  if (model.run() && model.status().empty()) {
+    for (auto& [_, node] : model.run()->graph().nodes)
+      if (auto* board = dynamic_cast<BoardStep*>(node.block.get())) board->exchange = exchange;
+    came.reset();  // the answer before go says step 0 too: step 0's values are still to be sent
+    link.go(1);
+    while (!over() && model.step()) send_pending(link, line.now(), dt);
+  }
+
+  const bool cancelled = stop.stop_requested();
+  const bool by_board = ended && ended->why != sbp::BY_COMPUTER;
+  if (there) {
+    link.stop();
+    const auto stopping = line.now();
+    while (!ended && line.now() - stopping < 500ms && link.poll(20ms)) {
+    }
+  }
+  const bool failed = !there || silent || by_board || restarted;
+  if (model.run() && model.status().empty()) model.run()->end(std::string(failed ? "failed" : "done"));
+  if (finished.is_null()) finished = {{"type", "run.finished"}, {"run", id}, {"status", "failed"}};
+  if (cancelled) finished["status"] = "cancelled";
+  else if (failed) finished["status"] = "failed";
+  host.emit(finished);
+  if (cancelled) return;
+  const std::string& name = target.short_name;
+  if (!there) throw BoardRefusal("lost", "the line to the " + name + " went: is the cable in?");
+  if (silent) throw BoardRefusal("stopped", "the " + name + " stopped answering");
+  if (restarted) throw BoardRefusal("stopped", "the " + name + " started again in the middle of the run");
+  if (by_board && ended->why == sbp::LATE)
+    throw BoardRefusal("stopped", "a step started late, and the flow's Late step is Stop: the board stopped");
+  if (by_board) throw BoardRefusal("stopped", "the board stopped by itself");
+  if (waited > 0 && !clockless)
+    host.log("warn",
+             toolkit::integer_text(waited) +
+                 " of the board's steps waited for the model: it and the line take longer than the flow's step");
+}
+
 void BoardSession::State::take_keys(const toolkit::KeySet& held, double dt) {
   for (Input& input : inputs) {
     toolkit::Context ctx;
@@ -578,7 +798,7 @@ void BoardSession::State::send_variables() {
   if (varies(settings.solver)) settings.solver = varies(now.job.spec->run.solver) ? "rk4" : now.job.spec->run.solver;
   Program next;
   try {
-    const ProgramBoard board{.target = now.target};
+    const ProgramBoard board{.target = now.target, .model = now.model};
     next = write_program(*now.job.spec, now.job.graph, settings, now.job.station, tuned(now.job.variables, list),
                          now.job.name, &board);
   } catch (const std::exception& e) {
@@ -716,6 +936,7 @@ void BoardSession::variables(const json& list) {
     std::lock_guard lock(s.mutex);
     if (!s.working) return;
     s.latest = list;
+    if (s.running && s.running->model) s.model_variables = list;
   }
   s.send_variables();
 }

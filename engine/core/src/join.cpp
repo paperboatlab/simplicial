@@ -5,6 +5,7 @@
 
 #include <paperboat/toolkit/registry.hpp>
 
+#include "paperboat/core/board_step.hpp"
 #include "paperboat/core/graph.hpp"
 
 namespace paperboat::core {
@@ -205,7 +206,29 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
   return out;
 }
 
+// The board's block (board_step.hpp): its ports are the ids its params list.
+static const toolkit::CatalogEntry& board_entry() {
+  static const toolkit::Template board = [] {
+    toolkit::Template t;
+    t.name = std::string(kBoardType);
+    t.def.type = std::string(kBoardType);
+    t.def.inputs = {{.id = "r0"}};
+    t.def.outputs = {{.id = "w0"}};
+    t.def.params = {{.id = "names", .type = "text", .default_text = "r0"},
+                    {.id = "gives", .type = "text", .default_text = "w0"}};
+    t.def.ports_from = "names";
+    t.def.outputs_from = "gives";
+    t.make = [](const toolkit::Values&, const toolkit::Config&) -> std::unique_ptr<toolkit::Block> {
+      return std::make_unique<BoardStep>();
+    };
+    return t;
+  }();
+  static const toolkit::CatalogEntry entry{.def = board.def, .from = &board, .config = board.config, .group = "base"};
+  return entry;
+}
+
 const toolkit::CatalogEntry* joined_entry(std::string_view type) {
+  if (type == kBoardType) return &board_entry();
   static const auto entry = [](std::string_view name) {
     const auto* builtin = toolkit::builtins().find(name);
     toolkit::CatalogEntry out{.def = builtin->def, .from = builtin, .config = builtin->config, .group = "base"};
