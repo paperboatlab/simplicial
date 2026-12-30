@@ -29,6 +29,7 @@
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "rig.hpp"
+#include "test_port.hpp"
 
 namespace core = paperboat::core;
 using json = nlohmann::json;
@@ -89,8 +90,7 @@ struct Client {
 TEST_CASE("live variables from several clients are merged; an empty list or a close takes only that client's") {
   ix::initNetSystem();
   static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
-  // below the ephemeral range (32768+) and clear of Paperboat's own ports (30471, 513xx, 592xx)
-  const int port = 22000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  const int port = test_port();
   core::Server server(station, port);
   REQUIRE(server.start().empty());
   {
@@ -168,7 +168,7 @@ struct Frozen {
 TEST_CASE("a page that reads nothing keeps no other from Julix's variables, and gets the newest when it reads again") {
   ix::initNetSystem();
   static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
-  const int port = 22000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  const int port = test_port();
   core::Server server(station, port);
   REQUIRE(server.start().empty());
   auto frozen = std::make_unique<Frozen>(port);
@@ -216,7 +216,7 @@ std::string raw_get(int port, const std::string& path) {
 TEST_CASE("a request or message the station can't take is refused, and the station keeps serving") {
   ix::initNetSystem();
   static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
-  const int port = 22000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  const int port = test_port();
   core::Server server(station, port);
   REQUIRE(server.start().empty());
   // a bad escape in the path (any web page can ask for one: <img src="http://localhost:<port>/%zz">)
@@ -261,7 +261,7 @@ TEST_CASE("a closed connection's number is no other's while its thread may still
 TEST_CASE("a station that can't take its port leaves the record of the station that runs there") {
   ix::initNetSystem();
   static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
-  const int port = 23000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  const int port = test_port();
   const auto record = core::StationManager::runtime_record_path(port);
   // the station that runs there: something listens, and the record is another process's
   const int taken = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -293,7 +293,7 @@ TEST_CASE("a station that can't take its port leaves the record of the station t
 TEST_CASE("a command started while the station serves doesn't hold its port") {
   ix::initNetSystem();
   static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
-  const int port = 21000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  const int port = test_port();
   pid_t child = 0;
   {
     core::Server server(station, port);

@@ -30,6 +30,7 @@
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/station_manager.hpp"
+#include "test_port.hpp"
 
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
@@ -173,7 +174,7 @@ class Wire {
 // asks git for toolkits' versions; here git is a stand-in that takes a moment and reaches nothing.
 struct Station {
   fs::path dir;
-  int port = core::StationManager::find_free_port(23000, 23999);
+  int port = test_port();
   int pid = -1;
 
   static fs::path fresh() {

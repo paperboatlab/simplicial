@@ -116,6 +116,46 @@ esac
   return cli;
 }
 
+/** A station program for a start whose port another program takes: `host` runs `run`, but first, the first time, has
+ *  a program listen on the port it was given, which stays when `host` has ended. `lost` is that port; `end` ends the
+ *  program. */
+export function portTaker(tmp: string, run: string) {
+  const taken = path.join(tmp, "taken"),
+    host = path.join(tmp, "host.sh");
+  fs.writeFileSync(
+    host,
+    `#!/bin/sh
+prev=
+for a; do [ "$prev" = --port ] && port=$a; prev=$a; done
+if [ ! -e "${taken}" ]; then
+  python3 -I -c 'import os, socket, sys, time
+os.setsid()
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as servers do: an earlier test may have left it in TIME_WAIT
+s.bind(("127.0.0.1", int(sys.argv[1])))
+s.listen()
+open(sys.argv[2] + ".new", "w").write(f"{os.getpid()} {sys.argv[1]}")
+os.replace(sys.argv[2] + ".new", sys.argv[2])
+time.sleep(300)' "$port" "${taken}" >/dev/null 2>&1 &
+  while [ ! -e "${taken}" ]; do
+    kill -0 $! 2>/dev/null || { echo "error: the test could not take port $port" >&2; exit 1; }
+    sleep 0.05
+  done
+fi
+exec "${run}" "$@"
+`,
+    { mode: 0o755 },
+  );
+  const said = () => fs.readFileSync(taken, "utf8").split(" ").map(Number);
+  return {
+    host,
+    lost: () => said()[1],
+    end: () => {
+      if (fs.existsSync(taken)) process.kill(said()[0]);
+    },
+  };
+}
+
 /** The page server with no folder: a window opened with nothing (`simplicial`, no argument). */
 export const spawnBareServer = (web: number, cwd: string, env: NodeJS.ProcessEnv) =>
   endsWithUs(
