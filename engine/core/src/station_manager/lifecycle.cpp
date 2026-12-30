@@ -396,12 +396,15 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     return 1;
   };
 
-  // Free port if already listening
+  // Free port if already listening. Not for a window's start: it was given its port as a free one, so what listens there
+  // by now is somebody else's and stays, and the window starts again on another (port_taken).
+  const bool windows = std::getenv(kWindowStartEnv) != nullptr;
+  const std::string taken = "port " + std::to_string(port) + " is in use by another program";
   if (takes_port && is_port_listening(port)) {
-    std::cout << "[notice] port " << port << " is in use, stopping the station on it…\n";
-    if (!free_port(port, 2000)) {
-      const std::string taken = "port " + std::to_string(port) + " is in use by another program";
-      std::cerr << "error: " << taken << ": choose another with --port\n";
+    if (!windows) std::cout << "[notice] port " << port << " is in use, stopping the station on it…\n";
+    if (windows || !free_port(port, 2000)) {
+      std::cerr << "error: " << taken << (windows ? "\n" : ": choose another with --port\n");
+      start.port_taken = windows;
       return failed(taken, true);  // the window waiting on it says so
     }
   }
@@ -449,11 +452,14 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     came_up = up;
     return code;
   };
-  // The station ended: failed when it said why, else by its exit code
+  // The station ended: failed when it said why, else by its exit code. A window's that never came up and finds its port
+  // no longer free lost it between the search and the start: failed, and said to be that (port_taken).
   const auto stopped = [&](int code) {
-    if (code == 0 || came_up || last_error.empty()) return ended(code);
+    if (code == 0 || came_up) return ended(code);
+    start.port_taken = windows && !port_free(port);
+    if (last_error.empty() && !start.port_taken) return ended(code);
     say_results();
-    return failed(last_error, true);
+    return start.port_taken ? failed(taken, last_error == taken) : failed(last_error, true);
   };
 
   // A station that runs an FMU (Articula's FMU path) has no module, and no other way to run (articula#186)

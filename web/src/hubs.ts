@@ -645,6 +645,8 @@ export type Status = {
   waits?: boolean;
   /** Failed for these optional toolkits, not installed: the wait screen offers to install them. */
   missing?: string[];
+  /** "failed" because another program had the port by the time the station wanted it: it is started again. */
+  port_taken?: boolean;
 };
 /** A running station. Shared guests get only active hub stations and the scratchpad, with package identities;
  *  desktop keeps the existing local list. */

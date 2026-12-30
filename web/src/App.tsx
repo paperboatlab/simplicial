@@ -286,7 +286,7 @@ import { useHubFiles } from "./hubFiles.tsx";
 import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
 import type { Waiting } from "./stationRouting.ts";
 import { stationSwitch } from "./stationSwitch.ts";
-import { askRun, changedFiles, forgetRun, takeRun, waitsShort, whyFor } from "./waits.ts";
+import { againForPort, askRun, changedFiles, forgetRun, takeRun, waitsShort, wasAsked, whyFor } from "./waits.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
 import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
@@ -1727,6 +1727,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // E6: while the window waits for its station, what the station's start says: failed, and why; installing
   const start = useStationStart(PORT, !booted && !WITHOUT && !!PORT);
   const { failed: startFailed, installing } = start;
+  // a start whose port another program took is made again by itself, which takes another port; a run asked for with the
+  // first one is asked for again. The splash says nothing of the failure unless that is given up
+  const portTaken = !!startFailed?.port_taken && !!OPENING.start;
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    if (!portTaken) return;
+    if (!againForPort(sessionStorage)) return setGaveUp(true);
+    if (RUN_AFTER) askRun(sessionStorage, OPENING.open!);
+    const asked = wasAsked(sessionStorage, PORT!, OPENING.start!);
+    void switchTo(OPENING.start!, OPENING.open ?? null, { use: OPENING.use, asked }).then((went) => setGaveUp(!went));
+  }, [portTaken]);
   const showLog = () => {
     open("console");
     if (PORT)
@@ -2560,7 +2571,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             ready={!!state.starter.graph}
             onReady={() => setBooted(true)}
             onLog={showLog}
-            start={start}
+            start={portTaken && !gaveUp ? { ...start, failed: null } : start}
             retrying={retrying}
             url={URL_}
             retry={
