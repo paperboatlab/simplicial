@@ -28,6 +28,7 @@ import {
   type OnNodesChange,
 } from "@xyflow/react";
 import {
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -195,7 +196,7 @@ export function FlowEditor({
     setEdges,
     live,
   );
-  const { screenToFlowPosition, deleteElements, fitView } = useReactFlow();
+  const { screenToFlowPosition, deleteElements, fitView, getNodes, getNodesBounds } = useReactFlow();
 
   // ---- Fit once the cards have a size (an early fit measures one card and zooms to the cap), and again
   // when the canvas changes size (another view mode, a drawer opened) ----
@@ -231,6 +232,25 @@ export function FlowEditor({
   }, [fitView]);
 
   const store = useStoreApi();
+  /** Whether all that is drawn shows in the canvas. */
+  const allInView = useCallback(() => {
+    const { width, height, transform } = store.getState();
+    const [left, top, zoom] = transform;
+    const box = getNodesBounds(getNodes().filter((n) => !n.hidden));
+    const [x, y] = [left + box.x * zoom, top + box.y * zoom];
+    return x >= -1 && y >= -1 && x + box.width * zoom <= width + 1 && y + box.height * zoom <= height + 1;
+  }, [store, getNodes, getNodesBounds]);
+  // of an Arrange applied with all of the drawing in view: looked at again once its new places are on the canvas
+  const arrangedInView = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `nodes` is when there is something new to look at
+  useEffect(() => {
+    if (!arrangedInView.current) return;
+    arrangedInView.current = false;
+    // a moment later: a frame whose size changed is measured by then
+    window.setTimeout(() => {
+      if (!allInView()) void fitView({ ...fit, duration: 200, maxZoom: 1.2 });
+    }, 30);
+  }, [nodes, allInView, fitView, fit]);
   const latest = useRef({ nodes, edges, level, shown, lock });
   latest.current = { nodes, edges, level, shown, lock };
   const measured: Measured = (id) => {
@@ -265,9 +285,10 @@ export function FlowEditor({
       // The blocks moved under the wires: the bends dragged for their old places no longer fit.
       const nextEdges = clearWireBends(now.edges, new Set(now.shown.edges.map((e) => e.id)));
       latest.current = { ...now, nodes: next, edges: nextEdges };
+      // the view is the user's: fitted only where this pushes a drawing that was all in view out of it
+      arrangedInView.current = allInView();
       setNodes(next);
       if (nextEdges !== now.edges) setEdges(nextEdges);
-      window.setTimeout(() => void fitView({ ...fit, duration: 200, maxZoom: 1.2 }), 30);
       return true;
     } finally {
       arranging.current = false;
