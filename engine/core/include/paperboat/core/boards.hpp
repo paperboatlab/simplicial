@@ -14,6 +14,8 @@
 
 namespace paperboat::core {
 
+class Page;
+
 // One run, upload or end of a board's program.
 struct BoardJob {
   enum class Kind { run, upload, end };
@@ -26,6 +28,7 @@ struct BoardJob {
   std::string name;  // the flow's, for the program's first line and the kept sketch
   std::filesystem::path beside;  // the flow's folder; empty: the flow is in no file
   const Station* spec = nullptr;  // null: this station can't write a program
+  Page* page = nullptr;  // runs the model of a run with one behind the pins
   json confirmed;  // an upload's: each control's value as the person saw it, {block: number}; null: none
 };
 

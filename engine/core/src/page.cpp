@@ -97,11 +97,11 @@ class NativePage final : public Page {
     RunCache* cache = series.empty() ? &cache_ : nullptr;
     if (live.paced)
       return core::run(id, graph, station, spec_, emit, live.keys, stop, settings, variables, live.tune, live.speed,
-                       cache, records, std::move(series), live.read_series);
+                       cache, records, std::move(series), live.read_series, live.board);
     Station headless = spec_;
     headless.run.real_time = false;
     return core::run(id, graph, station, headless, emit, live.keys, stop, settings, variables, live.tune, live.speed,
-                     cache, records, std::move(series), live.read_series);
+                     cache, records, std::move(series), live.read_series, live.board);
   }
 
  private:

@@ -22,6 +22,7 @@
 #include <string_view>
 #include <vector>
 
+#include "paperboat/core/board_step.hpp"
 #include "paperboat/core/graph.hpp"
 #include "paperboat/toolkit/series_data.hpp"
 #include "paperboat/toolkit/solve.hpp"
@@ -155,11 +156,13 @@ json scene_message(const StationObjects& station, const toolkit::DomainState* st
 // from where it is, and says so with a run.speed. `cache`: a run that evaluates once reuses
 // the outputs of blocks nothing changed for since an earlier run with the same cache
 // (cache.hpp), and keeps its own; null: none. `records`: where the monitors' samples go, as flat records
-// (sample.hpp, #255); null: through `emit` as `signal` messages (as_signal_messages).
+// (sample.hpp, #255); null: through `emit` as `signal` messages (as_signal_messages). `board`: the steps of the board's
+// block, in a run with a model behind a board's pins (board_step.hpp): the board keeps the time, so the run isn't paced,
+// and it ends as failed, with nothing said, when a step says the board's run is over.
 std::string run(const std::string& id, const json& graph, const json& station, const Station& cfg, const Emit& emit,
                 const KeysNow& keys, const std::stop_token& stop, const json& settings = nullptr,
                 const json& variables = nullptr, const VariablesNow& tune = nullptr, const SpeedNow& speed = nullptr,
                 RunCache* cache = nullptr, const std::function<void(std::span<const Sample>)>& records = nullptr,
-                std::vector<SeriesInput> series = {}, SeriesReader read = nullptr);
+                std::vector<SeriesInput> series = {}, SeriesReader read = nullptr, BoardStep::Exchange board = nullptr);
 
 }  // namespace paperboat::core
