@@ -65,10 +65,10 @@ async function connection(p: Page) {
 async function drawn(p: Page) {
   const scope = p.locator(".pg-board figure.scope");
   await p.bringToFront();
-  await scope.locator(".scope-keys").getByRole("button", { name: "More" }).click();
+  await scope.locator(".pb-plot-morekey").click();
   const [file] = await Promise.all([
     p.waitForEvent("download"),
-    p.locator(".scope-pop .opt").filter({ hasText: "CSV, all" }).click(),
+    p.locator(".pb-plot-pop .menu-item").filter({ hasText: "CSV, all" }).click(),
   ]);
   const gains: { gain: number; to: number }[] = [];
   for (const line of fs
@@ -100,7 +100,7 @@ test("a Scope draws the run made while its window was away, and nothing of the o
   };
   await Promise.all([open(a), open(b)]);
   await b.keyboard.press("Alt+3"); // the Board
-  /** The flow runs in the first window with this gain, for so long, and the second has that run: its legend says the
+  /** The flow runs in the first window with this gain, for so long, and the second has that run: its signal's key says the
    *  last value. */
   const runs = async (gain: number, duration: number, meanwhile = async () => {}) => {
     fs.writeFileSync(file, JSON.stringify(sine(gain, duration)));
@@ -109,7 +109,8 @@ test("a Scope draws the run made while its window was away, and nothing of the o
     await run(a);
     await meanwhile();
     await waitFor(`the run of gain ${gain} in the other window`, async () => {
-      const last = /[\d.]+\s*$/.exec((await b.locator(".pg-board .scope-legend").textContent()) ?? "")?.[0];
+      const value = b.locator(".pg-board figure.scope .pb-plot-signals .pb-plot-value").first();
+      const last = /[\d.]+\s*$/.exec((await value.textContent()) ?? "")?.[0];
       return Math.abs(Number(last) - gain * Math.sin(PHASE)) < 0.01;
     });
   };
