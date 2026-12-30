@@ -1,4 +1,4 @@
-import type { GroupNode } from "./groups.ts";
+import { FRAME_W, type GroupNode } from "./groups.ts";
 import type { BlockNode, FlowNode, Wire } from "./flowModel.ts";
 import {
   layoutGraph,
@@ -322,7 +322,7 @@ export function arrangeFlowNodes(
       const right = Math.max(0, ...children.map((n) => n.position.x + sizeOf(n).width));
       const bottom = Math.max(0, ...children.map((n) => n.position.y + sizeOf(n).height));
       const size = {
-        w: Math.max(200, Math.ceil(right + FRAME_PAD)),
+        w: Math.max(FRAME_W, Math.ceil(right + FRAME_PAD)),
         h: Math.max(120, Math.ceil(bottom + FRAME_PAD)),
       };
       if (frame.data.size.w !== size.w || frame.data.size.h !== size.h) {
