@@ -474,6 +474,7 @@ std::vector<Route> hub_routes() {
       {"/__paperboat/workspace", exact, here, workspace_route, true},
       {"/__paperboat/recent", exact, here, workspace_route, true},
       {"/__paperboat/settings", exact, here, workspace_route, false},
+      {kSettingsEvents, exact, here, workspace_route, false},
       {"/__paperboat/hubs", exact, here, hub_list, false},
       {"/__paperboat/hub/apps", exact, here, hub_apps_or_sessions, true},
       {"/__paperboat/hub/sessions", exact, here, hub_apps_or_sessions, false},
