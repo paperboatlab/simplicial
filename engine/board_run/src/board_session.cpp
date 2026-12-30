@@ -743,6 +743,16 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
   const bool clockless = slowest >= seconds(dt);
   came.reset();
   answered(0, clockless, nothing);  // the board reads at go how its steps are to run
+  // Every answer before go says step 0, as step 0's own does, and a board that started slowly is still answering what
+  // waited for it. It answers in order, so once it acknowledges this, none of those is on its way any more. (No
+  // program has a value 255: the board sets nothing by it.)
+  link.set(255, 0);
+  for (auto heard = line.now(); !over() && !link.settled();) {
+    came.reset();
+    if (!(there = link.poll(20ms))) break;
+    if (came) heard = line.now();
+    silent = !link.settled() && line.now() - heard > 2s + seconds(dt);
+  }
   if (stop.stop_requested()) return;
   if (!there) throw BoardRefusal("lost", gone(target, job.settings.emulated));
   if (over()) throw BoardRefusal("send", silent_after(target, job.settings.emulated));
