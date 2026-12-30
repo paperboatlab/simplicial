@@ -506,7 +506,7 @@ export const getRecent = async (): Promise<RecentStore> => (await ask("/__paperb
 export const clearRecent = async (): Promise<RecentStore> =>
   GUEST ? { version: 1, recent: [] } : (await ask("/__paperboat/recent", page({ clear: true }))).json();
 /** settings.json (every app's settings, the kit's schema): read, a patch written by `paperboat settings set` (its lock),
- *  and live: the server holds `?after=<rev>` until the file changes, then answers it. */
+ *  and live: the server sends the file over a socket, when it opens and at each change. */
 export const settingsIO: SettingsIO = GUEST
   ? browserSettingsIO() // a guest's own, kept in their browser: the file is the host's
   : {
@@ -514,24 +514,11 @@ export const settingsIO: SettingsIO = GUEST
       put: async (patch) => (await ask("/__paperboat/settings", page(patch))).json(),
       // the page going (a morph, a close): what is picked and not yet written, in a request that outlives the page
       flush: (patch) => void served("/__paperboat/settings", { ...page(patch), keepalive: true }).catch(() => {}),
+      // over a socket: a request held until the next change would be one of the six a browser keeps open to this address
       watch: (on) => {
-        let live = true,
-          rev = -1;
-        void (async () => {
-          while (live) {
-            try {
-              const s = await (await ask(`/__paperboat/settings?after=${rev}`)).json();
-              if (!live) return;
-              if (rev >= 0) on(s);
-              rev = Number.isInteger(s?.rev) ? s.rev : 0;
-            } catch {
-              await new Promise((r) => setTimeout(r, 1000));
-            } // the server restarting: try again
-          }
-        })();
-        return () => {
-          live = false;
-        };
+        const events = eventSocket(appUrl("/__paperboat/settings/events"));
+        events.onmessage = ({ data }) => on(JSON.parse(data));
+        return () => events.close();
       },
     };
 

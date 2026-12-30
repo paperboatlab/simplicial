@@ -1,12 +1,14 @@
 #include "page_server.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -26,6 +28,30 @@
 #include "paperboat/core/workspace.hpp"
 
 namespace paperboat::core::web {
+
+namespace {
+
+// The page's live settings, over its socket: the file as it is, then at each change (read again only when its time or
+// size moves; a hand edit keeps the rev, so the content says whether it did change).
+EventStream settings_events(const std::string& cli) {
+  const auto gone = std::make_shared<std::atomic<bool>>(false);
+  return {[cli, gone, stamp = std::string(), said = json()](std::string& piece) mutable {
+            for (; !*gone; std::this_thread::sleep_for(std::chrono::milliseconds(250))) {
+              const std::string now_stamp = workspace::settings_stamp();
+              if (!said.is_null() && now_stamp == stamp) continue;
+              stamp = now_stamp;
+              if (json now = workspace::settings(cli); now != said) {
+                said = std::move(now);
+                piece = "data: " + said.dump() + "\n\n";
+                return true;
+              }
+            }
+            return false;
+          },
+          [gone] { *gone = true; }};
+}
+
+}  // namespace
 
 // A guest's recent files: this shared hub's, by their paths in it, and only those a guest may read.
 json shared_recent(const GatewayContext& gateway) {
@@ -49,7 +75,8 @@ json shared_recent(const GatewayContext& gateway) {
 // work in that folder (or the hub whose folder holds it), that hub, the folder or hub of that file ({workspace,
 // path}: the file's path in it), or nothing (Close folder, Close hub). {file: path, stay: true}, a window's address: a
 // folder or hub that is open stays, and `path` is answered only for a file in it. The store every app shares:
-// GET /__paperboat/recent and /__paperboat/settings; POST {clear: true} and {theme} (from the page).
+// GET /__paperboat/recent and /__paperboat/settings (its changes: a socket at /__paperboat/settings/events); POST
+// {clear: true} and {theme} (from the page).
 ix::HttpResponsePtr workspace_route(const Ask& a) {
   const std::string& path = a.path;
   const auto& request = a.request;
@@ -90,23 +117,12 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
       }
       return respond(200, "application/json", workspace::settings(cli).dump());
     }
-    // ?after=<rev>: the page's live settings. Held while the file is the one it has (its rev, then its content: a hand
-    // edit keeps the rev; read again only when its time or size moves), 25 s at most; then the file as it is
-    std::string stamp = workspace::settings_stamp();
-    json now = workspace::settings(cli);
-    const std::string after = query(request->uri, "after");
-    if (!after.empty() && std::to_string(now.value("rev", 0)) == after)
-      for (int i = 0; i < 100; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(250));
-        if (const std::string s = workspace::settings_stamp(); s != stamp) {
-          stamp = s;
-          if (const json next = workspace::settings(cli); next != now) {
-            now = next;
-            break;
-          }
-        }
-      }
-    return respond(200, "application/json", now.dump());
+    return respond(200, "application/json", workspace::settings(cli).dump());
+  }
+  if (path == kSettingsEvents) {
+    if (!a.events) return socket_only();
+    *a.events = settings_events(cli);
+    return respond(200, "", "");
   }
   std::lock_guard lock(workspace_lock);
   json out = {{"home", workspace::typed("~").string()}};

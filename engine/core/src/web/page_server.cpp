@@ -131,10 +131,11 @@ ix::HttpResponsePtr toolkit_file(const Ask& a) {
   return refuse(404, say("simplicial.msg.not-found"));
 }
 
-// The results service's events for a page's socket: what a request for them is asked, the socket is asked. Null when
+// The event stream at `path` for a page's socket: what a request for it is asked, the socket is asked. Null when
 // refused: the socket is closed with 4000 plus the status the request would have had.
 std::unique_ptr<EventRelay> events_on(ix::HttpServer& server, ix::WebSocket& ws, const std::vector<Route>& routes,
-                                      const ix::WebSocketOpenInfo& open, const std::string& remote) {
+                                      const std::string& path, const ix::WebSocketOpenInfo& open,
+                                      const std::string& remote) {
   const auto asked = std::make_shared<ix::HttpRequest>(open.uri, "GET", "HTTP/1.1", "", open.headers);
   const GatewayContext gateway = gateway_context(asked, remote);
   if (gateway.rejected ||
@@ -143,9 +144,9 @@ std::unique_ptr<EventRelay> events_on(ix::HttpServer& server, ix::WebSocket& ws,
     ws.close(4403, "not from this server's page");
     return nullptr;
   }
-  std::shared_ptr<paperboat::pbr::ServiceAnswer> events;
-  const auto answered = web::answer(routes, std::string(kPbrEvents), asked, remote, gateway, &events);
-  if (!events) {
+  EventStream events;
+  const auto answered = web::answer(routes, path, asked, remote, gateway, &events);
+  if (!events.next) {
     ws.close(static_cast<std::uint16_t>(4000 + answered->statusCode), "refused");
     return nullptr;
   }
@@ -155,6 +156,36 @@ std::unique_ptr<EventRelay> events_on(ix::HttpServer& server, ix::WebSocket& ws,
 }
 
 }  // namespace
+
+ix::HttpResponsePtr web::socket_only() {
+  auto no = respond(426, "text/plain; charset=utf-8", "An event stream is read over a WebSocket.");
+  no->headers["Upgrade"] = "websocket";
+  return no;
+}
+
+EventRelay::EventRelay(EventStream events, std::shared_ptr<ix::WebSocket> page)
+    : stop_(std::move(events.stop)), reader_([next = std::move(events.next), page = std::move(page)] {
+        page->sendText(":\n\n");  // the first message says that the stream is there
+        try {
+          std::string said, piece;
+          while (next(piece)) {
+            said += piece;
+            // whole lines only: a piece may end within a character
+            const auto end = said.rfind('\n');
+            if (end == std::string::npos) continue;
+            page->sendText(said.substr(0, end + 1));
+            said.erase(0, end + 1);
+          }
+          page->close(1000);
+        } catch (const std::exception&) {  // the service went, or the page did (the destructor)
+          page->close(1011);
+        }
+      }) {}
+
+EventRelay::~EventRelay() {
+  stop_();
+  reader_.join();
+}
 
 namespace {
 
@@ -251,13 +282,15 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
         const std::string& id = conn->getId();
         if (msg->type == ix::WebSocketMessageType::Open)
           if (const std::string no = refused(*conn); !no.empty()) return ws.close(4403, no);
-        if (msg->type == ix::WebSocketMessageType::Open &&
-            msg->openInfo.uri.substr(0, msg->openInfo.uri.find('?')) == kPbrEvents) {
-          if (auto relay = events_on(server, ws, routes, msg->openInfo, conn->getRemoteIp())) {
-            std::lock_guard lock(events_mutex);
-            events.emplace(id, std::move(relay));
+        if (msg->type == ix::WebSocketMessageType::Open) {
+          const std::string path = msg->openInfo.uri.substr(0, msg->openInfo.uri.find('?'));
+          if (path == kPbrEvents || path == kSettingsEvents) {
+            if (auto relay = events_on(server, ws, routes, path, msg->openInfo, conn->getRemoteIp())) {
+              std::lock_guard lock(events_mutex);
+              events.emplace(id, std::move(relay));
+            }
+            return;
           }
-          return;
         }
         if (msg->type == ix::WebSocketMessageType::Close) {
           std::unique_ptr<EventRelay> gone;  // ended outside the lock: its end waits for its thread

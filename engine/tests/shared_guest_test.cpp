@@ -2155,4 +2155,22 @@ TEST_CASE("the results service's events come to a page over a socket, never a re
   CHECK(Socket(shared.port, events).close_code() == 4403);
 }
 
+TEST_CASE("the host's live settings come to a page over a socket, and a guest's page gets none") {
+  SharedHub shared;
+  shared.host();
+  const std::string settings = "/__paperboat/settings/events";
+  // a plain request would hold one of the few connections a browser has to the hub's address
+  CHECK(ask(shared.host_port, "GET", settings, "", "").status == 426);
+  Socket host(shared.host_port, settings);
+  CHECK(host.hears("data: {"));
+  CHECK(Socket(shared.host_port, settings, {{"Origin", "http://elsewhere.example"}}).close_code() == 4403);
+  // a guest's settings are their browser's
+  const ix::WebSocketHttpHeaders ada = {{"X-Paperboat-Gateway", "guest-token"},
+                                        {"X-Paperboat-Hub-Id", "lab"},
+                                        {"X-Paperboat-Session-Id", "s1"},
+                                        {"X-Paperboat-Person-Id", "p1"},
+                                        {"X-Paperboat-Person-Name", "Ada"}};
+  CHECK(Socket(shared.port, settings, ada).close_code() == 4403);
+}
+
 #endif
