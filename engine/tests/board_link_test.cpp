@@ -11,9 +11,11 @@
 #include <vector>
 
 #ifdef __linux__
+#include <asm/termbits.h>  // termios2
 #include <fcntl.h>
 #include <poll.h>
 #include <stdlib.h>  // posix_openpt
+#include <sys/ioctl.h>
 #include <unistd.h>
 #endif
 
@@ -285,6 +287,23 @@ TEST_CASE("A serial port carries the line both ways, for one user at a time") {
   bool there = true;
   for (int i = 0; i < 100 && there; ++i) there = link.poll(milliseconds(10));
   CHECK(!there);
+}
+
+TEST_CASE("A serial port runs at the speed asked for, any number") {
+  // 250000 has no B... constant: only the number says it
+  for (const std::uint32_t baud : {9600u, 115200u, 250000u, 500000u, 2000000u}) {
+    CAPTURE(baud);
+    const int master = ::posix_openpt(O_RDWR | O_NOCTTY);
+    REQUIRE(master >= 0);
+    REQUIRE(::grantpt(master) == 0);
+    REQUIRE(::unlockpt(master) == 0);
+    const core::OpenedPort opened = core::open_serial(::ptsname(master), baud);
+    REQUIRE(opened.error == core::PortError::none);
+    termios2 line{};  // the port's: a terminal's master is asked for the other end's
+    REQUIRE(::ioctl(master, TCGETS2, &line) == 0);
+    CHECK((line.c_ispeed == baud && line.c_ospeed == baud));
+    ::close(master);
+  }
 }
 
 TEST_CASE("A line of this computer's own carries every byte as it is, and hangs up with this end of it") {
