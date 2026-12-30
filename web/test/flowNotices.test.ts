@@ -44,12 +44,26 @@ test("another Simplicial's scratchpad on the port: it says so and what to do", (
   assert.deepEqual(labels(n), ["Open without a station", "Cancel"]);
 });
 
+test("E5 for a flow this window may take: Open on its station stands between New window and Switch", () => {
+  const act = { switch: none, newWindow: none, here: none };
+  const n = otherStationNotice("motor-speed.psf", "MotorRig", "scratchpad", act);
+  assert.equal(n.title, "Another station");
+  assert.deepEqual(n.text, [
+    "motor-speed.psf is a flow on the scratchpad, and this window works on MotorRig. " +
+      "Switch it to the scratchpad, or open the flow on MotorRig.",
+  ]);
+  // the dialog draws the list from the right: Cancel, New window, Open on MotorRig, Switch
+  assert.deepEqual(labels(n).toReversed(), ["Cancel", "New window", "Open on MotorRig", "*Switch"]);
+  const back = otherStationNotice("f.psf", "scratchpad", "cart", act);
+  assert.equal(back.actions[1].label, "Open on the scratchpad");
+});
+
 test("E5 and a .pst: Switch, New window, Cancel", () => {
-  const e5 = otherStationNotice("f", "pendulum", "cart", { switch: none, newWindow: none });
+  const e5 = otherStationNotice("f.psf", "pendulum", "cart", { switch: none, newWindow: none });
   assert.equal(e5.title, "Another station"); // a noun, as every title is (#659)
   assert.match(
     e5.text[0],
-    /^f is a flow on cart, and this window works on pendulum\. Switch it to cart, or open f in a new window/,
+    /^f\.psf is a flow on cart, and this window works on pendulum\. Switch it to cart, or open f\.psf in a new window and keep pendulum here\.$/,
   );
   assert.deepEqual(labels(e5), ["*Switch", "New window", "Cancel"]);
   const pst = openStationNotice("pendulum", "cart", { switch: none, newWindow: none });

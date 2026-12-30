@@ -25,6 +25,7 @@
 #include <paperboat/toolkit/series_data.hpp>
 
 #include "../../toolkit/src/base/series_shared.hpp"
+#include "paperboat/core/board_step.hpp"
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/sample.hpp"
@@ -321,6 +322,9 @@ struct RunState {
   tk::KeySet keys;
   std::optional<json> tuned;
   std::optional<double> speed;
+  // a model behind a board's pins: the step the host is asked for (pb_run_board), only while it is asked
+  std::vector<double> board;
+  bool at_board = false;
 
   // a sample's series (Sample::series) → its node's and port's names, once looked up (#258); PB_NONE: not yet
   std::vector<std::pair<uint32_t, uint32_t>> series_names;
@@ -1109,10 +1113,25 @@ int32_t pb_page_run(int32_t page, const char* id, size_t id_size, const char* gr
     const auto poll = [&] {
       if (page_poll && page_poll(page_user, r.handle) != 0) stop.request_stop();
     };
+    BoardStep::Exchange board;
+    const json* nodes = g.is_object() && g.contains("nodes") ? &g.at("nodes") : nullptr;
+    if (nodes && std::ranges::any_of(
+                     *nodes, [](const json& n) { return n.is_object() && n.value("type", json()) == kBoardType; }))
+      board = [&](double t, std::span<const double> reads, std::span<double> writes) {
+        r.board.assign(reads.begin(), reads.end());
+        r.board.resize(reads.size() + writes.size());
+        r.at_board = true;
+        const double answered = host_input(r.handle, PB_INPUT_BOARD, t);
+        r.at_board = false;
+        if (answered != 0) return poll(), false;  // stopped while the module waited: the run is cancelled
+        std::ranges::copy(std::span(r.board).subspan(reads.size()), writes.begin());
+        return true;
+      };
     const LiveRun live{.keys = [&] { return poll(), r.keys; },
                        .tune = [&] { return poll(), std::exchange(r.tuned, std::nullopt); },
                        .speed = [&] { return poll(), std::exchange(r.speed, std::nullopt); },
-                       .paced = paced != 0};
+                       .paced = paced != 0,
+                       .board = std::move(board)};
     const Emit emit = [&](const json& m) {
       if (m.value("type", "") == "log" && m.value("level", "") == "error") r.error = m.value("text", "");
       if (!page_emit) return;
@@ -1130,6 +1149,17 @@ int32_t pb_page_run(int32_t page, const char* id, size_t id_size, const char* gr
     if (status == "cancelled") return PB_CANCELLED;
     throw Refused{PB_E_FAILED, r.error.empty() ? "the run " + status : why(r.error)};
   });
+}
+
+double* pb_run_board(int32_t run) {
+  double* out = nullptr;
+  guarded([&] {
+    RunState& r = run_of(run);
+    if (!r.at_board) throw Refused{PB_E_STATE, "this run isn't at a board's step"};
+    out = r.board.data();
+    return PB_OK;
+  });
+  return out;
 }
 
 int32_t pb_page_keys(int32_t run, const char* keys, size_t keys_size) {

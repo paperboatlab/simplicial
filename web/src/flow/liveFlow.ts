@@ -113,11 +113,9 @@ class GraphSession extends DocumentSession<LiveDocument, Edit> {
     }
     const received = super.receive(steps);
     if (!received) return null;
-    let graph = this.state;
     for (const step of steps as Edit[]) {
-      // The server's graphs omit local edits still waiting to be sent.
-      graph = this.hasUnconfirmedEdits ? applyEdit(step, graph, true, this.linked) : step.after;
-      this.history.peer(graph);
+      // The server's graphs omit local edits still waiting to be sent, but for those another made too.
+      this.history.peer(this.hasUnconfirmedEdits ? carry(this.steps, step.after, this.linked) : step.after);
     }
     return received;
   }

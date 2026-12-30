@@ -16,12 +16,14 @@ export function ProjectNotice({ notice: n, onClose }: { notice: Notice; onClose:
     </Key>
   );
   // where it looked makes a sheet, whose keys stand in its title bar: the one that goes on, any other before it, and
-  // its × for the safe one. A question has them at its foot: the safe one at the left, the one that goes on at the right
+  // its × for the safe one. Without that list they are at its foot: the safe one at the left, the one that goes on at
+  // the right
   const sheet = !!n.looked;
   const [goesOn, ...rest] = n.actions;
   return (
     <Dialog
-      type={sheet ? "sheet" : "question"}
+      // a list wants a sheet's width, and four keys don't fit a question's on one row
+      type={sheet ? "sheet" : n.actions.length > 3 ? "form" : "question"}
       help={HELP["flow-station"]}
       title={n.title}
       wait

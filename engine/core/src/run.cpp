@@ -453,7 +453,7 @@ std::string Run::go(const json& graph, const json& station, const json& variable
     if (!executor) executor = default_executor(g_, settings_);
     return finish(executor->execute(*this));
   } catch (const BoardOver&) {
-    return finish("failed");
+    return finish(cancelled() ? "cancelled" : "failed");
   } catch (const std::exception& err) {
     return end(err);
   }

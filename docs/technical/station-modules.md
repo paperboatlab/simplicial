@@ -217,6 +217,7 @@ With these functions, `paperboat-station` answers the window:
 | `pb_page_run` | Computes a whole run of any flow in one call |
 | `pb_page_keys`, `pb_page_tune`, `pb_page_speed` | Hand keys, variables and the speed to the run, while it calls `poll` |
 | `pb_page_data`, `pb_page_data_discard` | Put data for series blocks ready for the next run, and drop it |
+| `pb_run_board` | Gives the values of a [[#A model behind a board's pins\|board's step]], while the module asks for one |
 
 ### What the module calls
 
@@ -230,6 +231,14 @@ The module imports four functions from `paperboat_host`:
 | `poll(run)` | `pb_page_run` is between two steps. Any answer but 0 stops the run |
 
 The module also uses WASI, the usual system functions of WebAssembly. It gets no arguments and no environment.
+
+### A model behind a board's pins
+
+A host that holds the line to a board can have the module compute the rest of the flow. In the flow of that `pb_page_run`, the blocks that the board runs are one block of the type `~board`. Its parameters `names` and `gives` list its inputs and outputs: what the board reads from its pins and what it writes on them.
+
+For each step of that block, the module calls `input(run, -1, t)` and waits. The number -1 is not an input of a system. `pb_run_board(run)` now gives the step's values: one double for each input, which the module has filled, then one for each output, which the host fills. The answer 0 says that the step is done. Any other answer ends the run. If `poll` then says to stop, the run is cancelled, else it has failed. The run does not follow the computer's clock, because the board is its clock.
+
+A host finds out whether a module can do this from the export `pb_run_board`. A module that was built before has none, and has to be built again.
 
 ### Rules for a host
 
