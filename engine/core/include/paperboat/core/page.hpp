@@ -92,6 +92,7 @@ struct LiveRun {
   // copies only the metadata; the host retains no pointer and the results writer does not reopen the source file.
   std::function<void(const RunDataSource&)> report_source = nullptr;
   SeriesReader read_series = nullptr;  // a native page's From series; a module page is given its series by its host
+  BoardStep::Exchange board = nullptr;  // a run with a model behind a board's pins: the board's steps (run.hpp)
 };
 
 class Page {

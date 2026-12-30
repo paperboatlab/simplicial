@@ -105,6 +105,8 @@ class Run {
   // Behind the flow's pins are the real ones, as for a program that is written from it: its pin blocks are joined to
   // nothing on the station (graph.hpp's join_pins). Set before start().
   void on_real_pins() { real_pins_ = true; }
+  // The steps of the board's block, for a run with a model behind a board's pins (board_step.hpp). Set before go().
+  void behind_pins(BoardStep::Exchange board) { board_ = std::move(board); }
   // Give data to a constructed series receiver. Throws std::out_of_range for a missing node and
   // std::invalid_argument for a node that is not an active receiver or has a different width.
   void set_series_data(std::string_view node, uint32_t columns, toolkit::SeriesData data);
@@ -306,6 +308,7 @@ class Run {
   RunCache* cache_ = nullptr;
   SeriesReader read_;  // reads()
   bool real_pins_ = false;  // on_real_pins()
+  BoardStep::Exchange board_;  // behind_pins()
   // Gives each receiver that names a file, and none of `given`, what read_ reads from it. Throws GraphError.
   void read_series(const std::set<std::string, std::less<>>& given);
   std::optional<Recording> recording_;

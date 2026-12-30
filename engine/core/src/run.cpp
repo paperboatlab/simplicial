@@ -311,6 +311,15 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     if (spec_.state) state_ = spec_.state();
     ctx_.state = state_.get();
     g_ = prepare_graph(graph_json, *spec_.catalog, objects_, !real_pins_);
+    if (board_) {
+      if (spec_.executor) {
+        fail("", "this station runs its graphs its own way, which can't be taken a step at a time");
+        finish("failed");
+        return false;
+      }
+      for (auto& [_, node] : g_.nodes)
+        if (auto* step = dynamic_cast<BoardStep*>(node.block.get())) step->exchange = board_;
+    }
     for (const auto& [node, text] : g_.notes) {
       json line = log_msg("warn", text);
       line["node"] = node;
@@ -443,6 +452,8 @@ std::string Run::go(const json& graph, const json& station, const json& variable
     auto executor = spec_.executor ? spec_.executor(g_, settings_) : nullptr;
     if (!executor) executor = default_executor(g_, settings_);
     return finish(executor->execute(*this));
+  } catch (const BoardOver&) {
+    return finish("failed");
   } catch (const std::exception& err) {
     return end(err);
   }
@@ -3139,7 +3150,7 @@ json board_formulas(const json& given, const json& resolved, const toolkit::Cata
 std::string run(const std::string& id, const json& graph, const json& station, const Station& spec, const Emit& emit,
                 const KeysNow& keys, const std::stop_token& stop, const json& settings, const json& variables,
                 const VariablesNow& tune, const SpeedNow& speed, RunCache* cache, const Records& records,
-                std::vector<SeriesInput> series, SeriesReader read) {
+                std::vector<SeriesInput> series, SeriesReader read, BoardStep::Exchange board) {
   RunSettings s;
   try {
     s = with_overrides(spec.run, settings);
@@ -3154,8 +3165,13 @@ std::string run(const std::string& id, const json& graph, const json& station, c
     ~Restore() { toolkit::solve::set_defaults(before); }
   } restore;
   toolkit::solve::set_defaults({s.solver, s.solver_options});
+  if (board) {  // the board keeps the time
+    s.real_time = false;
+    s.speed = 0;
+  }
   Run one(id, spec, s, emit, keys, stop, tune, speed, cache, records);
   one.reads(std::move(read));
+  one.behind_pins(std::move(board));
   return one.go(graph, station, variables, std::move(series));
 }
 

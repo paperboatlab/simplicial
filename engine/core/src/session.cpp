@@ -1400,6 +1400,7 @@ void Session::State::Messages::target_job(const json& msg) {
     }
     job.variables = s.with_live(job.variables);
     job.spec = s.page->station();
+    job.page = s.page.get();
     if (job.kind == BoardJob::Kind::upload) job.confirmed = msg.value("controls", json());
     // from the flow's own path alone: what a flow file says of folders is nobody's to write beside
     const std::filesystem::path file = msg.value("flow_file", s.page->initial_flow.string());

@@ -17,6 +17,7 @@
 #include "paperboat/core/board_step.hpp"
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/graph.hpp"
+#include "paperboat/core/page.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/number.hpp"
 #include "paperboat/toolkit/platform.hpp"
@@ -754,10 +755,11 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
     const std::string type = m.value("type", "");
     if (type == "run.finished") {
       finished = m;
-    } else if (type == "run.started" && !formulas.empty()) {
+    } else if (type == "run.started") {
       json started = m;
-      started["formulas"] = formulas;
+      if (!formulas.empty()) started["formulas"] = formulas;
       host.emit(started);
+      started_running(job, target, std::move(program), true);
     } else {
       host.emit(m);
     }
@@ -774,17 +776,20 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
   };
   std::uint32_t step_us = 0, late = 0, waited = 0;  // of the board's steps, as it says them
   auto told = line.now();
-  SteppedRun model(id, model_side(job.graph, program), job.station, *job.spec, emit, settings, job.variables, nullptr,
-                   held, changed);
-  const auto exchange = [&](double t, std::span<const double> read, std::span<double> written) {
-    if (over()) return;  // what was written stays: the run stops after this step
+  bool told_go = false;
+  const BoardStep::Exchange exchange = [&](double t, std::span<const double> read, std::span<double> written) {
+    if (over()) return false;
+    if (!std::exchange(told_go, true)) {
+      came.reset();  // the answer before go says step 0 too: step 0's values are still to be sent
+      link.go(1);
+    }
     const auto k = static_cast<std::uint32_t>(std::llround(t / dt));
     // (a block has a port on each side: where the program reads or writes nothing, one is left unused)
     const std::vector<float> values(read.begin(), read.begin() + static_cast<std::ptrdiff_t>(reads));
-    if (!(came && came->step >= k) && !answered(k, clockless, values)) return;
+    if (!(came && came->step >= k) && !answered(k, clockless, values)) return false;
     if (came->values.size() != writes + signals.size()) {
       silent = true;
-      return;
+      return false;
     }
     for (std::size_t i = 0; i < writes; ++i) written[i] = came->values[i];
     step_us = std::max<std::uint32_t>(step_us, came->step_us);
@@ -801,16 +806,14 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
       step_us = 0;
       told = line.now();
     }
+    send_pending(link, line.now(), dt);
+    return true;
   };
 
-  started_running(job, target, std::move(program), true);
-  if (model.run() && model.status().empty()) {
-    for (auto& [_, node] : model.run()->graph().nodes)
-      if (auto* board = dynamic_cast<BoardStep*>(node.block.get())) board->exchange = exchange;
-    came.reset();  // the answer before go says step 0 too: step 0's values are still to be sent
-    link.go(1);
-    while (!over() && model.step()) send_pending(link, line.now(), dt);
-  }
+  const json side = model_side(job.graph, program);
+  const std::stop_source unstopped;  // the board's steps say when the model's run is over
+  job.page->run(id, side, job.station, job.variables, settings, emit, nullptr,
+                {.keys = held, .tune = changed, .paced = false, .board = exchange}, unstopped.get_token());
 
   const bool cancelled = stop.stop_requested();
   const bool by_board = ended && ended->why != sbp::BY_COMPUTER;
@@ -821,7 +824,6 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
     }
   }
   const bool failed = !there || silent || by_board || restarted;
-  if (model.run() && model.status().empty()) model.run()->end(std::string(failed ? "failed" : "done"));
   if (finished.is_null()) finished = {{"type", "run.finished"}, {"run", id}, {"status", "failed"}};
   if (cancelled) finished["status"] = "cancelled";
   else if (failed) finished["status"] = "failed";

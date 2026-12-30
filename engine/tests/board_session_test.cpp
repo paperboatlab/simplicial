@@ -23,6 +23,7 @@
 #include "fake_board.hpp"
 #include "flow_run.hpp"
 #include "motor_rig.hpp"
+#include "paperboat/core/page.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/board_run/board_session.hpp"
 #include "paperboat/core/results.hpp"
@@ -759,10 +760,12 @@ struct ModelRig : Rig {
     package.rig_pins = true;
     board->program_step = p_controller;
   }
+  std::unique_ptr<core::Page> page = core::native_page(rig_station());
   core::BoardJob model_job() {
     core::BoardJob out = job(core::BoardJob::Kind::run, rig_flow());
     out.station = kRigObjects;
     out.spec = &rig_station();
+    out.page = page.get();
     out.settings = rig_station().run;
     return out;
   }
