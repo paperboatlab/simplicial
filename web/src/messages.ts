@@ -1257,7 +1257,7 @@ export const MESSAGES = msg([
     title: "{name}: a name Simplicial doesn't take",
     params: { name: "the file or folder" },
     meaning:
-      "A file or folder dropped on Files can't be Git's own folder (.git) or what Paperboat keeps (.paperboat, .simplicial), nor have a line break or another control character in its name.",
+      "A file or folder dropped on Files can't be Git's own folder (.git) or what Paperboat keeps (.paperboat, .simplicial), nor have a line break or another control character in its name. A shared hub's guest adds none whose name starts with a dot.",
     fix: "Rename it, then drop it again.",
   },
   {

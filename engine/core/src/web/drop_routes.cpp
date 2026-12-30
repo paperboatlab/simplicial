@@ -98,11 +98,13 @@ ix::HttpResponsePtr hub_add(const Ask& a) {
   const std::string rel = query(request->uri, "path");
   if (request->method != "POST" || !from_page(request))
     return refuse(405, say("simplicial.msg.post-from-page", {{"what", " adds a file"}}));
+  // by its name: what a drop never brings, and what starts with a dot, never a guest's (guest_path_allowed)
+  const bool dot = a.gateway.active && (rel.starts_with('.') || rel.find("/.") != std::string::npos);
+  if (dot || !drop_name(rel)) return refuse(dot ? 403 : 400, say("simplicial.msg.drop-name", {{"name", rel}}));
   if (a.gateway.active && !guest_path_allowed(root, rel, true))
     return refuse(403, say("simplicial.msg.not-this-folder"));
   if (const fs::path open = opened_root(); open.empty() || canonical_or_normal(root) != open)
     return refuse(403, say("simplicial.msg.not-this-folder"));
-  if (!drop_name(rel)) return refuse(400, say("simplicial.msg.drop-name", {{"name", rel}}));
   const auto file = drop_place(root, rel);
   if (!file) return refuse(403, say("simplicial.msg.not-this-folder"));
   if (examples::inside(*file))

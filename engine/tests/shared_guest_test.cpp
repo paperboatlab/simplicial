@@ -1750,6 +1750,10 @@ TEST_CASE("a guest's drop adds where they may write, and nowhere else, and never
   }
   CHECK(add("free/there.psf").status == 412);
   CHECK(add("free", "dir=1").status == 412);
+  // a dot file of theirs is refused by its name
+  const Reply dot = add("free/.gitignore");
+  CHECK(dot.status == 403);
+  CHECK(dot.msg == "simplicial.msg.drop-name");
   CHECK(everything_in(shared.root) == before);
   // beside them it is theirs
   CHECK(add("free/new.txt").status == 200);
