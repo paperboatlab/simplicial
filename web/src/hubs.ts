@@ -34,7 +34,7 @@ import { parseFlow } from "./project.ts";
 import type { NeedCheck } from "@paperboatlab/ui/packages";
 import type { Need } from "./needs.ts";
 import type { MakeDry as Dry } from "@paperboatlab/ui/packages";
-import type { ShelfPss } from "./flow/librarySearch.ts";
+import type { HubPss, ShelfPss } from "./flow/librarySearch.ts";
 import { docsUrl } from "./docs.ts";
 import { messageSpec, say } from "./messages.ts";
 import type { PresenceResponse } from "./presence.ts";
@@ -458,12 +458,11 @@ export const packPackage = async (folder: string, to: string): Promise<string | 
   const r = await ask("/__paperboat/package/pack", page({ folder, to }));
   return GUEST ? r.json() : (await r.text()).trim();
 };
-/** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282), each read as a .pss
- *  is (one this page can't open is left out); none when the page has no server of its own. */
-export async function listSubsystems(): Promise<ShelfPss[]> {
-  if (GUEST) return [];
+/** Rows with a .pss each, read as a .pss is: one this page can't open is left out; none when the page has no server of
+ *  its own. */
+async function pssRows<T extends { pss: SubsystemFile }>(url: string): Promise<T[]> {
   try {
-    const rows = (await (await ask("/__paperboat/subsystems")).json()) as ShelfPss[];
+    const rows = (await (await ask(url)).json()) as T[];
     return (Array.isArray(rows) ? rows : []).flatMap((r) => {
       try {
         return [{ ...r, pss: parsePss(JSON.stringify(r.pss)) }];
@@ -475,6 +474,12 @@ export async function listSubsystems(): Promise<ShelfPss[]> {
     return [];
   }
 }
+/** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282). A guest has none: they
+ *  are the host's. */
+export const listSubsystems = async (): Promise<ShelfPss[]> =>
+  GUEST ? [] : pssRows<ShelfPss>("/__paperboat/subsystems");
+/** And the .pss files of the hub or folder `r` (#243). */
+export const hubSubsystems = (r: Root) => pssRows<HubPss>(`/__paperboat/hub/subsystems${q(r)}`);
 /** Paperboat's list (`paperboat list`): everything the manifests offer, installed or not. A guest's is what the share
  *  tells them of the host's. An older Paperboat has none: refused, and the search does without it. */
 export const paperboatList = async (): Promise<unknown> =>
