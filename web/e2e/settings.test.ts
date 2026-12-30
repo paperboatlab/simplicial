@@ -1,6 +1,6 @@
 // settings.json through the page server (paperboat-ui#124): GET is the file as it is; POST a patch, written by
-// `paperboat settings set` (here a stand-in that writes down what it was given); `?after=<rev>` is held until the file
-// changes, then answers it (the page's live settings); index.html comes with <html data-theme> from the file. Read
+// `paperboat settings set` (here a stand-in that writes down what it was given); a socket is sent the file as it is,
+// then at each change (the page's live settings); index.html comes with <html data-theme> from the file. Read
 // through `paperboat settings` too (the one reader; here the stand-in prints the file).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -16,7 +16,7 @@ const missing = !fs.existsSync(ENGINE)
     ? "no page build (npm run build)"
     : false;
 
-test("settings: the file as it is, a patch through the CLI, held until it changes, the first frame's theme", {
+test("settings: the file as it is, a patch through the CLI, each change over a socket, the first frame's theme", {
   skip: missing,
   timeout: 90_000,
 }, async () => {
@@ -46,6 +46,7 @@ test("settings: the file as it is, a patch through the CLI, held until it change
       stdio: "ignore",
     }),
   );
+  let socket: WebSocket | undefined;
   try {
     for (let i = 0; i < 100; i++) {
       if (
@@ -85,17 +86,29 @@ test("settings: the file as it is, a patch through the CLI, held until it change
     assert.match(await hung.text(), /no answer in 10 s/);
     assert.ok(Date.now() - sent < 15_000);
 
-    // ?after=<rev>: an old rev answers at once; the current one is held until the file changes
-    assert.equal((await get("?after=2")).rev, 3);
-    const held = get("?after=3"),
-      t0 = Date.now();
-    await new Promise((z) => setTimeout(z, 600));
-    fs.writeFileSync(`${file}.t`, JSON.stringify({ version: 1, rev: 4, theme: "light" }));
-    fs.renameSync(`${file}.t`, file);
-    const changed = await held;
-    assert.equal(changed.theme, "light");
-    assert.ok(Date.now() - t0 >= 600, "held until the change");
+    // the page's live settings: a socket, never a request that is held
+    assert.equal((await fetch(`${base}/__paperboat/settings/events`)).status, 426);
+    const heard: { rev: number; theme: string }[] = [];
+    socket = new WebSocket(`ws://127.0.0.1:${web}/__paperboat/settings/events`);
+    socket.onmessage = ({ data }) => {
+      if (String(data).startsWith("data: ")) heard.push(JSON.parse(String(data).slice(6)));
+    };
+    const next = async (n: number) => {
+      for (let i = 0; i < 200 && heard.length < n; i++) await new Promise((z) => setTimeout(z, 50));
+      return heard[n - 1];
+    };
+    const write = (doc: object) => {
+      fs.writeFileSync(`${file}.t`, JSON.stringify(doc));
+      fs.renameSync(`${file}.t`, file);
+    };
+    assert.equal((await next(1))?.theme, "dark"); // the file as it is, at once
+    write({ version: 1, rev: 4, theme: "light" });
+    assert.equal((await next(2))?.theme, "light");
+    write({ version: 1, rev: 4, theme: "dark", "simplicial.minimap": true }); // a hand edit keeps the rev
+    assert.equal((await next(3))?.["rev"], 4);
+    assert.equal(heard.length, 3, "one message a change");
   } finally {
+    socket?.close();
     server.kill();
     fs.rmSync(tmp, { recursive: true, force: true });
   }

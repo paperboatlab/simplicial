@@ -19,10 +19,6 @@
 
 #include "http.hpp"
 
-namespace paperboat::pbr {
-class ServiceAnswer;
-}
-
 namespace paperboat::core::web {
 
 using json = nlohmann::json;
@@ -61,6 +57,13 @@ fs::path shared_root(const GatewayContext& gateway);
 enum class PackagePlace { free, taken, refused };
 PackagePlace place_for_package(const fs::path& root, const std::string& name);
 
+// An event stream as a page's socket is sent it: `next` waits for the next piece and is false at the stream's end;
+// `stop` ends a next() that waits.
+struct EventStream {
+  std::function<bool(std::string&)> next;
+  std::function<void()> stop;
+};
+
 // A request as its route gets it: `cli` for a route of this computer's own (Guard::here and in_root), `root` for one
 // that works in a hub or folder (in_root), and `gateway` when proxied through Paperboat's shared-hub gateway.
 struct Ask {
@@ -69,8 +72,8 @@ struct Ask {
   std::string cli;
   fs::path root;
   GatewayContext gateway;
-  // Set when a page's socket asks for the results service's events: the service's answer goes here
-  std::shared_ptr<paperboat::pbr::ServiceAnswer>* events = nullptr;
+  // Set when a page's socket asks for an event stream: the stream goes here
+  EventStream* events = nullptr;
 };
 enum class Match { exact, prefix };  // the path itself, or any path that starts with it
 // What a request must be before its route sees it, beyond this computer's own (every request is): page, nothing more;
@@ -88,21 +91,24 @@ struct Route {
 // The answer of the first route in `table` that takes `path`, after its guard; nullptr when none takes it.
 ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& path, const ix::HttpRequestPtr& request,
                            const std::string& remote, const GatewayContext& gateway = {},
-                           std::shared_ptr<paperboat::pbr::ServiceAnswer>* events = nullptr);
+                           EventStream* events = nullptr);
 
 // The results service for the page (pbr_routes.cpp), of the server that listens on `port`.
 Route pbr_route(int port);
-// Its event stream, which a page reads over a socket: held as a request, it would keep one of the six connections a
-// browser has to this address.
+// The event streams, which a page reads over a socket: held as a request, one would keep one of the six connections a
+// browser has to this address. The results service's, and settings.json as it is, then at each change.
 inline constexpr std::string_view kPbrEvents = "/__paperboat/pbr/events";
-// The events on a page's socket, as the service writes them, until either end.
+inline constexpr std::string_view kSettingsEvents = "/__paperboat/settings/events";
+// The answer to a plain request for one: a page's socket that could not open asks, and learns that it is to try again.
+ix::HttpResponsePtr socket_only();
+// A stream on a page's socket, as it is written, until either end.
 class EventRelay {
  public:
-  EventRelay(std::shared_ptr<paperboat::pbr::ServiceAnswer> events, std::shared_ptr<ix::WebSocket> page);
+  EventRelay(EventStream events, std::shared_ptr<ix::WebSocket> page);
   ~EventRelay();
 
  private:
-  std::shared_ptr<paperboat::pbr::ServiceAnswer> events_;
+  std::function<void()> stop_;
   std::thread reader_;
 };
 
@@ -117,6 +123,8 @@ ix::HttpResponsePtr workspace_route(const Ask& a);
 // Files' Delete and the Trash (trash_routes.cpp); the trash of `workspace` (current_workspace), `actor` who trashes; and
 // what it has kept longer than it keeps things, cleared as `workspace` opens.
 ix::HttpResponsePtr hub_trash(const Ask& a);
+// A file or folder a drop on Files brought (drop_routes.cpp): new, or nothing.
+ix::HttpResponsePtr hub_add(const Ask& a);
 paperboat::trash::Folder trash_of(const json& workspace, const std::string& actor);
 void clear_old_trash(const json& workspace);
 

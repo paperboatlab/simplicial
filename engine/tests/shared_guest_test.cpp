@@ -1729,6 +1729,40 @@ TEST_CASE("a guest changes nothing in a hub inside the hub, on every route that 
   CHECK(ask(shared.port, "POST", "/__paperboat/package/make", made).status == 200);
 }
 
+TEST_CASE("a guest's drop adds where they may write, and nowhere else, and never over what is there") {
+  SharedHub shared;
+  for (const char* rel :
+       {"free/there.psf", "customtools/mytools/live.psf", "packages/mytools/live.psf", "lab/Inner/live.psf"})
+    shared.flow(rel);
+  shared.inner("lab/Inner");
+  shared.toml(kHead + "[packages]\nx = { path = \"customtools/mytools\" }\n");
+  const fs::path outside = shared.root / "outside";
+  fs::create_directories(outside);
+  fs::create_directory_symlink(outside, shared.hub / "out");
+  // a file in one part, or a folder
+  const auto add = [&](const std::string& rel, const std::string& more = "id=0123456789abcdef&at=0&size=2") {
+    return ask(shared.port, "POST", shared.at + "add?hub=lab&path=" + rel + "&" + more, "hi");
+  };
+  const auto before = everything_in(shared.root);
+  for (const std::string rel : {"customtools/mytools/x.txt", "customtools/mytools/new/x.txt", "packages/mytools/x.txt",
+                                "lab/Inner/x.txt", ".paperboat/x.txt", ".git/hooks/x", "out/x.txt", "../x.txt"}) {
+    INFO(rel);
+    for (const int status : {add(rel).status, add(rel, "dir=1").status}) CHECK((status == 400 || status == 403));
+  }
+  CHECK(add("free/there.psf").status == 412);
+  CHECK(add("free", "dir=1").status == 412);
+  // a dot file of theirs is refused by its name
+  const Reply dot = add("free/.gitignore");
+  CHECK(dot.status == 403);
+  CHECK(dot.msg == "simplicial.msg.drop-name");
+  CHECK(everything_in(shared.root) == before);
+  // beside them it is theirs
+  CHECK(add("free/new.txt").status == 200);
+  CHECK(add("free/parts", "dir=1").status == 200);
+  CHECK(fs::is_regular_file(shared.hub / "free" / "new.txt"));
+  CHECK(fs::is_directory(shared.hub / "free" / "parts"));
+}
+
 TEST_CASE("Restore writes only where Files shows files, whatever an entry of the trash says") {
   SharedHub shared;
   shared.host();
@@ -2153,6 +2187,24 @@ TEST_CASE("the results service's events come to a page over a socket, never a re
   // who may not ask by a request may not by a socket: another site's page, and a guest who isn't signed in
   CHECK(Socket(shared.host_port, events, {{"Origin", "http://elsewhere.example"}}).close_code() == 4403);
   CHECK(Socket(shared.port, events).close_code() == 4403);
+}
+
+TEST_CASE("the host's live settings come to a page over a socket, and a guest's page gets none") {
+  SharedHub shared;
+  shared.host();
+  const std::string settings = "/__paperboat/settings/events";
+  // a plain request would hold one of the few connections a browser has to the hub's address
+  CHECK(ask(shared.host_port, "GET", settings, "", "").status == 426);
+  Socket host(shared.host_port, settings);
+  CHECK(host.hears("data: {"));
+  CHECK(Socket(shared.host_port, settings, {{"Origin", "http://elsewhere.example"}}).close_code() == 4403);
+  // a guest's settings are their browser's
+  const ix::WebSocketHttpHeaders ada = {{"X-Paperboat-Gateway", "guest-token"},
+                                        {"X-Paperboat-Hub-Id", "lab"},
+                                        {"X-Paperboat-Session-Id", "s1"},
+                                        {"X-Paperboat-Person-Id", "p1"},
+                                        {"X-Paperboat-Person-Name", "Ada"}};
+  CHECK(Socket(shared.port, settings, ada).close_code() == 4403);
 }
 
 #endif
