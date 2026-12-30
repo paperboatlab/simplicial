@@ -9,6 +9,7 @@ import {
   emulatedState,
   inSentences,
   kilobytes,
+  missingBoard,
   nextTarget,
   portChoices,
   seconds,
@@ -138,6 +139,23 @@ test("a run on an emulated board is known by the board being there on no port", 
   assert.equal(started({ port: "/dev/ttyACM0" })?.emulated, undefined);
   assert.equal(started({ plugged: false })?.emulated, undefined);
   assert.equal(started({ state: "ready" })?.board, undefined, "this computer's run");
+});
+
+test("a board the flow names and the station hasn't is said by name, with what installs it", () => {
+  assert.deepEqual(missingBoard("rover/mk2", null), { text: "This station has no board mk2 of the package rover" });
+  const need = { kind: "toolkit" as const, name: "rover", range: "", have: null, from: null, install: null };
+  const install = { package: "rover", version: "1.2.0", update: false };
+  assert.deepEqual(missingBoard("rover/mk2", { ...need, state: "missing", install }), {
+    text: "The board mk2 is in the package rover, which isn't installed",
+    command: "paperboat package install rover",
+  });
+  assert.deepEqual(missingBoard("rover/mk2", { ...need, state: "unlicensed", why: "it needs a licence" }), {
+    text: "The board mk2 is in the package rover, which isn't available to you: it needs a licence",
+  });
+  // the package is there, and names its board otherwise now
+  assert.deepEqual(missingBoard("rover/mk2", { ...need, state: "ok", have: "2.0.0" }), {
+    text: "The package rover is installed, but this station has no board mk2",
+  });
 });
 
 test("the page keeps the boards the station lists and how the watched one stands", () => {

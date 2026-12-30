@@ -2,6 +2,7 @@
 // names among the station's, how it stands, and what is said of it. What the page knows of a board comes from its target
 // file (catalog.targets). Pure; web/test/target.test.ts.
 import { formatNumber } from "@paperboatlab/ui";
+import type { NeedCheck } from "@paperboatlab/ui/packages";
 import type { ServerMsg, TargetDef } from "./protocol.ts";
 
 export type TargetState = Extract<ServerMsg, { type: "target.state" }>;
@@ -28,8 +29,29 @@ export const pinBoardOf = (targets: TargetDef[], on: string | undefined) =>
   on ? targetOf(targets, on) : targets.length === 1 ? targets[0] : undefined;
 
 /** A board as the sentences about a flow call it: an emulated one says so. */
-export const inSentences = (board: TargetDef, emulated: boolean | undefined): TargetDef =>
+export const inSentences = <B extends Pick<TargetDef, "short">>(board: B, emulated: boolean | undefined): B =>
   emulated ? { ...board, short: `emulated ${board.short}` } : board;
+
+/** A board the flow names and the station hasn't: what is said of it, and the command that brings it, where one is
+ *  known. */
+export type MissingBoard = { text: string; command?: string };
+
+/** What is said of the missing board `id` ("<package>/<board>"), from how `paperboat package check` says its package
+ *  stands on this computer; `need` null: nothing is heard, or there is nobody to ask. */
+export function missingBoard(id: string, need: NeedCheck | null): MissingBoard {
+  const [pkg, board = id] = id.split("/");
+  if (!need) return { text: `This station has no board ${board} of the package ${pkg}` };
+  const lacking = {
+    missing: "isn't installed",
+    unknown: "isn't installed, and no index you have lists it",
+    unlicensed: "isn't available to you",
+  }[need.state as string];
+  if (!lacking) return { text: `The package ${pkg} is installed, but this station has no board ${board}` };
+  return {
+    text: `The board ${board} is in the package ${pkg}, which ${lacking}${need.why ? `: ${need.why}` : ""}`,
+    ...(need.install ? { command: `paperboat package install ${need.install.package}` } : {}),
+  };
+}
 
 /** How an emulated board stands. Nothing is plugged in for it, so what the station says of the real one (its port, what
  *  it keeps, what stands in its way) is none of it. */

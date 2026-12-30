@@ -74,7 +74,7 @@ export function places(targets: TargetDef[], value: RunSettings, called: (t: Tar
 }
 
 /** What the run controls call where the flow runs and what is behind its pins. */
-export function targetSays({ on, emulated, behind }: RunSettings, board: TargetDef | undefined) {
+export function targetSays({ on, emulated, behind }: RunSettings, board: Pick<TargetDef, "short"> | undefined) {
   if (!on) return "Simulation";
   const name = board?.short ?? on;
   return `${emulated ? emulatedName(name) : name} · ${behind === "real" ? "Real pins" : "Model"}`;

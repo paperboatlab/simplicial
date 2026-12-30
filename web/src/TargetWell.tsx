@@ -6,7 +6,8 @@ import type { TargetDef } from "./protocol.ts";
 import type { Well } from "./targetRun.ts";
 
 export type TargetControls = {
-  def: TargetDef;
+  /** The board's names; of one the station hasn't, the flow's word for it. */
+  def: Pick<TargetDef, "name" | "short">;
   /** The flow runs on the board's emulator: no port, and nothing to upload to. */
   emulated?: boolean;
   well: Well;

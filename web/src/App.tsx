@@ -174,7 +174,8 @@ import { UploadDialog } from "./UploadDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
 import { emulatedState, pinBoardOf, targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
-import { overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
+import { useMissingBoard } from "./useMissingBoard.ts";
+import { missingWell, overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
 import { useLeft } from "./useLeft.ts";
 import { changed, solverOf } from "./runSettings.ts";
@@ -452,7 +453,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const emulated = !!board && !!runSettings.emulated;
   const heard = board && target?.on === board.id ? target : null;
   const boardState = useMemo(() => (emulated ? emulatedState(heard) : heard), [emulated, heard]);
-  const well = board && wellOf(board, boardState, GUEST, emulated);
+  // the board the flow names and the station's catalog hasn't, once the catalog is in: nothing runs in its place
+  const lostOn = !board && state.blocks.length ? runSettings.on : undefined;
+  const lost = useMissingBoard(lostOn, state.toolkits);
+  const well = board ? wellOf(board, boardState, GUEST, emulated) : lost ? missingWell(lost.text) : undefined;
   const underway = running || !!well?.busy;
   // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
   // restart ends the run, yours or another person's
@@ -1958,6 +1962,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [refusal]);
   const [runAfter, setRunAfter] = useState(RUN_AFTER);
   useEffect(() => {
+    // a run asked for as the station started is dropped where the flow's board isn't there: the page says why, and
+    // nothing runs by itself once the board is back
+    if (runAfter && lost) setRunAfter(false);
     if (!runAfter || !file || whyNot || openingFlow) return;
     setRunAfter(false);
     run();
@@ -2471,17 +2478,20 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
   const span =
     !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
-  const targetControls: TargetControls | undefined = board &&
+  // what stands in the player's place: the flow's board, or that the station hasn't got it
+  const wellBoard = board ?? (lostOn ? { name: lostOn, short: lostOn } : undefined);
+  const targetControls: TargetControls | undefined = wellBoard &&
     well && {
-      def: board,
-      emulated,
+      def: wellBoard,
+      emulated: !!runSettings.emulated,
       well,
       port: boardState?.port,
       live: followed,
       alone,
       cantUpload,
       onUpload: upload,
-      onEnd: () => send({ type: "target.end", on: board.id, ...(runSettings.port ? { port: runSettings.port } : {}) }),
+      onEnd: () =>
+        board && send({ type: "target.end", on: board.id, ...(runSettings.port ? { port: runSettings.port } : {}) }),
       onSettings: WITHOUT ? undefined : () => open("runSettings"),
     };
   const pinChoice: PinChoice | undefined = choosable
@@ -2698,6 +2708,21 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   />
                 )}
                 {needsNotices}
+                {lost && (
+                  <Banner
+                    icon="error"
+                    keys={
+                      lost.command ? (
+                        <Key size="sm" onClick={() => notes.copy(lost.command!, "Command")}>
+                          Copy
+                        </Key>
+                      ) : undefined
+                    }
+                  >
+                    {lost.text}
+                    {lost.command && <CommandLine command={lost.command} copy={false} />}
+                  </Banner>
+                )}
                 {refused && overFlow(refused) && (!refusedNode || nodes.some((n) => n.id === refusedNode)) && (
                   <Banner
                     icon="error"

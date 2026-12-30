@@ -1,44 +1,22 @@
 // Run settings' two groups for a board (simplicial#229): Target, where the flow runs and on which port, and Code, what
 // the program that goes to the board does. They show once the station lists a board, or the flow names one.
 import { CommandLine, Segmented, Select, SettingRow, SettingsSection, Switch } from "@paperboatlab/ui";
-import type { NeedCheck } from "@paperboatlab/ui/packages";
-import { useEffect, useState } from "react";
-import { checkNeeds, GUEST } from "./hubs.ts";
 import type { RunSettings, TargetDef } from "./protocol.ts";
 import { placeOf, places, runsOn } from "./behindPins.ts";
 import { kilobytes, portChoices, targetOf, type TargetState } from "./target.ts";
 import { inTheWay } from "./targetRun.ts";
+import { useMissingBoard } from "./useMissingBoard.ts";
 
 type Props = { value: RunSettings; set: (change: RunSettings) => void };
 
 /** A board that the flow names and the station hasn't: which it is, how its package stands on this computer, and what
- *  installs it, as `paperboat package check` says. */
+ *  installs it. */
 function MissingBoard({ id }: { id: string }) {
-  const [pkg, board = id] = id.split("/");
-  const [need, setNeed] = useState<NeedCheck | null>(null); // none yet, or nobody to ask
-  useEffect(() => {
-    let gone = false;
-    setNeed(null);
-    if (GUEST) return; // the station's computer is the host's: what a guest's has is beside the point
-    void checkNeeds([{ kind: "toolkit", name: pkg, range: "" }]).then((rows) => {
-      if (!gone && Array.isArray(rows)) setNeed(rows[0] ?? null);
-    });
-    return () => {
-      gone = true;
-    };
-  }, [pkg]);
-  if (!need) return `This station has no board ${board} of the package ${pkg}`;
-  const lacking = {
-    missing: "isn't installed",
-    unknown: "isn't installed, and no index you have lists it",
-    unlicensed: "isn't available to you",
-  }[need.state as string];
-  if (!lacking) return `The package ${pkg} is installed, but this station has no board ${board}`;
+  const { text, command } = useMissingBoard(id)!;
   return (
     <>
-      The board {board} is in the package {pkg}, which {lacking}
-      {need.why ? `: ${need.why}` : ""}
-      {need.install && <CommandLine command={`paperboat package install ${need.install.package}`} />}
+      {text}
+      {command && <CommandLine command={command} />}
     </>
   );
 }
