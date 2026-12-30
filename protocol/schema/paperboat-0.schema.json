@@ -722,6 +722,10 @@
         },
         "picture": {
           "$ref": "#/$defs/TargetPicture"
+        },
+        "emulator": {
+          "type": "boolean",
+          "description": "The board's file names an emulator of its chip: a run may have it in the board's place (RunSettings.emulated)."
         }
       },
       "required": ["id", "name", "short", "usb", "flash", "ram", "signals", "step", "pins"],
@@ -4055,6 +4059,10 @@
         "keep": {
           "type": "boolean",
           "description": "On a board, the program that is written is also kept beside the flow file."
+        },
+        "emulated": {
+          "type": "boolean",
+          "description": "With `on`: the board's emulator runs the program in the board's place, on this computer. Nothing is sent, so there is no upload, and it has no real pins (`behind`)."
         },
         "behind": {
           "type": "string",

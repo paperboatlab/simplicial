@@ -37,6 +37,14 @@ struct OpenedPort {
 // in the bootloader.
 OpenedPort open_serial(const std::string& path, std::uint32_t baud = sbp::BAUD);
 
+// A line of this computer's own, for a program that stands in for a board: `port` is this end of a terminal, and the
+// program opens the other, at `path`, which hangs up when `port` goes.
+struct OpenedLine {
+  std::unique_ptr<BoardPort> port;  // null: none could be made
+  std::string path, why;            // why: the system's words
+};
+OpenedLine open_line();
+
 // What a board says of itself.
 struct BoardHello {
   std::uint8_t version = 0;  // of the protocol; with another than sbp::VERSION the rest is not read
