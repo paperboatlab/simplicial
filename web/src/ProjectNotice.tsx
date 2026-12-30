@@ -10,20 +10,26 @@ export function ProjectNotice({ notice: n, onClose }: { notice: Notice; onClose:
     onClose();
     run?.();
   };
+  const key = (a: Notice["actions"][number], kind: "primary" | "quiet" | undefined) => (
+    <Key key={a.label} kind={kind} onClick={() => choose(a.run)}>
+      {a.label}
+    </Key>
+  );
+  // where it looked makes a sheet, whose keys stand in its title bar: the one that goes on, any other before it, and
+  // its × for the safe one. A question has them at its foot: the safe one at the left, the one that goes on at the right
+  const sheet = !!n.looked;
+  const [goesOn, ...rest] = n.actions;
   return (
     <Dialog
-      type={n.looked ? "sheet" : "question"}
+      type={sheet ? "sheet" : "question"}
       help={HELP["flow-station"]}
       title={n.title}
       wait
-      focus=".dialog-actions button:last-child" // the one that goes on
+      focus={sheet ? undefined : ".dialog-actions button:last-child"} // the one that goes on
       onClose={() => choose(n.actions.at(-1)?.run)}
-      // the safe one at the left, the one that goes on at the right
-      actions={n.actions.toReversed().map((a) => (
-        <Key key={a.label} kind={a.primary ? "primary" : undefined} onClick={() => choose(a.run)}>
-          {a.label}
-        </Key>
-      ))}
+      mainKey={sheet ? key(goesOn, "primary") : undefined}
+      quietKey={sheet ? rest.slice(0, -1).map((a) => key(a, "quiet")) : undefined}
+      actions={sheet ? undefined : n.actions.toReversed().map((a) => key(a, a.primary ? "primary" : undefined))}
     >
       {n.text.map((t) => (
         <p key={t}>{t}</p>

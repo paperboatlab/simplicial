@@ -384,21 +384,16 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 /* The block library (flow/BlockLibrary.tsx, the Flow's Add block): the kit's toolkit list and block cards
    (@paperboatlab/ui/toolkits, as the Launcher's Toolkits page lists toolkits) in a dialog. While a card is dragged out,
    the library fades and lets the pointer through to the canvas. */
-.dialog.finder.block-library > .dialog-body { padding: 14px 16px 0; }
-.lib-body { flex: 1; min-height: 0; display: flex; gap: 18px; }
-.lib-nav { flex: none; width: 232px; margin-bottom: 18px; border-radius: var(--radius-lg); background: var(--surface-sunken); overflow: auto; }
+.lib-nav { flex: none; }
 .lib-nav .tk-list:not(:last-child) { padding-bottom: 2px; }  /* a list a shelf, one after another as one list's groups */
 .lib-nav .tk-list + .tk-list { padding-top: 0; }
-.lib-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.lib-cards { flex: 1; min-height: 0; overflow: auto; padding: 4px 2px 12px; margin-top: 8px; }
+.lib-cards { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 8px 12px; }
 .lib-cards .tk-grid { grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); }  /* three in a row in the window's 1000 px */
 /* a name is read whole: its tag goes under it when both don't fit, and a longer one wraps (mytools/level-controller) */
 .lib-cards .tk-block-name { flex-wrap: wrap; row-gap: 2px; }
 .lib-cards .tk-block-name b { white-space: normal; overflow-wrap: anywhere; }
 .lib-empty { margin: 24px 2px; font-size: var(--size-sm); color: var(--text-muted); }
 .lib-absent { max-width: 720px; display: flex; flex-direction: column; gap: var(--gutter); }
-.lib-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 2px 12px; border-top: 1px solid var(--line); font-size: var(--size-meta); color: var(--text-muted); }
-.lib-foot .kbd { margin-right: 4px; }
 body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events: none; transition: opacity var(--motion); }
 
 /* Run settings…: the controls in one column, a unit after each number */

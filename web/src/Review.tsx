@@ -26,13 +26,10 @@ export function Review({
       help={HELP.review}
       title={`${n} ${n === 1 ? "change doesn't" : "changes don't"} fit ${station}`}
       onClose={onClose}
-      actions={
-        <>
-          <Key onClick={onClose}>Cancel</Key>
-          <Key kind="primary" onClick={() => onApply(misfits.filter((m) => !gone.has(m.key)))}>
-            Apply
-          </Key>
-        </>
+      mainKey={
+        <Key kind="primary" onClick={() => onApply(misfits.filter((m) => !gone.has(m.key)))}>
+          Apply
+        </Key>
       }
     >
       <p>

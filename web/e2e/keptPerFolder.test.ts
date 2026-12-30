@@ -271,7 +271,7 @@ test("what an older version kept, with no folder, comes back as a new flow: Save
     await save.waitFor();
     await save.locator('[role="treeitem"][data-path="live.psf"]').waitFor();
     assert.equal(await save.getByRole("button", { name: "Replace" }).count(), 0);
-    if (name === "live.psf") await save.getByRole("button", { name: "Cancel" }).click();
+    if (name === "live.psf") await save.getByRole("button", { name: "Close", exact: true }).click();
   }
   await save.getByLabel("File name").fill("recovered");
   await save.getByRole("button", { name: "Save", exact: true }).click();

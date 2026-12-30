@@ -58,8 +58,8 @@ test("without a board, Run settings is as it was", { skip: missing, timeout: 120
   // a window too short for all of it: the dialog opens at its head, with the key that has the focus in sight
   await a.setViewportSize({ width: 1280, height: 360 });
   await settings(a);
-  // the middle of the dialog scrolls, between its head and its keys
-  const middle = dialog(a).locator(".dialog-body");
+  // the sheet's card scrolls, under the title bar and its keys
+  const middle = dialog(a).locator(".pb-sheet");
   assert.ok(await middle.evaluate((d) => d.scrollHeight > d.clientHeight), "it scrolls");
   assert.equal(await middle.evaluate((d) => d.scrollTop), 0);
   assert.ok(
