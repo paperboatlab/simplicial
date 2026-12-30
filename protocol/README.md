@@ -204,6 +204,7 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
 // changes; any but mode). A value out of range fails the run with a log, not the station.
 // duration: 0 means run indefinitely until cancelled, a Stop block, or every path ending.
 // on, port, late, keep: the board it runs on instead (see Boards). Absent: this computer.
+// emulated: with on, the board's emulator in the board's place (see Boards).
 // behind: what is behind the pins, for a flow with pin blocks on a station with ports called like pins (see Boards).
 // Absent: the station's model.
 { "mode": "clock", "duration": 10, "dt": 0.01, "speed": 1 }   // mode: clock | once; speed: times real time, 0 as fast as it can
@@ -350,6 +351,9 @@ one line that a written program says in its head. Its `[picture]` draws the boar
 own colours and where each pin is (`TargetDef.picture`), which the Board picture block puts on the Board with the
 flow's blocks at their pins. A flow says where it runs in its run settings: `on` (a target's id;
 absent: this computer), `port` (absent: the board that is found by itself), `late` (`count` or `stop`) and `keep`.
+A target whose file names an emulator of its chip says `emulator`. With `emulated` in the run settings, a run builds the
+program as for the board and starts that emulator in the board's place. Nothing is sent and nothing stays on it, so
+`target.upload` and `behind: "real"` are refused.
 In a flow with a pin block, where the station has inputs or outputs called like pins (`D9`, `A0`), each pin block is
 joined to the one that is called like its pin, and `behind` says what is behind the pins: absent, the station, a
 model of what they are wired to; `real`, a board's own pins, and the station is no part of the program. This computer

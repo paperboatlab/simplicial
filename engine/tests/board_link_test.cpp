@@ -286,4 +286,37 @@ TEST_CASE("A serial port carries the line both ways, for one user at a time") {
   for (int i = 0; i < 100 && there; ++i) there = link.poll(milliseconds(10));
   CHECK(!there);
 }
+
+TEST_CASE("A line of this computer's own carries every byte as it is, and hangs up with this end of it") {
+  core::OpenedLine line = core::open_line();
+  REQUIRE(line.port);
+  // nothing has opened the other end: the line waits, and isn't gone
+  std::uint8_t in[64];
+  CHECK(line.port->read(in, sizeof in, milliseconds(10)) == 0);
+
+  const int other = ::open(line.path.c_str(), O_RDWR | O_NOCTTY);
+  REQUIRE(other >= 0);
+  // no byte is a key of a terminal's, and none is echoed
+  const Bytes bytes = {0x00, '\r', '\n', 0x03, 0x04, 0x11, 0x13, 0x7F, 0xFF, 'a'};
+  const auto all = [](const auto& read) {
+    Bytes got;
+    std::uint8_t some[64];
+    for (int i = 0; i < 100 && got.size() < 10; ++i)
+      if (const auto n = read(some, sizeof some); n > 0) got.insert(got.end(), some, some + n);
+    return got;
+  };
+  REQUIRE(line.port->write(bytes.data(), static_cast<int>(bytes.size())));
+  pollfd p{other, POLLIN, 0};
+  REQUIRE(::poll(&p, 1, 1000) == 1);
+  CHECK(all([&](std::uint8_t* to, std::size_t n) { return ::read(other, to, n); }) == bytes);
+  REQUIRE(::write(other, bytes.data(), bytes.size()) == static_cast<ssize_t>(bytes.size()));
+  CHECK(all([&](std::uint8_t* to, int n) { return line.port->read(to, n, milliseconds(10)); }) == bytes);
+  CHECK(line.port->read(in, sizeof in, milliseconds(10)) == 0);  // and nothing of this end's came back
+
+  line.port.reset();
+  p = {other, POLLIN, 0};
+  REQUIRE(::poll(&p, 1, 1000) == 1);
+  CHECK((p.revents & POLLHUP));
+  ::close(other);
+}
 #endif

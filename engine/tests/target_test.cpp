@@ -173,6 +173,22 @@ TEST_CASE("a target file may say how its sender draws how far a send is") {
   CHECK(tk::read_target(without, "rover", "mk2").send_progress.bars.empty());
 }
 
+TEST_CASE("a target file may name an emulator of its chip") {
+  const tk::Target without = tk::read_target(kRover, "rover", "mk2");
+  CHECK(without.commands.emulate.empty());
+  CHECK_FALSE(tk::target_json(without).contains("emulator"));
+
+  const std::string send = "send = [\"{rover-send}/bin/rover-send\"";
+  const auto with = [&](const std::string& emulate) { return mk2_with(send, "emulate = " + emulate + "\n" + send); };
+  const tk::Target mk2 =
+      tk::read_target(with("[\"{rover-gcc}/bin/rover-emu\", \"{image}\", \"{line}\"]"), "rover", "mk2");
+  CHECK(mk2.commands.emulate == std::vector<std::string>{"{rover-gcc}/bin/rover-emu", "{image}", "{line}"});
+  CHECK(tk::target_json(mk2).at("emulator") == true);
+  // the program and the line are all it is given
+  CHECK_THROWS_WITH(tk::read_target(with("[\"{rover-gcc}/bin/rover-emu\", \"{port}\"]"), "rover", "mk2"),
+                    ContainsSubstring("{port}"));
+}
+
 TEST_CASE("a target file may say the speed of the line, and how many signals it sends") {
   CHECK(!tk::read_target(kRover, "rover", "mk2").baud);  // none: the line's own speed
   CHECK(tk::read_target("baud = 115200\n" + kRover, "rover", "mk2").baud == 115200);
@@ -368,6 +384,13 @@ TEST_CASE("a flow's run settings say which board it runs on") {
   CHECK(core::settings_json(real)["behind"] == "real");
   CHECK_FALSE(core::settings_json(base).contains("behind"));
   CHECK_THROWS_WITH(core::with_overrides(base, json{{"behind", "model"}}), ContainsSubstring("run setting behind"));
+  // on's emulator, and no board
+  const auto emulated = core::with_overrides(base, json{{"emulated", true}});
+  CHECK(emulated.emulated);
+  CHECK(core::settings_json(emulated)["emulated"] == true);
+  CHECK_FALSE(core::settings_json(base).contains("emulated"));
+  CHECK_FALSE(core::with_overrides(emulated, json{{"emulated", false}}).emulated);
+  CHECK_THROWS_WITH(core::with_overrides(base, json{{"emulated", 1}}), ContainsSubstring("run setting emulated"));
 }
 
 TEST_CASE("a stand-in port is said to the page and crosses the plugin line") {
