@@ -1,8 +1,9 @@
 name: tag
-# A release tags a commit whose full run of ci.yml was mostly green already (main's, the nightly, or one started by hand
-# on a patch's branch), and running it again cost the machines the same time twice. So a tag runs ci.yml only when no
-# full run of it is green for that very commit: of a push, a schedule or started by hand. A pull request's and the merge
-# queue's runs may leave the slow jobs out and don't count. What needs the tag itself is release.yml's, which builds and
+# A release tags a commit whose run of ci.yml was mostly green already (main's, the nightly, or one started by hand on
+# a patch's branch), and running it again cost the machines the same time twice. So a tag runs ci.yml only when no such
+# run is green for that very commit: of a push, a schedule or started by hand. Main's leaves a quick job out only when the
+# merge queue's run of the commit was green, so it still means every job passed on it. A pull request's and the merge
+# queue's runs leave the slow jobs out and don't count. What needs the tag itself is release.yml's, which builds and
 # drives every tag as before.
 on:
   push:
@@ -35,3 +36,4 @@ jobs:
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.green != 'true' }}
     uses: ./.github/workflows/ci.yml
+    permissions: { contents: read, packages: read, actions: read, pull-requests: read }  # what its jobs ask for
