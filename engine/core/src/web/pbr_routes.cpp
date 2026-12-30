@@ -91,9 +91,20 @@ Route pbr_route(int port) {
       request.headers[low] = value;
     }
     if (a.gateway.active) request.person = a.gateway.person_name;
+    if (a.events) request.headers["accept"] = "text/event-stream";  // as a page's EventSource asked
     const bool read = request.method == "GET" || request.method == "HEAD";
     const auto answer = std::make_shared<pbr::ServiceAnswer>(
         relays->of(a.gateway.active ? a.gateway.hub_id : "", read).answer(request));
+    if (a.path == kPbrEvents && answer->status == 200) {
+      if (a.events) {
+        *a.events = answer;
+        return respond(200, "", "");
+      }
+      // a page's socket that could not open asks, and learns that it is to try again
+      auto no = respond(426, "text/plain; charset=utf-8", "An event stream is read over a WebSocket.");
+      no->headers["Upgrade"] = "websocket";
+      return no;
+    }
     auto out = respond(answer->status, "", "");
     out->headers.clear();
     for (const auto& [name, value] : answer->headers)
@@ -108,6 +119,30 @@ Route pbr_route(int port) {
     return out;
   };
   return {pbr::Relay::kRoute, Match::prefix, Guard::here, relayed, true};
+}
+
+EventRelay::EventRelay(std::shared_ptr<pbr::ServiceAnswer> events, std::shared_ptr<ix::WebSocket> page)
+    : events_(std::move(events)), reader_([events = events_, page = std::move(page)] {
+        page->sendText(":\n\n");  // the first message says that the stream is there
+        try {
+          std::string said, piece;
+          while (events->next(piece)) {
+            said += piece;
+            // whole lines only: a piece may end within a character
+            const auto end = said.rfind('\n');
+            if (end == std::string::npos) continue;
+            page->sendText(said.substr(0, end + 1));
+            said.erase(0, end + 1);
+          }
+          page->close(1000);
+        } catch (const std::exception&) {  // the service went, or the page did (the destructor)
+          page->close(1011);
+        }
+      }) {}
+
+EventRelay::~EventRelay() {
+  events_->stop();
+  reader_.join();
 }
 
 }  // namespace paperboat::core::web
