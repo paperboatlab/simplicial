@@ -87,7 +87,12 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   // a station that lists a board offers it, and a flow that names none is as it was
   assert.deepEqual(await groups(a), ["Target", "Time", "Output", "Solver"]);
   // it opens at its head, with Target in sight
-  assert.equal(await dialog(a).locator(".dialog-body").evaluate((d) => d.scrollTop), 0);
+  assert.equal(
+    await dialog(a)
+      .locator(".dialog-body")
+      .evaluate((d) => d.scrollTop),
+    0,
+  );
   assert.equal(await select(a, "Runs on").textContent(), "This computer");
   await row(a, "Runs on").getByText("Simulates the flow; a stand-in takes the place of the hardware").waitFor();
   assert.ok(await select(a, "Speed").isEnabled());
