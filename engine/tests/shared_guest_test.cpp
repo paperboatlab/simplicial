@@ -30,6 +30,7 @@
 #include "paperboat/core/process.hpp"
 #include "paperboat/files/files.hpp"
 #include "paperboat/pbr/results.hpp"
+#include "test_port.hpp"
 
 #ifdef PAPERBOAT_TEST_CLI
 
@@ -214,7 +215,7 @@ struct SharedHub {
         << "  \"example copy simplicial/broken --to \"*) echo '{\"error\":\"/secret/broken is not readable\"}'; exit 1 ;;\n"
         << kPackageCli << "  *) exit 1 ;;\nesac\n";
     fs::permissions(cli, fs::perms::owner_all);
-    port = 24000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+    port = test_port();
     std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
                                                             {"PAPERBOAT_NO_SCRATCHPAD", "1"},
                                                             {"PAPERBOAT_BIN", cli.string()},
@@ -235,7 +236,7 @@ struct SharedHub {
     REQUIRE(connects(port));
   }
   void host() {
-    host_port = port + 1000;
+    host_port = test_port();
     host_pid = core::ProcessRunner::run_detached(
         {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(host_port), "--folder", hub.string()}, root,
         {{"PAPERBOAT_ROOT", root.string()},

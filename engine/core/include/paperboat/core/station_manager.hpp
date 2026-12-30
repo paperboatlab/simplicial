@@ -57,6 +57,9 @@ struct StartingStation {
   // without them; the host's own record names only the unpacked folder.
   std::filesystem::path package_path = {};
   std::string package_sha256 = {};
+  // failed: another program had the port by the time the station of a window's start wanted it, so the window starts
+  // it again, on another
+  bool port_taken = false;
 };
 
 // A lock on <runtime dir>/<name>, held by one at a time on this computer (#655), gone with the process if it dies:
@@ -327,6 +330,8 @@ class StationManager {
   // Verification & checking
   static StationManifest load_manifest(const std::filesystem::path& station_dir, std::string* error_msg = nullptr);
   static int find_free_port(int start_port = 18765, int end_port = 18999);
+  // Nothing has `port` now: it can be bound and nothing listens on it.
+  static bool port_free(int port);
   // Optional toolkit packages compiled into this binary (opencv, optimization): the CLI sets
   // this before check_station, so a descriptor that imports one is validated statically.
   static void set_registry_extension(std::function<void(toolkit::Registry&)> extension);

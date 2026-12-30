@@ -27,6 +27,7 @@
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "page_post.hpp"
+#include "test_port.hpp"
 
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
@@ -351,7 +352,7 @@ TEST_CASE("the scratchpad a page server started goes with the last page server, 
 
   const std::vector<std::pair<std::string, std::string>> env = {
       {"PAPERBOAT_ROOT", app.string()}, {"PAPERBOAT_RUNTIME_DIR", run.string()}, {"PAPERBOAT_BIN", "false"}};
-  const int port = 25700 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 800);
+  const int port = test_port(3);  // and the two after it
   const auto until = [](const auto& done) {
     for (int i = 0; i < 100 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return done();
@@ -404,7 +405,7 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   const fs::path dir = cpp_station(hub / "stations" / "tank");
   const fs::path record = pc.root / "home" / "paperboat" / "simplicial-started.json";
 
-  const int port = 24100 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 800);
+  const int port = test_port();
   const int pid = core::ProcessRunner::run_detached(
       {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", hub.string()}, pc.root / "app",
       {{"PAPERBOAT_ROOT", (pc.root / "app").string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},
@@ -504,7 +505,7 @@ TEST_CASE("the page server says why it won't start a package: another digest, no
                                      (hub / "tank.pst").string()});
   REQUIRE(packed.ok());
 
-  const int port = 24900 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 800);
+  const int port = test_port();
   const int pid = core::ProcessRunner::run_detached(
       {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", hub.string()}, pc.root / "app",
       {{"PAPERBOAT_ROOT", (pc.root / "app").string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},

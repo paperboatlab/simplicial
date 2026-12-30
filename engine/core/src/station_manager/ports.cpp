@@ -240,30 +240,30 @@ bool StationManager::free_port(int port, int timeout_ms) {
   return true;
 }
 
+bool StationManager::port_free(int port) {
+  net_init();
+  sock_t sock = socket(AF_INET, SOCK_STREAM, 0);
+  if (sock == kNoSock) return false;
+#ifndef _WIN32  // on Windows SO_REUSEADDR would let bind succeed on a port that is in use
+  int opt = 1;
+  setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+#endif
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<uint16_t>(port));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  const bool bound = bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0;
+  close_sock(sock);
+  return bound && !is_port_listening(port);
+}
+
 int StationManager::find_free_port(int start_port, int end_port) {
   net_init();
   const auto starting = list_starting_stations();  // a start on its way has its port, though nothing listens on it yet
   for (int p = start_port; p <= end_port; ++p) {
     if (std::ranges::any_of(starting, [p](const StartingStation& s) { return s.port == p && s.state != "failed"; }))
       continue;
-    sock_t sock = socket(AF_INET, SOCK_STREAM, 0);
-    if (sock == kNoSock) continue;
-#ifndef _WIN32  // on Windows SO_REUSEADDR would let bind succeed on a port that is in use
-    int opt = 1;
-    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-#endif
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(static_cast<uint16_t>(p));
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
-      close_sock(sock);
-      if (!is_port_listening(p)) {
-        return p;
-      }
-    } else {
-      close_sock(sock);
-    }
+    if (port_free(p)) return p;
   }
   return 0;
 }
