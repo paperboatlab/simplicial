@@ -5,6 +5,7 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { arrangeWorker } from "@paperboatlab/ui/canvas/build";
 import { meshWorker } from "@paperboatlab/ui/stage/build";
 import { sharedModules } from "@paperboatlab/ui/webparts/build";
 import { docsVersion } from "@paperboatlab/ui/export/files";
@@ -41,6 +42,8 @@ ${shared.importMapTag}
 );
 // what reads a mesh's file, beside the page (the kit's meshFiles starts it)
 await meshWorker({ esbuild, outfile: path.join(dist, "mesh-worker.js") });
+// what works out an Arrange, off the page's thread (the kit's arrangeOff starts it)
+await arrangeWorker({ esbuild, outfile: path.join(dist, "arrange-worker.js") });
 // The toolkits' web parts (board/toolkits.ts): every built-in `engine/toolkit/src/<package>/[<block>/]web/index.tsx`,
 // found at build time; they import the page's host as `@paperboat/host`.
 const toolkits = path.join(web, "../engine/toolkit/src");
