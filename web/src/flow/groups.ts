@@ -73,6 +73,8 @@ export const isLevel = (n: Node | undefined): n is GroupNode => !!n && isFrame(n
 
 /** A group's head, above what is in it. */
 export const HEAD = 34;
+/** A frame's least width: its whole head (collapse, the name's field, "frame", ungroup). Narrower cuts the name. */
+export const FRAME_W = 272;
 
 /** Where the wires from outside a level come in (In) and leave (Out), at its edges. */
 export type BoundaryData = { dir: "in" | "out"; label: string; type: string; handle: string };
@@ -338,7 +340,7 @@ export function frameAround<N extends AnyNode>(
   const pad = 24;
   const x = options.pos?.[0] ?? Math.min(...xs) - pad;
   const y = options.pos?.[1] ?? Math.min(...ys) - pad - HEAD;
-  const size = { w: Math.max(200, right - x + pad), h: Math.max(120, bottom - y + pad) };
+  const size = { w: Math.max(FRAME_W, right - x + pad), h: Math.max(120, bottom - y + pad) };
   const parentId = children[0]?.parentId;
   const frame: GroupNode = {
     id,
