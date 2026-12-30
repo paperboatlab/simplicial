@@ -191,14 +191,15 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, board, on
 
   const dialog = (
     <Dialog
+      type="sheet"
       help={HELP.mask}
       title={`Parameters of ${group.data.label}`}
       tags={[group.data.kind]}
-      wide
       className="mask-dialog"
       onClose={onClose}
       actions={
         <>
+          <Key onClick={onClose}>Close</Key>
           {onSave && (
             <>
               <input
@@ -214,7 +215,6 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, board, on
               </span>
             </>
           )}
-          <Key onClick={onClose}>Close</Key>
         </>
       }
     >
