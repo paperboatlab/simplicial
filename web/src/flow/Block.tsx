@@ -38,7 +38,7 @@ import {
 } from "./flowContexts.ts";
 import { isPinParam, pinNote, pinOptions } from "./pins.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
-import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
+import { hasPlate, hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isNote, Note } from "./Note.tsx";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
@@ -87,9 +87,9 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
   // Ports that follow a param come and go, and all of them move as the block turns or unfolds: they are measured again.
   const portKey = [...def.inputs, ...def.outputs].map((p) => p.id).join(",");
   usePortsMeasured(id, JSON.stringify([portKey, data.rotation, data.mirror, data.ports, unfolded]));
-  const hasPlate = (!!def.view?.compact || iconValid(def.view?.icon)) && !missing && !hasStepPorts(def);
+  const plated = hasPlate(def, missing);
   const gone = missing && lock !== STATION_WAITS; // said on the card: the station is here and has no such block
-  const plate = hasPlate && !unfolded;
+  const plate = plated && !unfolded;
   const ports = usePortLayout({
     id,
     def,
@@ -254,7 +254,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       selected={!!selected && !plate}
       note={comment}
       onNote={() => setNoteOpen((o) => !o)}
-      fold={hasPlate ? (unfolded ? "fold" : "unfold") : undefined}
+      fold={plated ? (unfolded ? "fold" : "unfold") : undefined}
       onFold={toggleUnfold}
       keys={
         !missing &&

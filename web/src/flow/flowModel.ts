@@ -117,6 +117,9 @@ export const portType = (def: BlockDef | undefined, port: string | null | undefi
   portDef(def, port, side)?.type;
 
 export const hasStepPorts = (def: BlockDef) => [...def.inputs, ...def.outputs].some((p) => p.type === "step");
+/** Whether a block is drawn as a plate where it is not unfolded; else it is its card. */
+export const hasPlate = (def: BlockDef, missing?: boolean) =>
+  (!!def.view?.compact || iconValid(def.view?.icon)) && !missing && !hasStepPorts(def);
 
 /** The defaults of a block's params, in the form `params` picks. */
 const defaultsOf = (def: BlockDef, params: Record<string, ParamValue>): Record<string, ParamValue> =>

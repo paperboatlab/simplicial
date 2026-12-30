@@ -1,214 +1,226 @@
+// Arrange on the Flow canvas (flow/flowLayout.ts): what a level shows, read for the kit's Arrange, and its answer put
+// back on the nodes. The canvas's measuring is stood in for by the kit's own port places.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrangeFlowNodes, canArrangeFlow, clearWireBends, makeRoom } from "../src/flow/flowLayout.ts";
-import { routeWires, scoreWireRoutes, type Obstacle, type RouteInput } from "@paperboatlab/ui/canvas";
-import type { FlowNode, Wire } from "../src/flow/flowModel.ts";
-import type { GroupNode } from "../src/flow/groups.ts";
+import { arrangeFlow, PLATE_BORDER, placePorts, portOffset, sideLength, type Side } from "@paperboatlab/ui/canvas";
+import {
+  arranged,
+  canArrangeFlow,
+  clearWireBends,
+  drawingOf,
+  makeRoom,
+  type Measured,
+} from "../src/flow/flowLayout.ts";
+import type { BlockData, FlowNode, Wire } from "../src/flow/flowModel.ts";
+import { display, FRAME_W, HEAD, type GroupNode } from "../src/flow/groups.ts";
 
-function block(id: string, parentId?: string, at = { x: 900, y: 900 }, size = { width: 120, height: 80 }): FlowNode {
+function block(
+  id: string,
+  inputs: string[] = ["in"],
+  outputs: string[] = ["out"],
+  at = { x: 900, y: 900 },
+  data: Partial<BlockData> & { type?: string; parentId?: string } = {},
+): FlowNode {
+  const { type = "gain", parentId, ...rest } = data;
+  const port = (name: string) => ({ id: name, type: "signal" });
   return {
     id,
     type: "block",
     ...(parentId ? { parentId } : {}),
     position: at,
-    measured: size,
     data: {
       def: {
-        type: "gain",
+        type,
         label: id,
         kind: "function",
-        inputs: [{ id: "in", type: "signal" }],
-        outputs: [{ id: "out", type: "signal" }],
+        inputs: inputs.map(port),
+        outputs: outputs.map(port),
         params: [],
+        view: { compact: "k" },
       },
-      params: { k: 2 },
+      params: {},
+      ...rest,
     },
   } as FlowNode;
 }
+const sum = (id: string, inputs: string[], at = { x: 0, y: 0 }) => block(id, inputs, ["out"], at, { type: "sum" });
 
-function group(id: string, kind: GroupNode["data"]["kind"], parentId?: string, collapsed = false): GroupNode {
+function group(id: string, kind: GroupNode["data"]["kind"], at = { x: 800, y: 700 }): GroupNode {
   return {
     id,
     type: "frame",
-    ...(parentId ? { parentId } : {}),
-    position: { x: 800, y: 700 },
-    data: {
-      kind,
-      label: `Label ${id}`,
-      collapsed,
-      seconds: kind === "story" ? 2 : 0,
-      reset: true,
-      size: { w: 210, h: 140 },
-    },
+    position: at,
+    data: { kind, label: id, collapsed: false, seconds: 0, reset: true, size: { w: 300, h: 200 } },
   } as GroupNode;
 }
 
-const wire = (source: string, target: string): Wire => ({
-  id: `${source}-${target}`,
-  source,
-  target,
-  sourceHandle: "out",
-  targetHandle: "in",
-  type: "wire",
-  data: { type: "signal" },
+/** `source.port>target.port`. */
+const wires = (...list: string[]): Wire[] =>
+  list.map((text) => {
+    const [[source, sourceHandle], [target, targetHandle]] = text.split(">").map((end) => end.split("."));
+    return { id: text, source, sourceHandle, target, targetHandle, type: "wire", data: { type: "signal" } } as Wire;
+  });
+
+/** A plate as CompactBlock draws it: 64 wide, a port's wire at its edge, the name under it. A closed group as well. */
+const measure =
+  (nodes: readonly FlowNode[]): Measured =>
+  (id) => {
+    const n = nodes.find((n) => n.id === id);
+    if (!n) return;
+    const def = n.type === "block" ? n.data.def : (n.data as GroupNode["data"]).ports;
+    if (!def) return;
+    const sides = placePorts(def as BlockData["def"], n.type === "block" ? n.data.ports : undefined);
+    const height = sideLength(Math.max(sides.left.length, sides.right.length), 54) + 2;
+    const ports = (["left", "right", "top", "bottom"] as Side[]).flatMap((side) =>
+      sides[side].map(({ port, dir }, i) => {
+        const sideways = side === "left" || side === "right";
+        const along = PLATE_BORDER + portOffset(sides[side].length, i, (sideways ? height : 64) - 2 * PLATE_BORDER);
+        const x = sideways ? (side === "left" ? PLATE_BORDER : 64 - PLATE_BORDER) : along;
+        const y = sideways ? along : side === "top" ? PLATE_BORDER : height - PLATE_BORDER;
+        return { id: port.id, dir, side, x, y };
+      }),
+    );
+    return { width: 64, height: height + 21, ports };
+  };
+
+const shown = (nodes: FlowNode[], edges: Wire[], level: string | null = null) =>
+  display(nodes, edges, () => "signal", level);
+const read = (nodes: FlowNode[], edges: Wire[], level: string | null = null) => {
+  const at = shown(nodes, edges, level);
+  return drawingOf(at, measure(at.nodes as FlowNode[]));
+};
+/** One press: the nodes after it. */
+const press = (nodes: FlowNode[], edges: Wire[], level: string | null = null) => {
+  const answer = arrangeFlow(read(nodes, edges, level));
+  return answer ? arranged(nodes, answer) : nodes;
+};
+const by = (nodes: FlowNode[], id: string) => nodes.find((n) => n.id === id)!;
+const data = (nodes: FlowNode[], id: string) => by(nodes, id).data as BlockData;
+
+/** A control loop with what it measures fed back, drawn in no order. */
+const loop = () => [
+  block("set", [], ["out"], { x: 400, y: 260 }),
+  sum("error", ["a", "b"], { x: 40, y: 0 }),
+  block("control", ["in"], ["out"], { x: 640, y: 80 }),
+  block("motor", ["in"], ["out"], { x: 40, y: 300 }),
+  block("scope", ["in"], [], { x: 200, y: 40 }),
+  block("sensor", ["in"], ["out"], { x: 700, y: 340 }),
+];
+const fed = () =>
+  wires(
+    "set.out>error.a",
+    "error.out>control.in",
+    "control.out>motor.in",
+    "motor.out>scope.in",
+    "motor.out>sensor.in",
+    "sensor.out>error.b",
+  );
+
+test("a loop is saved on one line with its way back turned underneath, and a second press changes nothing", () => {
+  const nodes = loop();
+  const edges = fed();
+  const before = structuredClone(nodes);
+  const next = press(nodes, edges);
+  assert.deepEqual(nodes, before, "the input was not mutated");
+  const x = (id: string) => by(next, id).position.x;
+  assert.ok(x("set") < x("error") && x("error") < x("control") && x("control") < x("motor") && x("motor") < x("scope"));
+  assert.ok(by(next, "sensor").position.y > by(next, "motor").position.y);
+  assert.equal(data(next, "sensor").mirror, true);
+  assert.deepEqual(data(next, "sensor").ports, { left: ["out"], right: ["in"] });
+  assert.deepEqual(data(next, "error").ports?.bottom, ["b"], "what is fed back enters its sum from below");
+  assert.equal(data(next, "set").ports, undefined, "a block that was not turned keeps no sides of its own");
+  assert.equal(press(next, edges), next);
 });
-const byId = (nodes: FlowNode[]) => new Map(nodes.map((n) => [n.id, n]));
 
-function positions(nodes: FlowNode[]) {
-  return Object.fromEntries(nodes.map((n) => [n.id, { ...n.position }]));
-}
-
-test("a chain reads left to right without changing its wires or block data", () => {
-  const nodes = [block("sink"), block("source"), block("middle")];
-  const edges = [wire("middle", "sink"), wire("source", "middle")];
-  const before = structuredClone({ nodes, edges });
-  const next = arrangeFlowNodes(nodes, edges);
-  const at = byId(next);
-  assert.ok(at.get("source")!.position.x < at.get("middle")!.position.x);
-  assert.ok(at.get("middle")!.position.x < at.get("sink")!.position.x);
-  assert.deepEqual(edges, before.edges);
-  for (const n of next)
-    if (n.type === "block") assert.deepEqual(n.data, before.nodes.find((old) => old.id === n.id)!.data);
-  assert.deepEqual(nodes, before.nodes, "the input was not mutated");
+test("a port a person moved stays, and a turned block's sides are its own", () => {
+  const nodes = loop().map((n) =>
+    n.id === "error" ? { ...n, data: { ...n.data, ports: { left: ["a"], top: ["b"], right: ["out"] } } } : n,
+  ) as FlowNode[];
+  const at = read(nodes, fed()).blocks;
+  const error = at.find((b) => b.id === "error")!;
+  assert.deepEqual([error.turns, error.movable], [false, []]);
+  const next = press(nodes, fed());
+  assert.deepEqual(data(next, "error").ports, { left: ["a"], top: ["b"], right: ["out"] });
 });
 
-test("a control loop is read from its error: the wire that goes back in the drawing is its way back", () => {
-  const drawn = [
-    block("speed", undefined, { x: 0, y: 40 }),
-    block("sum", undefined, { x: 260, y: 0 }),
-    block("pid", undefined, { x: 430, y: 60 }),
-    block("motor", undefined, { x: 700, y: 20 }),
-  ];
-  const wires = [wire("speed", "sum"), wire("sum", "pid"), wire("pid", "motor"), wire("motor", "sum")];
-  const out = arrangeFlowNodes(drawn, wires);
-  const at = positions(out);
-  const order = drawn.map((n) => n.id).sort((a, b) => at[a]!.x - at[b]!.x);
-  assert.deepEqual(order, ["speed", "sum", "pid", "motor"]);
-  assert.deepEqual(positions(arrangeFlowNodes(out, wires)), at, "arranged again, nothing moves");
-});
-
-test("open frames are laid out inside, refitted, then placed as one parent-level unit", () => {
-  const frame = group("frame", "visual");
-  const nodes = [frame, block("a", "frame"), block("b", "frame"), block("outside")];
-  const next = arrangeFlowNodes(nodes, [wire("a", "b"), wire("b", "outside")]);
-  const at = byId(next);
-  const a = at.get("a")!;
-  const b = at.get("b")!;
-  const f = at.get("frame")! as GroupNode;
-  const outside = at.get("outside")!;
-  assert.ok(a.position.x < b.position.x, "frame contents follow their wire");
-  assert.ok(a.position.x >= 24 && a.position.y >= 58, "contents clear the frame padding and head");
-  assert.ok(f.data.size.w >= b.position.x + (b.measured?.width ?? 0) + 24);
-  assert.ok(f.data.size.h >= b.position.y + (b.measured?.height ?? 0) + 24);
-  assert.ok(outside.position.x >= f.position.x + f.data.size.w, "the frame and the next block do not overlap");
-  assert.equal(f.data.label, "Label frame");
-  assert.equal(f.parentId, undefined);
-  assert.deepEqual(at.get("a")!.parentId, "frame");
-  assert.deepEqual([...at.keys()].sort(), ["a", "b", "frame", "outside"], "no layout-only boundaries were saved");
-});
-
-test("a frame round one small block stays wide enough for its head, so its name is not cut", () => {
-  const nodes = [group("frame", "visual"), block("a", "frame", undefined, { width: 60, height: 60 })];
-  const frame = byId(arrangeFlowNodes(nodes, [])).get("frame") as GroupNode;
-  assert.equal(frame.data.size.w, 272);
-});
-
-test("subsystems are arranged recursively and arranging a level leaves everything outside it alone", () => {
+test("a frame's blocks are placed in it, under its head, and it stays as wide as its name needs", () => {
+  const inside = { parentId: "frame" };
   const nodes = [
-    block("before"),
-    group("one", "subsystem"),
-    block("a", "one"),
-    block("b", "one"),
-    group("two", "story"),
-    block("x", "two"),
-    block("y", "two"),
-    block("after"),
+    group("frame", "visual", { x: 500, y: 0 }),
+    block("a", ["in"], ["out"], { x: 100, y: 120 }, inside),
+    block("b", ["in"], ["out"], { x: 10, y: 40 }, inside),
+    block("c", ["in"], [], { x: 0, y: 500 }),
   ];
-  const edges = [wire("before", "a"), wire("a", "b"), wire("b", "after"), wire("x", "y")];
-  const next = arrangeFlowNodes(nodes, edges, "one");
-  const at = byId(next);
-  const old = byId(nodes);
-  for (const id of ["before", "one", "two", "x", "y", "after"])
-    assert.equal(at.get(id), old.get(id), `${id} is outside the open level`);
-  assert.notEqual(at.get("a"), old.get("a"));
-  assert.ok(at.get("a")!.position.x < at.get("b")!.position.x);
-  assert.equal((at.get("one") as GroupNode).data.seconds, 0);
-  assert.equal((at.get("two") as GroupNode).data.seconds, 2);
-  assert.equal(canArrangeFlow(nodes, "one"), true);
-  assert.equal(canArrangeFlow(nodes, null), true);
-});
-
-test("a whole-canvas pass includes closed groups and a second pass is a no-op", () => {
-  const nodes = [group("story", "story", undefined, true), block("a", "story"), block("b", "story"), block("sink")];
-  const edges = [wire("a", "b"), wire("b", "sink")];
-  const once = arrangeFlowNodes(nodes, edges);
-  const at = byId(once);
-  assert.ok(at.get("a")!.position.x < at.get("b")!.position.x, "the hidden story contents were arranged too");
-  assert.equal((at.get("story") as GroupNode).data.reset, true);
-  const twice = arrangeFlowNodes(once, edges);
-  assert.equal(twice, once, "an idempotent layout returns the original array");
-});
-
-test("layout does not depend on input ordering and only positions and frame sizes differ", () => {
-  const nodes = [group("f", "visual"), block("a", "f"), block("b", "f"), block("c")];
-  const edges = [wire("a", "b"), wire("b", "c")];
-  const forward = arrangeFlowNodes(nodes, edges);
-  const reversed = arrangeFlowNodes([...nodes].reverse(), [...edges].reverse());
-  assert.deepEqual(positions(forward), positions([...reversed].reverse()));
-  const a = byId(forward);
-  const b = byId(reversed);
-  for (const [id, n] of a) {
-    assert.deepEqual(n.position, b.get(id)!.position);
-    assert.equal(n.parentId, b.get(id)!.parentId);
-    if (n.type === "block") assert.deepEqual(n.data, b.get(id)!.data);
-    else {
-      assert.equal(n.data.label, (b.get(id)!.data as GroupNode["data"]).label);
-      assert.deepEqual(n.data.size, (b.get(id)!.data as GroupNode["data"]).size);
-    }
+  const edges = wires("a.out>b.in", "b.out>c.in");
+  const next = press(nodes, edges);
+  const frame = by(next, "frame") as GroupNode;
+  assert.ok(frame.data.size.w >= FRAME_W);
+  for (const id of ["a", "b"]) {
+    const { x, y } = by(next, id).position;
+    assert.ok(x >= 24 && y >= HEAD && x + 64 <= frame.data.size.w && y + 77 <= frame.data.size.h, `${id} inside`);
   }
+  assert.ok(by(next, "a").position.x < by(next, "b").position.x);
+  assert.ok(by(next, "c").position.x >= frame.position.x + frame.data.size.w);
+  assert.equal(press(next, edges), next);
+});
+
+test("only the level on screen is arranged: a closed group is one block, what is in it stays", () => {
+  const nodes = [
+    block("before", [], ["out"], { x: 600, y: 0 }),
+    group("one", "subsystem", { x: 0, y: 0 }),
+    block("a", ["in"], ["out"], { x: 300, y: 0 }, { parentId: "one" }),
+    block("b", ["in"], ["out"], { x: 0, y: 200 }, { parentId: "one" }),
+    block("after", ["in"], [], { x: 300, y: 300 }),
+  ];
+  const edges = wires("before.out>a.in", "a.out>b.in", "b.out>after.in");
+  const top = press(nodes, edges);
+  assert.ok(by(top, "before").position.x < by(top, "one").position.x);
+  assert.ok(by(top, "one").position.x < by(top, "after").position.x);
+  for (const id of ["a", "b"]) assert.equal(by(top, id), by(nodes, id));
+
+  // inside: the In and Out drawn for the wires from outside aren't read, and nothing outside moves
+  const drawing = read(nodes, edges, "one");
+  assert.deepEqual(drawing.blocks.map((b) => b.id).sort(), ["a", "b"]);
+  const inner = press(nodes, edges, "one");
+  assert.ok(by(inner, "a").position.x < by(inner, "b").position.x);
+  for (const id of ["before", "one", "after"]) assert.equal(by(inner, id), by(nodes, id));
+  assert.equal(press(inner, edges, "one"), inner);
 });
 
 test("empty levels are no-ops", () => {
   const nodes = [group("empty", "subsystem")];
   assert.equal(canArrangeFlow(nodes, "empty"), false);
-  assert.equal(arrangeFlowNodes(nodes, [], "empty"), nodes);
+  assert.equal(press(nodes, [], "empty"), nodes);
 });
 
-test("arranging drops the bends dragged for the blocks' old places", () => {
-  const bent: Wire = {
-    ...wire("a", "b"),
-    data: {
-      type: "signal",
-      points: [
-        [10, 10],
-        [20, 20],
-      ],
-    },
-  };
-  const edges = [wire("b", "c"), bent];
-  const next = clearWireBends(edges);
+test("arranging drops the bends of the wires on screen, for they were dragged for the blocks' old places", () => {
+  const points: [number, number][] = [
+    [10, 10],
+    [20, 20],
+  ];
+  const edges = wires("a.out>b.in", "b.out>c.in").map((e) => ({ ...e, data: { type: "signal", points } }));
+  const next = clearWireBends(edges, new Set(["b.out>c.in"]));
   assert.notEqual(next, edges, "a changed list is a new array");
   assert.deepEqual(next[1].data, { type: "signal" }, "the wire routes itself again");
-  assert.deepEqual(
-    edges[1].data?.points,
-    [
-      [10, 10],
-      [20, 20],
-    ],
-    "the input was not mutated",
-  );
-  const plain = [wire("a", "b")];
-  assert.equal(clearWireBends(plain), plain, "nothing to drop returns the same list");
+  assert.equal(next[0], edges[0], "a wire that is not on screen keeps its bends");
+  assert.deepEqual(edges[1].data.points, points, "the input was not mutated");
+  const plain = wires("a.out>b.in");
+  assert.equal(clearWireBends(plain, new Set(["a.out>b.in"])), plain, "nothing to drop returns the same list");
+});
+
+const sized = (id: string, at: { x: number; y: number }, width = 120, height = 80): FlowNode => ({
+  ...block(id, ["in"], ["out"], at),
+  measured: { width, height },
 });
 
 test("makeRoom: a block unfolded in place pushes what it grew over, keeps the rest", () => {
   const nodes = [
-    block("self", undefined, { x: 100, y: 100 }, { width: 64, height: 56 }),
-    block("right", undefined, { x: 200, y: 100 }), // in its rows: moves right
-    block("far", undefined, { x: 400, y: 120 }), // also in its rows: moves with it
-    block("below", undefined, { x: 120, y: 200 }), // in its columns: moves down
-    block("above", undefined, { x: 100, y: 20 }), // in its columns, above: moves up
-    block("away", undefined, { x: 600, y: 600 }), // nowhere near: stays
+    sized("self", { x: 100, y: 100 }, 64, 56),
+    sized("right", { x: 200, y: 100 }), // in its rows: moves right
+    sized("far", { x: 400, y: 120 }), // also in its rows: moves with it
+    sized("below", { x: 120, y: 200 }), // in its columns: moves down
+    sized("above", { x: 100, y: 20 }), // in its columns, above: moves up
+    sized("away", { x: 600, y: 600 }), // nowhere near: stays
   ];
   const out = makeRoom(nodes, "self", { x: 100, y: 100, w: 64, h: 56 }, { x: 100, y: 72, w: 176, h: 140 });
   const at = (id: string) => out.find((n) => n.id === id)!.position;
@@ -218,50 +230,4 @@ test("makeRoom: a block unfolded in place pushes what it grew over, keeps the re
   assert.deepEqual(at("above"), { x: 100, y: -8 });
   assert.deepEqual(at("away"), { x: 600, y: 600 });
   assert.equal(makeRoom(nodes, "self", { x: 0, y: 0, w: 9, h: 9 }, { x: 0, y: 0, w: 9, h: 9 }), nodes);
-});
-
-test("arrange keeps bypass wires out from under intermediate blocks and is idempotent", () => {
-  // Five-block chain with bypass wires (like Harmonics -> Radial -> Erosion -> Vegetation -> Island):
-  // the bypass wires must not pass under intermediate blocks when arranged + routed.
-  const nodes = [block("a"), block("b"), block("c"), block("d"), block("e")];
-  const edges = [
-    wire("a", "b"),
-    wire("b", "c"),
-    wire("c", "d"),
-    wire("d", "e"),
-    { ...wire("a", "c"), id: "a-c" },
-    { ...wire("b", "d"), id: "b-d" },
-    { ...wire("c", "e"), id: "c-e" },
-  ];
-  const arranged = arrangeFlowNodes(nodes, edges);
-  assert.equal(arrangeFlowNodes(arranged, edges), arranged, "Arrange stays idempotent");
-
-  const obstacles: Obstacle[] = arranged.map((n) => ({
-    id: n.id,
-    x: n.position.x,
-    y: n.position.y,
-    width: n.measured?.width ?? 120,
-    height: n.measured?.height ?? 80,
-  }));
-  const inputs: RouteInput[] = edges.map((e) => {
-    const s = arranged.find((n) => n.id === e.source)!;
-    const t = arranged.find((n) => n.id === e.target)!;
-    return {
-      id: e.id,
-      source: e.source,
-      sourceHandle: e.sourceHandle,
-      target: e.target,
-      targetHandle: e.targetHandle,
-      sx: s.position.x + (s.measured?.width ?? 120),
-      sy: s.position.y + 40,
-      tx: t.position.x,
-      ty: t.position.y + 40,
-      sourcePosition: "right",
-      targetPosition: "left",
-    };
-  });
-  const routes = routeWires(inputs, obstacles);
-  const score = scoreWireRoutes(routes.values(), inputs, obstacles);
-  assert.equal(score.insideBlocks, 0, "no wire segment runs under a block");
-  assert.equal(score.collinearOverlaps, 0, "parallel bypass wires do not share collinear segments");
 });
