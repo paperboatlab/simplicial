@@ -838,10 +838,10 @@ The program is the station. It runs until you press {kbd}`Ctrl C`, and Simplicia
 | `--catalog` | Prints the types of the station and ends |
 | `--port 51310` | Takes another port. Simplicial looks for stations from 51301 to 51312 |
 
-`paperboat new` writes the `CMakeLists.txt`. It asks for the header by the oldest version that the code can do with:
+`paperboat new` writes the `CMakeLists.txt`. It asks for the major version of the Paperboat that made the station, so the station builds with every later release of that major version. A station made with a 0.x release asks for:
 
 ```cmake
-find_package(Paperboat 0.1 CONFIG REQUIRED)
+find_package(Paperboat 0.0 CONFIG REQUIRED)
 ```
 
 ## See also

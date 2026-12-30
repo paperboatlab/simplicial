@@ -280,6 +280,20 @@ json Variables::value_for(const json& given, const ParamDef& def, std::string_vi
   return var.value;
 }
 
+// A matrix given where a number is taken: a matrix variable's name, or rows of numbers typed.
+static bool is_matrix(const json& reference, const Variables& vars) {
+  if (const auto var = reference.find("var"); var != reference.end())
+    return var->is_string() && vars.type_of(var->get<std::string>()) == "matrix";
+  const auto typed = reference.find("expr");
+  if (typed == reference.end() || !typed->is_string()) return false;
+  try {
+    const Table rows = parse_matrix_rows(typed->get<std::string>());
+    return rows.size() > 1 || (rows.size() == 1 && rows.front().size() > 1);
+  } catch (const std::invalid_argument&) {
+    return false;
+  }
+}
+
 json resolve_graph(const json& graph, const Catalog& catalog, const Variables& vars) {
   json out = with_replaced(graph, catalog);
   if (!out.is_object() || !out.contains("nodes")) return out;
@@ -293,7 +307,14 @@ json resolve_graph(const json& graph, const Catalog& catalog, const Variables& v
       const auto def = std::ranges::find(params, param, &ParamDef::id);
       if (def == params.end())
         throw VariableError(id, id + " (" + entry->def.type + ") has no param \"" + param + "\"");
-      value = vars.value_for(value, *def, id);
+      try {
+        value = vars.value_for(value, *def, id);
+      } catch (const VariableError&) {
+        // Gain takes one number; a person who gives it a matrix means the other block
+        if (entry->def.type == "gain" && param == "k" && is_matrix(value, vars))
+          throw VariableError(id, id + ".k takes one number, not a matrix: multiply by a matrix with Matrix multiply");
+        throw;
+      }
     };
     auto& given = n["params"];
     // the form first: it says which settings there are

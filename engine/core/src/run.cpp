@@ -1396,10 +1396,21 @@ std::vector<Node*> Run::nodes_of(const std::vector<std::string>& ids) {
   return out;
 }
 
-// A number's input got something else: a text, or a vector or a matrix from a port that says "any". The run fails there.
+// A number's input got something else: a text, or a vector from a port that says "any". The run fails there.
 static void check_number(const Node& node, const Node::Wired& w) {
   if (const auto mismatch = toolkit::number_value_mismatch(*w.value, w.vectors))
     throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+}
+
+// A number's input got a matrix: one of 1 by 1 is its number (the u of a state feedback u = -Kx), and any other stops
+// the run, which says its size.
+static double one_number(const Graph& g, const Node& node, const Node::Wired& w, const toolkit::Table& matrix) {
+  const std::size_t rows = matrix.size(), columns = rows == 0 ? 0 : matrix.front().size();
+  if (rows == 1 && columns == 1) return matrix.front().front();
+  const std::string tall = toolkit::integer_text(rows);
+  const bool an = tall.front() == '8' || rows == 11 || rows == 18;
+  throw GraphError(node.id, g.wires.at({node.id, w.port->id}).first + " gives " + (an ? "an " : "a ") + tall + " by " +
+                                toolkit::integer_text(columns) + " matrix, and " + w.port->id + " takes one number");
 }
 
 const toolkit::Values& Run::inputs_of(const Node& node) {
@@ -1427,14 +1438,26 @@ const toolkit::Values& Run::inputs_of(const Node& node) {
       continue;
     }
     const toolkit::Value* value = w.value;
-    toolkit::Value one;  // a number that reaches a list input is a list of one there (State space's one output)
+    // What the input takes, where the wire brings another form of it: a number that reaches a list input is a list of
+    // one there (State space's one output), a list that reaches a matrix input is its column, and a matrix of one number
+    // is that number at a number's input.
+    toolkit::Value as;
     if (w.checked) {
       if (const double* number = std::get_if<double>(value); number && toolkit::is_vector_type(w.port->type))
-        value = &(one = toolkit::Vector{*number});
+        value = &(as = toolkit::Vector{*number});
+      else if (const auto* list = std::get_if<toolkit::Vector>(value); list && w.port->matrix) {
+        toolkit::Table column;
+        column.reserve(list->size());
+        for (const double v : *list) column.push_back({v});
+        value = &(as = std::move(column));
+      }
       if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *value))
         throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
     }
-    if (w.number) check_number(node, w);
+    if (w.number) {
+      if (const auto* matrix = std::get_if<toolkit::Table>(value)) value = &(as = one_number(g_, node, w, *matrix));
+      else check_number(node, w);
+    }
     if (!w.slot) w.slot = &in.insert_or_assign(w.port->id, *value).first->second;
     else *w.slot = *value;
   }
@@ -1472,6 +1495,8 @@ Run::Numbers Run::numbers_in(const Node& node) {
         throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
     if (w.index < 64) wired |= std::uint64_t{1} << w.index;
     if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;
+    else if (const auto* matrix = std::get_if<toolkit::Table>(w.value); matrix && w.number)
+      node.x[w.index] = one_number(g_, node, w, *matrix);
     else if (w.number) check_number(node, w);
   }
   if (n > 64) wired = ~std::uint64_t{0};
