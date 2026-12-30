@@ -130,6 +130,14 @@ test("a loop is saved on one line with its way back turned underneath, and a sec
   assert.deepEqual(data(next, "error").ports?.bottom, ["b"], "what is fed back enters its sum from below");
   assert.equal(data(next, "set").ports, undefined, "a block that was not turned keeps no sides of its own");
   assert.equal(press(next, edges), next);
+  // only the drawing changes: what code is made from, the blocks and their settings, is as it was
+  const made = (all: FlowNode[]) =>
+    all.map(({ position: _, data, ...node }) => {
+      const { ports: __, mirror: ___, ...rest } = data as BlockData;
+      return { ...node, data: rest };
+    });
+  assert.deepEqual(made(next), made(before));
+  assert.deepEqual(edges, fed());
 });
 
 test("a port a person moved stays, and a turned block's sides are its own", () => {
