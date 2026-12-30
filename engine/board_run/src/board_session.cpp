@@ -208,7 +208,7 @@ struct BoardSession::State {
   // the job under way and what it says
   bool working = false;
   std::string on, port;   // the job's
-  bool emulated = false;  // it runs an emulated board: what is plugged in is nothing to it
+  bool on_emulator = false;  // it runs an emulated board: what is plugged in is nothing to it
   std::string phase = "ready";
   std::map<std::string, std::pair<std::size_t, std::size_t>> sizes;  // by target: the last program's flash and ram
   std::optional<std::pair<std::uint32_t, std::uint32_t>> stats;      // the longest step, µs, and the late ones
@@ -283,7 +283,7 @@ void BoardSession::State::publish(const std::string& target_id, const std::strin
   bool none = false;  // the board is an emulated one
   {
     std::lock_guard lock(mutex);
-    none = emulated && on == target_id;
+    none = on_emulator && on == target_id;
   }
   const std::vector<FoundBoard> boards = none ? std::vector<FoundBoard>() : named(host.boards(), targets);
   const FoundBoard* board = chosen(boards, target == targets.end() ? nullptr : &*target, asked_port);
@@ -505,7 +505,7 @@ void BoardSession::State::follow_emulated(const BoardJob& job, const toolkit::Ta
   const std::jthread emulator([&](std::stop_token ends) {
     try {
       emulate_board(
-          target, tools, image, line.path, [this](const std::string& said) { host.log("error", said); }, ends);
+          target, tools, image, line.path, [this](const std::string& text) { host.log("error", text); }, ends);
     } catch (const std::exception& e) {
       host.log("error", e.what());
     }
@@ -905,7 +905,7 @@ void BoardSession::watch(const std::string& on, const std::string& port) {
   {
     std::lock_guard lock(s.mutex);
     if (on != s.watched || port != s.watched_port) s.met = nullptr;
-    if (!s.working) s.emulated = false;  // a board is asked after
+    if (!s.working) s.on_emulator = false;  // a board is asked after
     s.watched = on;
     s.watched_port = port;
   }
@@ -941,7 +941,7 @@ void BoardSession::start(BoardJob job) {
     s.working = true;
     s.on = job.on;
     s.port = job.port;
-    s.emulated = job.settings.emulated;
+    s.on_emulator = job.settings.emulated;
     s.phase = "ready";
     s.latest.reset();
     s.met = nullptr;
