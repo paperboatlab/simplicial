@@ -68,15 +68,19 @@ void check(wasmtime_error_t* error, const char* what) {
 
 bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; }
 
-// The host's u(t) (paperboat_host.input): 2·t + the input's index, and how often the module asked.
+// The host's u(t) (paperboat_host.input): 2·t + the input's index, and how often the module asked. Input -1 is the
+// board behind a page run's pins (below, once Module is known).
 int callbacks = 0;
-wasm_trap_t* host_input(void*, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t* results,
-                        size_t) {
-  ++callbacks;
-  results[0].kind = WASMTIME_F64;
-  results[0].of.f64 = 2 * args[2].of.f64 + args[1].of.i32;
-  return nullptr;
-}
+wasm_trap_t* host_input(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t,
+                        wasmtime_val_t* results, size_t);
+
+// The board behind a page run's pins: it writes on the pins what the program reads from them.
+struct BoardHost {
+  int steps = 0;
+  int unanswered = 0;    // > 0: the step it doesn't answer
+  bool stopping = false;  // ... because the run is stopped, as its next poll says; else its line is lost
+};
+BoardHost board_host;
 
 class Module;
 
@@ -125,7 +129,7 @@ class Module {
     check(wasmtime_linker_define_wasi(linker_), "define wasi");
     wasm_functype_t* input = wasm_functype_new_3_1(wasm_valtype_new_i32(), wasm_valtype_new_i32(),
                                                    wasm_valtype_new_f64(), wasm_valtype_new_f64());
-    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "input", 5, input, host_input, nullptr, nullptr),
+    check(wasmtime_linker_define_func(linker_, "paperboat_host", 14, "input", 5, input, host_input, this, nullptr),
           "define input");
     wasm_functype_delete(input);
     // ABI 2: emit(run, text, size), records(run, count), poll(run) -> stop
@@ -251,6 +255,26 @@ wasm_trap_t* host_emit(void* env, wasmtime_caller_t* caller, const wasmtime_val_
   return nullptr;
 }
 
+wasm_trap_t* host_input(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t,
+                        wasmtime_val_t* results, size_t) {
+  results[0].kind = WASMTIME_F64;
+  if (args[1].of.i32 != PB_INPUT_BOARD) {
+    ++callbacks;
+    results[0].of.f64 = 2 * args[2].of.f64 + args[1].of.i32;
+    return nullptr;
+  }
+  Module& m = *static_cast<Module*>(env);
+  const Module::Inside inside(m, caller);
+  const int32_t at = m.i32("pb_run_board", {M::I(args[0].of.i32)});
+  results[0].of.f64 = 1;
+  if (at != 0 && ++board_host.steps != board_host.unanswered) {
+    const double read = m.f64(at);
+    std::memcpy(m.data() + at + sizeof(double), &read, sizeof read);
+    results[0].of.f64 = 0;
+  }
+  return nullptr;
+}
+
 wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
                           size_t) {
   Module& m = *static_cast<Module*>(env);
@@ -302,7 +326,8 @@ wasm_trap_t* host_poll(void* env, wasmtime_caller_t* caller, const wasmtime_val_
     m.free(at);
   }
   results[0].kind = WASMTIME_I32;
-  results[0].of.i32 = page_host.stop_after > 0 && page_host.polls >= page_host.stop_after ? 1 : 0;
+  const bool stopped = board_host.stopping && board_host.steps == board_host.unanswered;
+  results[0].of.i32 = stopped || (page_host.stop_after > 0 && page_host.polls >= page_host.stop_after) ? 1 : 0;
   return nullptr;
 }
 
@@ -567,6 +592,43 @@ int main(int argc, char** argv) {
       }
     EXPECT(!page_host.messages.empty() && page_host.messages.back().find("\"run.finished\"") != std::string::npos);
     EXPECT(!page_host.messages.empty() && page_host.messages.back().find("\"done\"") != std::string::npos);
+
+    // a model behind a board's pins: the host is the board (input -1), which here writes what the program reads, so the
+    // levels are the flow's, bit for bit
+    const std::string pins_graph =
+        R"({"nodes": [{"id": "one", "type": "constant", "params": {"value": 0.7}},
+      {"id": "~board", "type": "~board", "params": {"names": "r0", "gives": "w0"}}, {"id": "tank-1", "type": "tank"},
+      {"id": "scope", "type": "scope"}], "edges": [{"from": ["one", "y"], "to": ["~board", "r0"]},
+      {"from": ["~board", "w0"], "to": ["tank-1", "u"]}, {"from": ["tank-1", "x"], "to": ["scope", "a"]}]})";
+    const int32_t pins = m.put(pins_graph);
+    const auto pins_run = [&] {
+      page_host = PageHost{};
+      return m.i32("pb_page_run",
+                   {M::I(page), M::I(pid), M::I(static_cast<int32_t>(id.size())), M::I(pins),
+                    M::I(static_cast<int32_t>(pins_graph.size())), M::I(st), M::I(static_cast<int32_t>(station.size())),
+                    M::I(0), M::I(0), M::I(0), M::I(0), M::I(0)});
+    };
+    EXPECT(pins_run() == PB_OK);
+    EXPECT(board_host.steps == static_cast<int>(levels.size()));
+    EXPECT(page_host.levels.size() == levels.size());
+    for (size_t i = 0; i < levels.size() && i < page_host.levels.size(); ++i)
+      if (!same_bits(page_host.levels[i], levels[i]) || !same_bits(page_host.times[i], times[i])) {
+        std::fprintf(stderr, "record %zu: behind the pins the level %.17g at %.17g, the flow's %.17g at %.17g\n", i,
+                     page_host.levels[i], page_host.times[i], levels[i], times[i]);
+        ++failures;
+        break;
+      }
+    // a step the host doesn't answer ends the run there: a lost line fails it, a stop cancels it
+    for (const bool stopping : {false, true}) {
+      board_host = BoardHost{.unanswered = 20, .stopping = stopping};
+      EXPECT(pins_run() == (stopping ? PB_CANCELLED : PB_E_FAILED));
+      EXPECT(board_host.steps == 20);
+      EXPECT(page_host.levels.size() == 19);
+      EXPECT(!page_host.messages.empty() &&
+             page_host.messages.back().find(stopping ? "\"cancelled\"" : "\"failed\"") != std::string::npos);
+    }
+    board_host = BoardHost{};
+    m.free(pins);
 
     // ABI 3's optional synchronous page data export copies the actual module memory before this host frees it.
     const std::string probe_graph =

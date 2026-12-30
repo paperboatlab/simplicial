@@ -30,12 +30,16 @@
  * ABI 2 paperboat_host.emit: (i32 run, i32 text, i32 size), paperboat_host.records: (i32 run, i32 count) and
  * paperboat_host.poll: (i32 run) -> i32 (the Station page's run, below). A host that never runs a page gives them all
  * the same (emit and records doing nothing, poll returning 0).
+ * The input number -1 (PB_INPUT_BOARD) is reserved: it is not an input of any system, and a host that answers inputs
+ * by their number must not take it for one. See pb_run_board.
  *
  * ABI 2 (paperboat#301) adds the Station page (pb_page_*) and PB_RECORD_INDEX; ABI 1's calls are unchanged. It adds
  * imports too, so a host that knows only ABI 1 can't instantiate an ABI 2 module: its linker lacks
  * paperboat_host.emit, .records and .poll. A host reads the module's ABI before it instantiates it (station.wasm.json's
  * "abi", or the module's imports), and checks pb_abi() after.
  * ABI 3 adds pb_run_data with no new imports. ABI 2 hosts can still run flows needing no series data.
+ * pb_run_board (with PB_INPUT_BOARD) is optional in ABI 3: a host looks for the export and adds no import. A module
+ * exported before it runs as it did, and can't run its model behind a board's pins.
  */
 #ifndef PAPERBOAT_SYSTEM_H
 #define PAPERBOAT_SYSTEM_H
@@ -243,7 +247,19 @@ PB_API(pb_page_keys) int32_t pb_page_keys(int32_t run, const char* keys, size_t 
 PB_API(pb_page_tune) int32_t pb_page_tune(int32_t run, const char* variables, size_t variables_size);
 PB_API(pb_page_speed) int32_t pb_page_speed(int32_t run, double speed);
 
-/* The host's input u(t) for pb_run_callback. A station module imports it from its host as module
+/* A model behind a board's pins. The page's run of a flow whose program's blocks are one block of type "~board" (its
+   params `names` and `gives` list its inputs and outputs: what the program reads from its pins and writes on them)
+   takes the board's steps from its host, which holds the line to the board. At each step of that block the module
+   calls paperboat_host.input(run, PB_INPUT_BOARD, t), on the calling thread, and waits. During that call, and only
+   then, pb_run_board(run) gives the step's values: as many doubles as the block has inputs, which the module has
+   filled with what it gave them, followed by as many as it has outputs, which the host fills with what the board
+   read or wrote. The host answers 0 when the step is done. Anything else ends the run there (the board is done, was
+   stopped, or its line is lost): pb_page_run returns PB_CANCELLED when paperboat_host.poll, asked right after, says
+   to stop, else PB_E_FAILED. Such a run isn't paced: the board is its clock. */
+#define PB_INPUT_BOARD (-1)
+PB_API(pb_run_board) double* pb_run_board(int32_t run);
+
+/* The host's input u(t) for pb_run_callback (and, as input PB_INPUT_BOARD, a board's steps above). A station module imports it from its host as module
    "paperboat_host", name "input": double input(int32_t run, int32_t input, double t), and its entry sets it here
    when the module starts (a host that never uses callbacks gives one all the same, returning 0). A native build
    calls the function given here; with none, an input from the callback is 0. */
