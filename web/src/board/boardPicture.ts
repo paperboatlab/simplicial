@@ -26,12 +26,14 @@ export function boardPicture(
   state: TargetState | null,
   nodes: FlowNode[],
   dt: number,
+  /** The flow runs on the board's emulator: nothing is plugged in. */
+  emulated?: boolean,
 ): BoardPicture | undefined {
   if (!target) return;
   const now = state?.on === target.id ? state : null;
   return {
     target,
-    plugged: !!now?.plugged,
+    plugged: !emulated && !!now?.plugged,
     pins: heldPins(nodes),
     picked: nodes.filter((n) => n.selected).map((n) => n.id),
     dt,

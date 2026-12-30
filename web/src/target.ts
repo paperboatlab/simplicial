@@ -27,6 +27,19 @@ export const targetOf = (targets: TargetDef[], on: string | undefined) => target
 export const pinBoardOf = (targets: TargetDef[], on: string | undefined) =>
   on ? targetOf(targets, on) : targets.length === 1 ? targets[0] : undefined;
 
+/** A board as the sentences about a flow call it: an emulated one says so. */
+export const inSentences = (board: TargetDef, emulated: boolean | undefined): TargetDef =>
+  emulated ? { ...board, short: `emulated ${board.short}` } : board;
+
+/** How an emulated board stands. Nothing is plugged in for it, so what the station says of the real one (its port, what
+ *  it keeps, what stands in its way) is none of it. */
+export function emulatedState(state: TargetState | null): TargetState | null {
+  if (!state) return null;
+  const { port: _port, uploaded: _uploaded, refused, ...rest } = state;
+  const met = refused && !["unplugged", "rights", "busy"].includes(refused.why);
+  return { ...rest, plugged: true, ports: [], ...(met ? { refused } : {}) };
+}
+
 /** Seconds as a board's numbers are said: "10 ms", "60 s". */
 export const seconds = (s: number) => (s < 1 ? `${formatNumber(s * 1000)} ms` : `${formatNumber(s)} s`);
 
@@ -47,14 +60,14 @@ export function stepSays({ short }: TargetDef, dt: number, state: TargetState | 
 }
 
 /** Why a board can't take a clock step of `dt`, or "". */
-export function stepRefusal({ short, step }: TargetDef, dt: number): string {
+export function stepRefusal({ short, step }: TargetDef, dt: number, emulated?: boolean): string {
   const units = dt / step.unit;
   if (dt < step.min - 1e-12 || dt > step.max + 1e-12 || Math.abs(units - Math.round(units)) > 1e-6)
     return `The ${short} takes steps of ${seconds(step.min)} to ${seconds(step.max)}, in multiples of ${seconds(step.unit)}`;
   // a run stays with the board and hears it between two steps: it may need a shorter one than an upload (where the two
   // limits are one, a run takes every step the board does)
   if (step.run_max < step.max && dt >= step.run_max)
-    return `A run's step has to be shorter than ${seconds(step.run_max)}: Upload takes this one`;
+    return `A run's step has to be shorter than ${seconds(step.run_max)}${emulated ? "" : ": Upload takes this one"}`;
   return "";
 }
 

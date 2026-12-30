@@ -5,7 +5,7 @@ import type { NeedCheck } from "@paperboatlab/ui/packages";
 import { useEffect, useState } from "react";
 import { checkNeeds, GUEST } from "./hubs.ts";
 import type { RunSettings, TargetDef } from "./protocol.ts";
-import { runsOn } from "./behindPins.ts";
+import { placeOf, places, runsOn } from "./behindPins.ts";
 import { kilobytes, portChoices, targetOf, type TargetState } from "./target.ts";
 import { inTheWay } from "./targetRun.ts";
 
@@ -74,19 +74,16 @@ export function TargetSection({
       >
         <Select
           label="Runs on"
-          value={value.on ?? ""}
-          onChange={(on) => {
-            if (on !== (value.on ?? "")) set(runsOn(on));
+          value={placeOf(value)}
+          onChange={(place) => {
+            if (place !== placeOf(value)) set(runsOn(place));
           }}
-          options={[
-            { value: "", label: "This computer" },
-            ...targets.map((t) => ({ value: t.id, label: t.name })),
-            ...(value.on && !board ? [{ value: value.on, label: value.on, meta: "not installed" }] : []),
-          ]}
+          options={[{ value: "", label: "This computer" }, ...places(targets, value, (t) => t.name)]}
         />
         <small className="unit" />
       </SettingRow>
-      {value.on && (
+      {/* an emulated board is on no port */}
+      {value.on && !value.emulated && (
         <SettingRow
           label="Port"
           hint={
