@@ -444,6 +444,34 @@ test("a change made before a new or opened flow is recorded is still a change", 
   await unsaved(p).waitFor();
 });
 
+// A press records a flow that is still being opened as saved. One after the page has the new file's name and before the
+// canvas has its blocks recorded the flow before: the file just opened showed as changed, and closing it asked.
+test("a key pressed as a file is opened doesn't mark it changed", { skip: missing }, async (t) => {
+  const { p } = await editor(t);
+  await p.locator(".ws-well").click();
+  const other = p.locator(".hub-fly .file-row").filter({ hasText: "more.psf" });
+  await other.waitFor();
+  await p.evaluate(() => {
+    // as on a slow computer: React, which asks the time, finds its turn used up after each thing it does, and so
+    // leaves what follows a draw for a later turn
+    const now = performance.now.bind(performance);
+    let late = 0;
+    performance.now = () => now() + (late += 10);
+    // and a key in every gap between two turns, for some seconds
+    const gaps = new MessageChannel();
+    const until = Date.now() + 6000;
+    gaps.port1.onmessage = () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+      if (Date.now() < until) gaps.port2.postMessage(0);
+    };
+    gaps.port2.postMessage(0);
+  });
+  await other.dispatchEvent("click");
+  await shows(p, "other");
+  await p.waitForTimeout(500);
+  assert.equal(await unsaved(p).count(), 0);
+});
+
 // The window opened on a station starts on its starter, a new flow. Its record as saved waits for all of the starter
 // (graph.load, the last the station sends): taken while a slow one was still on its way, it showed as changed. Nor is
 // there a canvas before it: a block added to one was gone when the starter came.

@@ -163,6 +163,9 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* A selection (the marquee, no box after it, the outlines, a wire's handles and remove key) is the kit's (canvas.css):
    no rules of its own here but --select-outline on the app's own frames, pills and decorations. */
 .flow-canvas .react-flow__node { font: var(--size-2xs) var(--font-sans); color: var(--text); }
+/* React Flow hides the blocks of a flow it has just been given until it has measured them. A slow computer paints
+   that, and Chromium takes the cursor out of a hidden field: the block you are writing in stays shown. */
+.flow-canvas .react-flow__node:focus-within { visibility: visible !important; }
 .flow-canvas.locked .react-flow__handle { cursor: default; }
 /* View › Sample times (#126): blocks outlined as Simulink colours them, a legend at the top right */
 .page-body { --sample-continuous: var(--text); --sample-constant: #c026d3;
