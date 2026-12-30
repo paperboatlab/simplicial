@@ -549,7 +549,8 @@ export function flowAdapter(
       }),
     rebase: (local, peer) =>
       guarded(() => {
-        const merged = applyEdit(local, peer.after, true, linked);
+        // the very change another made: ours is in already, and nothing is left to choose
+        const merged = same(local.after, peer.after) ? peer.after : applyEdit(local, peer.after, true, linked);
         const theirs = { ...peer, before: local.after, after: merged };
         checkBindings(theirs, linked);
         check(merged.flow);

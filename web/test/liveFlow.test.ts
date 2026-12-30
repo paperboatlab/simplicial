@@ -52,6 +52,13 @@ test("rebase a move and a parameter change in either order and undo only this wi
   assert.equal(history.step(current, false), null);
 });
 
+test("the same change from another is taken once, not refused", () => {
+  const adapter = flowAdapter(topology, (e) => assert.fail(String(e)));
+  const edit = { before: base, after: moved };
+  const taken = { before: moved, after: moved };
+  assert.deepEqual(adapter.rebase(edit, structuredClone(edit)), [taken, taken]);
+});
+
 function move(g: LiveDocument, id: string, x: number): LiveDocument {
   return { ...g, flow: { ...g.flow, nodes: g.flow.nodes.map((n) => (n.id === id ? { ...n, pos: [x, 0] } : n)) } };
 }
