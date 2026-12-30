@@ -406,12 +406,13 @@ test("Stop, and closing the window, end the swing", { skip: missing, timeout: 18
 
 test("opening another flow while it measures ends the swing", { skip: missing, timeout: 120_000 }, async (t) => {
   // as slow as the clock, and ten minutes to go before it swings: the run ends because it is told to
-  const { a, url, folder, errors } = await windows(t, { ...tank, run: { duration: 600, speed: 1 } });
+  const { a, url, folder, errors, station } = await windows(t, { ...tank, run: { duration: 600, speed: 1 } });
   fs.writeFileSync(path.join(folder, "other.psf"), JSON.stringify(flow(motor({ kp: 0.4 }), LOOP)));
   const said: string[] = []; // the types of what the page told its station, and was told
   const heard: string[] = [];
   const type = (payload: string | Buffer) => String(JSON.parse(String(payload)).type);
   a.on("websocket", (ws) => {
+    if (!ws.url().includes(`localhost:${station}`)) return; // the station's alone: the page's other sockets aren't JSON
     ws.on("framesent", (f) => said.push(type(f.payload)));
     ws.on("framereceived", (f) => typeof f.payload === "string" && heard.push(type(f.payload)));
   });

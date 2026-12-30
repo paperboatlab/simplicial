@@ -26,17 +26,19 @@ const sine = (gain: number, duration: number): StationFlow => ({
 });
 
 type Line = Window & { away: boolean; lines: Set<WebSocket> };
-/** Puts the page's connection in the test's hands: `away(true)` cuts it, and the page finds no station until
+/** Puts the page's connection to the station at `at` in the test's hands: `away(true)` cuts it, and the page finds no station until
  *  `away(false)`. The messages of a run reach the page together once its end is there, as they do when they waited
  *  behind the station's catalog: whether the page draws between two of them is otherwise a matter of luck. */
-async function connection(p: Page) {
-  await p.addInitScript(() => {
+async function connection(p: Page, at: string) {
+  await p.addInitScript((at) => {
     const w = window as unknown as Line;
     w.away = false;
     w.lines = new Set();
     window.WebSocket = class extends WebSocket {
       constructor(url: string | URL, protocols?: string | string[]) {
-        super(w.away ? "ws://127.0.0.1:9" : url, protocols);
+        const station = String(url).includes(at); // the page's other sockets are left as they are: they aren't JSON
+        super(station && w.away ? "ws://127.0.0.1:9" : url, protocols);
+        if (!station) return;
         w.lines.add(this);
         let run: MessageEvent[] | undefined;
         const set = (hear: (e: MessageEvent) => void) =>
@@ -52,7 +54,7 @@ async function connection(p: Page) {
         Object.defineProperty(this, "onmessage", { set });
       }
     };
-  });
+  }, at);
   return (away: boolean) =>
     p.evaluate((is) => {
       const w = window as unknown as Line;
@@ -91,8 +93,8 @@ test("a Scope draws the run made while its window was away, and nothing of the o
   skip: missing,
   timeout: 180_000,
 }, async (t) => {
-  const { a, b, url, file, errors } = await windows(t, sine(1, 2));
-  const away = await connection(b);
+  const { a, b, url, file, errors, station } = await windows(t, sine(1, 2));
+  const away = await connection(b, `localhost:${station}`);
   const open = async (p: Page) => {
     await p.goto(url);
     await node(p, "x").waitFor();
