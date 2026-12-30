@@ -1728,6 +1728,36 @@ TEST_CASE("a guest changes nothing in a hub inside the hub, on every route that 
   CHECK(ask(shared.port, "POST", "/__paperboat/package/make", made).status == 200);
 }
 
+TEST_CASE("a guest's drop adds where they may write, and nowhere else, and never over what is there") {
+  SharedHub shared;
+  for (const char* rel :
+       {"free/there.psf", "customtools/mytools/live.psf", "packages/mytools/live.psf", "lab/Inner/live.psf"})
+    shared.flow(rel);
+  shared.inner("lab/Inner");
+  shared.toml(kHead + "[packages]\nx = { path = \"customtools/mytools\" }\n");
+  const fs::path outside = shared.root / "outside";
+  fs::create_directories(outside);
+  fs::create_directory_symlink(outside, shared.hub / "out");
+  // a file in one part, or a folder
+  const auto add = [&](const std::string& rel, const std::string& more = "id=0123456789abcdef&at=0&size=2") {
+    return ask(shared.port, "POST", shared.at + "add?hub=lab&path=" + rel + "&" + more, "hi");
+  };
+  const auto before = everything_in(shared.root);
+  for (const std::string rel : {"customtools/mytools/x.txt", "customtools/mytools/new/x.txt", "packages/mytools/x.txt",
+                                "lab/Inner/x.txt", ".paperboat/x.txt", ".git/hooks/x", "out/x.txt", "../x.txt"}) {
+    INFO(rel);
+    for (const int status : {add(rel).status, add(rel, "dir=1").status}) CHECK((status == 400 || status == 403));
+  }
+  CHECK(add("free/there.psf").status == 412);
+  CHECK(add("free", "dir=1").status == 412);
+  CHECK(everything_in(shared.root) == before);
+  // beside them it is theirs
+  CHECK(add("free/new.txt").status == 200);
+  CHECK(add("free/parts", "dir=1").status == 200);
+  CHECK(fs::is_regular_file(shared.hub / "free" / "new.txt"));
+  CHECK(fs::is_directory(shared.hub / "free" / "parts"));
+}
+
 TEST_CASE("Restore writes only where Files shows files, whatever an entry of the trash says") {
   SharedHub shared;
   shared.host();
