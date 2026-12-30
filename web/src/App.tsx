@@ -274,7 +274,7 @@ import {
   startedOtherNotice,
 } from "./flowNotices.ts";
 import { useWorkspace } from "./workspace.ts";
-import { GUEST, APP_BASE, hubData, hubPage, onTakenOut } from "./hubs.ts";
+import { GUEST, APP_BASE, hubData, hubPage, onOut, type Out } from "./hubs.ts";
 import { TakenOut } from "./TakenOut.tsx";
 import { GoneBanner } from "@paperboatlab/ui/files";
 import { folderOf } from "@paperboatlab/ui/hub";
@@ -358,23 +358,23 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // a toolkit changed anywhere (paperboat#258): Restart station loads its new blocks
   const restartStation = useCallback(() => send({ type: "station.restart" }), [send]);
   useNews(state, notes.show, GUEST ? undefined : restartStation);
-  // who took this guest out of the hub, once the host has: nothing more of theirs goes anywhere
-  const [takenBy, setTakenBy] = useState<string>();
+  // this guest is out of the hub, taken out or their sign-in over: nothing more of theirs goes anywhere
+  const [putOut, setPutOut] = useState<Out>();
   const [saidSo, setSaidSo] = useState(false); // the message about it was closed
   useEffect(
     () =>
-      onTakenOut((by) => {
+      onOut((why) => {
         // what is being typed is taken first, to be in what they can keep
         (document.activeElement as HTMLElement | null)?.blur();
-        setTakenBy(by);
+        setPutOut(why);
       }),
     [],
   );
   // what the window was still trying ("Lost the station · reconnecting…") is over then
   useEffect(() => {
-    if (takenBy === undefined) return;
+    if (!putOut) return;
     for (const t of notes.toasts) if (t.state === "working") notes.dismiss(t.id);
-  }, [takenBy, notes.toasts, notes.dismiss]);
+  }, [putOut, notes.toasts, notes.dismiss]);
   // every app's settings ($PAPERBOAT_HOME/settings.json through the kit's schema), live: a change anywhere shows here
   const [shared, set] = useSettings(settingsIO, loaded);
   const theme = shared.theme;
@@ -809,7 +809,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       failed("simplicial.msg.not-opened", e, { name: baseName(at.path) });
     }
   };
-  const out = takenBy === undefined ? "" : "Taken out of this hub";
+  const out = !putOut ? "" : putOut.by === undefined ? "Access ended" : "Taken out of this hub";
   const lock =
     out || editReason || liveFlow?.lock || (carry || (GUEST && autoJoin && !liveFlow) ? "Joining the live flow" : "");
   // the Variables card waits for your run (a tunable one's value still changes), and takes nothing in an example
@@ -2512,8 +2512,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         <HelpScope id={HELP["server-gone"]}>
           <ServerGone app="Simplicial" url={URL_ ? [PAGE_SERVER, URL_] : PAGE_SERVER} />
         </HelpScope>
-        {takenBy !== undefined && !saidSo && (
-          <TakenOut by={takenBy} download={sharing.keepDraft()} onClose={() => setSaidSo(true)} />
+        {putOut && !saidSo && (
+          <TakenOut by={putOut.by} download={sharing.keepDraft()} onClose={() => setSaidSo(true)} />
         )}
         <Bar
           people={
@@ -2738,9 +2738,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           }
                           sharing={
                             original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT && !astray
-                              ? takenBy === undefined
+                              ? !putOut
                                 ? sharing.control(project, GUEST && autoJoin)
-                                : { label: "Taken out", title: out, click: () => setSaidSo(false) }
+                                : {
+                                    label: putOut.by === undefined ? "Access ended" : "Taken out",
+                                    title: out,
+                                    click: () => setSaidSo(false),
+                                  }
                               : undefined
                           }
                           locked={lock}
