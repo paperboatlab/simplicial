@@ -9,6 +9,7 @@ import {
   eventSocket,
   SERVER_HEADER,
   serverFetch,
+  serverReplaced,
   sharedHubPage,
   type AppEntry,
   type AppSession,
@@ -16,7 +17,14 @@ import {
   type SettingsIO,
   type Workspace,
 } from "@paperboatlab/ui/workspace";
-import type { FileEntry, FileOpReason, Stamp, TrashItem } from "@paperboatlab/ui/files";
+import {
+  type DropWrite,
+  type FileEntry,
+  type FileOpReason,
+  sendInParts,
+  type Stamp,
+  type TrashItem,
+} from "@paperboatlab/ui/files";
 import { pbrClient } from "@paperboatlab/ui/pbr";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import { offeredVersion, type Example } from "@paperboatlab/ui";
@@ -147,7 +155,11 @@ export function onOut(on: (out: Out) => void) {
 }
 async function served(url: string, init?: RequestInit): Promise<Response> {
   if (out) return new Response(out.by === undefined ? "Access ended" : hubGoneWords(out.by).join(" "), { status: 401 });
-  const r = await serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER);
+  return heardOut(await serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER));
+}
+
+/** An answer as it came, after what it says of a guest who is out of the hub. */
+async function heardOut(r: Response): Promise<Response> {
   if (GUEST && r.status === 401 && !out) {
     const by = goneBy(
       r.status,
@@ -193,6 +205,25 @@ const page = (body?: unknown): RequestInit => ({
   headers: { "Content-Type": "application/json", "X-Paperboat-Page": "1" },
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
+
+// the server holds a request whole in memory, and reads it for 30 s at most: a dropped file comes in parts
+const PART = 2 * 1024 * 1024;
+
+/** A file or folder a drop on Files brought (engine/core/src/web/drop_routes.cpp): a new one, or refused. `file` null:
+ *  the folder. Refused as "taken" where the name is, and the kit takes the next free one. */
+export async function addDropped(r: Root, path: string, file: File | null, job: Parameters<DropWrite>[2]) {
+  const url = `/__paperboat/hub/add${q(r, path)}`;
+  if (serverReplaced(PAGE_SERVER)) throw new Error("another server answers here now");
+  // a guest who is out of the hub sends no file: served() answers for the host's computer
+  const answer =
+    file && !out
+      ? await heardOut(
+          await sendInParts(appUrl(url), file, { ...job, part: PART, headers: { "X-Paperboat-Page": "1" } }),
+        )
+      : await served(file ? url : `${url}&dir=1`, page());
+  if (!answer.ok) throw Object.assign(await refusal(answer), { reason: answer.status === 412 ? "taken" : "refused" });
+  return (await answer.json()) as { path: string; expect?: Stamp };
+}
 
 /** The hubs this machine knows; none without Malachite, for shared-hub guests, or when the page has no server. */
 export async function listHubs(): Promise<Hub[]> {
@@ -506,7 +537,7 @@ export const getRecent = async (): Promise<RecentStore> => (await ask("/__paperb
 export const clearRecent = async (): Promise<RecentStore> =>
   GUEST ? { version: 1, recent: [] } : (await ask("/__paperboat/recent", page({ clear: true }))).json();
 /** settings.json (every app's settings, the kit's schema): read, a patch written by `paperboat settings set` (its lock),
- *  and live: the server holds `?after=<rev>` until the file changes, then answers it. */
+ *  and live: the server sends the file over a socket, when it opens and at each change. */
 export const settingsIO: SettingsIO = GUEST
   ? browserSettingsIO() // a guest's own, kept in their browser: the file is the host's
   : {
@@ -514,24 +545,11 @@ export const settingsIO: SettingsIO = GUEST
       put: async (patch) => (await ask("/__paperboat/settings", page(patch))).json(),
       // the page going (a morph, a close): what is picked and not yet written, in a request that outlives the page
       flush: (patch) => void served("/__paperboat/settings", { ...page(patch), keepalive: true }).catch(() => {}),
+      // over a socket: a request held until the next change would be one of the six a browser keeps open to this address
       watch: (on) => {
-        let live = true,
-          rev = -1;
-        void (async () => {
-          while (live) {
-            try {
-              const s = await (await ask(`/__paperboat/settings?after=${rev}`)).json();
-              if (!live) return;
-              if (rev >= 0) on(s);
-              rev = Number.isInteger(s?.rev) ? s.rev : 0;
-            } catch {
-              await new Promise((r) => setTimeout(r, 1000));
-            } // the server restarting: try again
-          }
-        })();
-        return () => {
-          live = false;
-        };
+        const events = eventSocket(appUrl("/__paperboat/settings/events"));
+        events.onmessage = ({ data }) => on(JSON.parse(data));
+        return () => events.close();
       },
     };
 

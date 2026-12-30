@@ -474,6 +474,7 @@ std::vector<Route> hub_routes() {
       {"/__paperboat/workspace", exact, here, workspace_route, true},
       {"/__paperboat/recent", exact, here, workspace_route, true},
       {"/__paperboat/settings", exact, here, workspace_route, false},
+      {kSettingsEvents, exact, here, workspace_route, false},
       {"/__paperboat/hubs", exact, here, hub_list, false},
       {"/__paperboat/hub/apps", exact, here, hub_apps_or_sessions, true},
       {"/__paperboat/hub/sessions", exact, here, hub_apps_or_sessions, false},
@@ -483,6 +484,7 @@ std::vector<Route> hub_routes() {
       {"/__paperboat/hub/presence", exact, in_root, hub_presence, true},
       {"/__paperboat/hub/live", exact, in_root, live_flow, true},
       {"/__paperboat/hub/file", exact, in_root, hub_file, true},
+      {"/__paperboat/hub/add", exact, in_root, hub_add, true},
       {"/__paperboat/hub/trash", prefix, in_root, hub_trash, true},
       {"/__paperboat/hub", prefix, in_root, not_found, false},
   };

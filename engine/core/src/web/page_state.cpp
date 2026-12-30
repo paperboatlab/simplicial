@@ -341,8 +341,7 @@ PackagePlace place_for_package(const fs::path& root, const std::string& name) {
 }
 
 ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& path, const ix::HttpRequestPtr& request,
-                           const std::string& remote, const GatewayContext& gateway,
-                           std::shared_ptr<paperboat::pbr::ServiceAnswer>* events) {
+                           const std::string& remote, const GatewayContext& gateway, EventStream* events) {
   const auto route = std::find_if(table.begin(), table.end(), [&](const Route& r) {
     return r.match == Match::exact ? path == r.path : path.starts_with(r.path);
   });
