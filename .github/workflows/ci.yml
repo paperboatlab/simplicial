@@ -47,7 +47,7 @@ jobs:
       queued: ${{ steps.tested.outputs.queued }}
       # false: a pull request into main that changes only what no engine test reads. `rest` lists what may be left out, so
       # that a new file runs them; the blocks' pages are read from some of it. The queue always runs them
-      engine_tests: ${{ !(github.event_name == 'pull_request' && github.base_ref == 'main' && !startsWith(github.head_ref, 'together/') && steps.c.outputs.rest == 'false' && steps.c.outputs.pages == 'false') }}
+      engine_tests: ${{ !(github.event_name == 'pull_request' && github.base_ref == 'cyyth/ci-pr-base' && !startsWith(github.head_ref, 'together/') && steps.c.outputs.rest == 'false' && steps.c.outputs.pages == 'false') }}
       # false: a pull request that changes nothing the blocks' pages are made of
       pages: ${{ !(github.event_name == 'pull_request' && steps.c.outputs.pages == 'false') }}
     steps:
