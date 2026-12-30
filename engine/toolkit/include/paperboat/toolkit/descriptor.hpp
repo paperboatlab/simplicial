@@ -51,11 +51,16 @@ struct ObjectEntry {
   std::unique_ptr<StationObject> make(const Values& props = {}) const;
 };
 
+// What a run with a model behind a board's pins (board_run) makes of a station. `runs`: its objects stand there.
+// `none`: they are only described here (described_catalog()), so a program can be written of the station and no run
+// made. A host that computes them elsewhere says `runs` itself, or `export_again`: its station can't, and the same one
+// exported again would.
+enum class BehindPins { runs, none, export_again };
+
 struct Catalog {
   std::string domain;
   std::filesystem::path dir;  // the descriptor's folder: "file" props are relative to it
-  // Made by described_catalog(): its station objects have no code, so a program can be written of it and no run made.
-  bool described = false;
+  BehindPins behind_pins = BehindPins::runs;
   std::vector<CatalogEntry> entries;
   std::vector<ObjectEntry> objects;
   // Starters from the descriptor's optional [graph] and [station] tables, as the

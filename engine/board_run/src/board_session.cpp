@@ -407,10 +407,15 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
   Program program;
   const bool model = behind_model(job);
   // where a station is only described, nothing would stand behind the pins: its objects compute nothing
-  if (model && job.spec->catalog->described)
-    throw BoardRefusal("flow", emulated
-                                   ? "this station can't run its model on an emulated board yet"
-                                   : "this station can't run its model behind a board's pins yet: choose Real pins");
+  if (model && job.spec->catalog->behind_pins != toolkit::BehindPins::runs) {
+    const bool again = job.spec->catalog->behind_pins == toolkit::BehindPins::export_again;
+    if (emulated)
+      throw BoardRefusal("flow", again ? "export this station again to run its model on an emulated board"
+                                       : "this station can't run its model on an emulated board yet");
+    throw BoardRefusal("flow",
+                       again ? "export this station again to run its model behind a board's pins, or choose Real pins"
+                             : "this station can't run its model behind a board's pins yet: choose Real pins");
+  }
   std::string kept;  // the sketch that is kept beside the flow: the one with the real pins behind it
   if (job.kind == BoardJob::Kind::end) {
     program.sketch = kept = kNothing;
