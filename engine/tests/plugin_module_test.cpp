@@ -194,6 +194,9 @@ struct Written final : tk::Code {
   }
   std::size_t choice(std::string_view) const override { return 0; }
   std::string pin(std::string_view param) const override { return "pin_of_" + std::string(param); }
+  void over_line(std::string_view param, std::string_view port) override {
+    said.push_back("over_line " + std::string(param) + " " + std::string(port));
+  }
   std::string out(std::string_view port, const std::string& expression) override {
     said.push_back("out " + std::string(port) + " = " + expression);
     return "it_" + std::string(port);
@@ -243,6 +246,11 @@ TEST_CASE("plugin module: a template's code writes through the module what it wr
   CHECK(code(wire::code_request("abitest/jump", jump)) == PB_PLUGIN_E_FAILED);
   CHECK(std::string(pb_plugin_error()) == "abitest/jump has no code");
   CHECK(pb_plugin_code(nullptr, 4) == PB_PLUGIN_E_ARGUMENT);
+
+  // what a block for hardware says of the line reaches the host's writer as it was said
+  through.said.clear();
+  wire::write_code(json::parse(R"([["over_line", "pin", "y"]])"), through);
+  CHECK(through.said == std::vector<std::string>{"over_line pin y"});
 
   // notes a host can't read are refused, not guessed at
   for (const char* notes : {R"([["paint"]])", R"([["out", "y", "\u0001n7\u0002"]])", R"([["out", "y", "\u0001x"]])"})

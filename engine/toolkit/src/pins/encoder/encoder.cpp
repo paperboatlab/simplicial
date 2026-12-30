@@ -49,6 +49,8 @@ void add_encoder(Registry& registry) {
         integer_text(static_cast<long long>(get_or(c.params(), "pulses", 360)));  // made: 1…65535
     const std::string encoder = c.object("Encoder", a + ", " + b + ", " + pulses);
     c.setup(encoder + ".begin();");
+    c.over_line("a", "angle");  // the angle's value at A, the speed's at B
+    c.over_line("b", "speed");
     read_once(c, "angle", encoder + ".angle()");
     read_once(c, "speed", encoder + ".speed(DT)");  // once a step: it counts from its call before
   };

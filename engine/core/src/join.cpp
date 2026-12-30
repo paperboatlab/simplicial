@@ -5,6 +5,7 @@
 
 #include <paperboat/toolkit/registry.hpp>
 
+#include "paperboat/core/board_step.hpp"
 #include "paperboat/core/graph.hpp"
 
 namespace paperboat::core {
@@ -33,6 +34,26 @@ std::string listed(const std::vector<std::string>& names) {
 
 json wire(const PortRef& from, const PortRef& to) {
   return {{"from", {from.first, from.second}}, {"to", {to.first, to.second}}};
+}
+
+// Whether the flow's wire into `into` brings the station's own signal: it comes from a block of the station's, straight
+// or through blocks of the flow's. The way back ends at a pin block: what that one gives is its pin's.
+bool brings_station(const PortRef& into, const std::vector<std::pair<PortRef, PortRef>>& wires,
+                    const std::set<std::string, std::less<>>& of_station,
+                    const std::set<std::string, std::less<>>& pin_blocks) {
+  std::vector<std::string> behind;  // the blocks to look at
+  std::set<std::string, std::less<>> seen;
+  for (const auto& [from, to] : wires)
+    if (to == into) behind.push_back(from.first);
+  while (!behind.empty()) {
+    const std::string id = std::move(behind.back());
+    behind.pop_back();
+    if (of_station.contains(id)) return true;
+    if (pin_blocks.contains(id) || !seen.insert(id).second) continue;
+    for (const auto& [from, to] : wires)
+      if (to.first == id) behind.push_back(from.first);
+  }
+  return false;
 }
 
 }  // namespace
@@ -119,15 +140,22 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
   for (const auto& p : ports)
     if (std::ranges::find(names, p.id) == names.end()) names.push_back(p.id);
 
-  std::set<PortRef> wired;  // inputs with a wire of the flow's own, from a block that runs
+  std::vector<std::pair<PortRef, PortRef>> wires;  // the flow's own, from blocks that run
+  std::set<PortRef> wired;                         // the inputs they end at
   static const json kNoEdges = json::array();
   const auto its = graph.find("edges");
   const json& edges = its == graph.end() ? kNoEdges : *its;
   for (const auto& e : edges) {
     const auto from = nodes.find(e.at("from")[0].get<std::string>());
     if (from != nodes.end() && left_out(*from->second)) continue;
-    wired.emplace(e.at("to")[0].get<std::string>(), e.at("to")[1].get<std::string>());
+    const PortRef to{e.at("to")[0].get<std::string>(), e.at("to")[1].get<std::string>()};
+    wires.push_back({{e.at("from")[0].get<std::string>(), e.at("from")[1].get<std::string>()}, to});
+    wired.insert(to);
   }
+  std::set<std::string, std::less<>> of_station, pin_blocks;  // ids
+  for (const auto& item : station)
+    if (item.entry->def.block) of_station.insert(item.id);
+  for (const auto& block : blocks) pin_blocks.insert(block.id);
 
   Joined out;
   std::vector<std::pair<PortRef, PortRef>> added;  // from, to
@@ -138,11 +166,15 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
     added.emplace_back(from, to);
     objects.insert(object);
   };
+  std::vector<std::string> over, of;  // the pins where the station took the place of a wire, and their blocks
   for (const auto& block : blocks) {
-    if (!block.writes && wired.contains({block.id, block.port})) continue;  // a wire of the flow's own wins
     std::vector<const Port*> found;
     for (const auto& p : ports)
       if (p.id == block.pin && p.input == block.writes) found.push_back(&p);
+    // What the flow wired to a stand-in is behind the pin while nothing else is: a station that has the pin takes its
+    // place, unless the wire brings the station's own signal.
+    const bool own = !block.writes && wired.contains({block.id, block.port});
+    if (own && (found.empty() || brings_station({block.id, block.port}, wires, of_station, pin_blocks))) continue;
     if (found.empty()) {
       out.notes.emplace_back(block.id, block.id + ": the station has no " + (block.writes ? "input " : "output ") +
                                            block.pin + " (it has " + listed(names) + ")");
@@ -157,6 +189,10 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
     if (!block.writes && found.size() > 1)
       throw GraphError(block.id, found[0]->object + " and " + found[1]->object + " both have an output " + block.pin +
                                      ": wire " + block.id + " to one of them");
+    if (own) {
+      over.push_back(block.pin);
+      of.push_back(block.id);
+    }
     for (const Port* p : found) {
       if (block.writes) {
         join({block.id, block.port}, {p->object, p->id}, p->object);
@@ -170,6 +206,10 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
       }
     }
   }
+  if (!over.empty())  // said, since the wire is still on the canvas
+    out.notes.emplace_back(
+        of.front(), listed(over) + (over.size() == 1 ? " comes from the station, not from " + of[0] + "'s input"
+                                                     : " come from the station, not from the inputs of " + listed(of)));
   // An input of the station that is a pin and that nothing drives is open: -1, or -2 with the pin's pull-up on.
   std::set<PortRef> driven = wired;
   for (const auto& [from, to] : added) driven.insert(to);
@@ -205,7 +245,29 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
   return out;
 }
 
+// The board's block (board_step.hpp): its ports are the ids its params list.
+static const toolkit::CatalogEntry& board_entry() {
+  static const toolkit::Template board = [] {
+    toolkit::Template t;
+    t.name = std::string(kBoardType);
+    t.def.type = std::string(kBoardType);
+    t.def.inputs = {{.id = "r0"}};
+    t.def.outputs = {{.id = "w0"}};
+    t.def.params = {{.id = "names", .type = "text", .default_text = "r0"},
+                    {.id = "gives", .type = "text", .default_text = "w0"}};
+    t.def.ports_from = "names";
+    t.def.outputs_from = "gives";
+    t.make = [](const toolkit::Values&, const toolkit::Config&) -> std::unique_ptr<toolkit::Block> {
+      return std::make_unique<BoardStep>();
+    };
+    return t;
+  }();
+  static const toolkit::CatalogEntry entry{.def = board.def, .from = &board, .config = board.config, .group = "base"};
+  return entry;
+}
+
 const toolkit::CatalogEntry* joined_entry(std::string_view type) {
+  if (type == kBoardType) return &board_entry();
   static const auto entry = [](std::string_view name) {
     const auto* builtin = toolkit::builtins().find(name);
     toolkit::CatalogEntry out{.def = builtin->def, .from = builtin, .config = builtin->config, .group = "base"};

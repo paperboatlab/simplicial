@@ -31,17 +31,28 @@ const uint8_t HELLO = 'H';  // u8 version, u32 program, u32 ran_ms, u32 ran_befo
 const uint8_t SIGNALS = 'S';  // u32 step, u16 late steps, u16 the longest step in µs since the last one, f32 × signals
 const uint8_t STOPPED = 'E';  // u8 why, u32 step
 const uint8_t ACK = 'A';  // u8 seq
+const uint8_t OUTS = 'O';  // after a step, in place of SIGNALS, from a program with a model behind its pins: u32 step,
+// u16 late steps, u16 the longest step in µs since the last one, u16 steps that waited for their values,
+// f32 × what the program writes on pins, f32 × signals
 // computer to board
 const uint8_t ASK = '?';  // say hello
 const uint8_t GO = 'G';  // u8 every: start stepping, and send the signals of every Nth step (0: none)
 const uint8_t SET = 'V';  // u8 seq, u8 index, f32 value
 const uint8_t STOP = 'X';  // every output off
 const uint8_t ALIVE = 'L';  // the computer is there
+const uint8_t PINS = 'P';  // to a program with a model behind its pins: u32 step, u8 flags, f32 × what it reads
+
+// A model behind the pins: a program written for it names the pins it reads and writes, and their values travel in
+// that order. Until GO the board answers each PINS with OUTS at once, so that the computer can time the line. After
+// GO, a step runs when its values are there: on the board's clock at its tick, or with PINS_CLOCKLESS as they come.
+// A PINS with the step that ran last is answered with its OUTS again.
+const uint8_t PINS_CLOCKLESS = 1;  // in PINS' flags
+const uint8_t MAX_PINS = 32;  // values each way
 
 // why the board is not stepping
 const uint8_t RUNNING = 0, BY_COMPUTER = 1, LATE = 2, LOST = 3, BY_PROGRAM = 4;
 
-const uint8_t FLAG_ALONE = 1, FLAG_STEPPING = 2;
+const uint8_t FLAG_ALONE = 1, FLAG_STEPPING = 2, FLAG_PINS = 4;  // FLAG_PINS: a model is behind this program's pins
 
 const uint16_t LOST_MS = 500;  // a run switches everything off when it hasn't heard the computer this long
 const uint16_t ALIVE_EVERY_MS = 100;
@@ -117,5 +128,19 @@ struct Reader {
     else skip = true;
   }
 };
+
+#ifdef __GNUC__
+// What a library's core and simplicial_pins_line.cpp share. That file stands in a build for the library's pins' files,
+// for a model behind the pins, and defines these; in a build with the pins they aren't there. So a core asks
+// `if (sbp::pinsByte)` before it calls one.
+const uint8_t PINS_NONE = 0, PINS_NEW = 1, PINS_AGAIN = 2;
+__attribute__((weak)) uint8_t pinsByte(uint8_t b);  // every byte of the line; NEW or AGAIN as a PINS ends
+__attribute__((weak)) bool pinsClockless();  // the last PINS had PINS_CLOCKLESS
+__attribute__((weak)) void pinsUsed();  // a step starts, with the values that came last
+__attribute__((weak)) const float* pinsWritten(uint8_t* count);  // what OUTS begins with
+// The core's: returns after `us` microseconds. The file waits as long as a real analog reading takes, where
+// simplicial.h says it: #define SIMPLICIAL_ANALOG_IN_US.
+void waitMicroseconds(uint16_t us);
+#endif
 
 }  // namespace sbp

@@ -502,6 +502,31 @@ export function FlowEditor({
   const box = wrap.current?.getBoundingClientRect();
   const rel = (x: number, y: number) => ({ x: x - (box?.left ?? 0), y: y - (box?.top ?? 0) });
   const editable = !lock;
+  // React Flow hands these to every block: one that is new at a render draws them all again, at each move of a drag. So
+  // they stay the same from one render to the next, and new overview colours come only with what a run said
+  const enter = useRef(go);
+  enter.current = go;
+  const onNodeDoubleClick = useCallback((_: unknown, n: FlowNode) => {
+    if (isLevel(n as GroupNode)) enter.current(n.id);
+  }, []);
+  // Words, not colours, tell kinds apart in the overview: grey blocks, groups as outlines, the accent for running, red
+  // for failed
+  const overviewFill = useCallback(
+    (n: FlowNode) =>
+      n.type === "frame" && (n.data as GroupData).kind === "visual"
+        ? "transparent"
+        : states.failed.has(n.id)
+          ? "var(--danger)"
+          : states.active.has(n.id)
+            ? "var(--accent)"
+            : "var(--line-strong)",
+    [states],
+  );
+  const overviewStroke = useCallback(
+    (n: FlowNode) =>
+      states.failed.has(n.id) ? "var(--danger)" : states.active.has(n.id) ? "var(--accent)" : "var(--line-strong)",
+    [states],
+  );
 
   return (
     <GroupActions.Provider value={{ ...actions, enter: go, stateOf, mask: onMask, locate: onLocate }}>
@@ -550,7 +575,7 @@ export function FlowEditor({
                 selectionKeyCode={["Control", "Meta"]} // Ctrl-drag on the canvas draws a box…
                 selectionMode={SelectionMode.Partial} // …and picks every block it touches; a plain drag pans
                 panActivationKeyCode={null} // Space belongs to the station (Key blocks)
-                onNodeDoubleClick={(_, n) => isLevel(n as GroupNode) && go(n.id)}
+                onNodeDoubleClick={onNodeDoubleClick}
                 onNodeDragStart={() => setBusy(true)}
                 onNodeDragStop={() => setBusy(false)}
                 onSelectionDragStart={() => setBusy(true)}
@@ -578,23 +603,8 @@ export function FlowEditor({
                     pannable
                     zoomable
                     ariaLabel="Overview of the flow: click or drag to move the view"
-                    // Words, not colours, tell kinds apart: grey blocks, groups as outlines, the accent for running, red for failed.
-                    nodeColor={(n) =>
-                      n.type === "frame" && (n.data as GroupData).kind === "visual"
-                        ? "transparent"
-                        : states.failed.has(n.id)
-                          ? "var(--danger)"
-                          : states.active.has(n.id)
-                            ? "var(--accent)"
-                            : "var(--line-strong)"
-                    }
-                    nodeStrokeColor={(n) =>
-                      states.failed.has(n.id)
-                        ? "var(--danger)"
-                        : states.active.has(n.id)
-                          ? "var(--accent)"
-                          : "var(--line-strong)"
-                    }
+                    nodeColor={overviewFill}
+                    nodeStrokeColor={overviewStroke}
                     nodeStrokeWidth={2}
                     nodeBorderRadius={2}
                     maskColor="color-mix(in srgb, var(--surface-sunken) 55%, transparent)"

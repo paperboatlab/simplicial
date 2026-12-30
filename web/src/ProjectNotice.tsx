@@ -12,13 +12,14 @@ export function ProjectNotice({ notice: n, onClose }: { notice: Notice; onClose:
   };
   return (
     <Dialog
+      type={n.looked ? "sheet" : "question"}
       help={HELP["flow-station"]}
       title={n.title}
       wait
-      wide={!!n.looked}
-      focus={n.command ? ".dialog-actions button" : undefined}
+      focus=".dialog-actions button:last-child" // the one that goes on
       onClose={() => choose(n.actions.at(-1)?.run)}
-      actions={n.actions.map((a) => (
+      // the safe one at the left, the one that goes on at the right
+      actions={n.actions.toReversed().map((a) => (
         <Key key={a.label} kind={a.primary ? "primary" : undefined} onClick={() => choose(a.run)}>
           {a.label}
         </Key>

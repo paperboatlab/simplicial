@@ -62,6 +62,7 @@ ix::HttpResponsePtr respond(int status, const std::string& type, std::string bod
                                                      {416, "Range Not Satisfiable"},
                                                      {421, "Misdirected Request"},
                                                      {422, "Unprocessable Content"},
+                                                     {426, "Upgrade Required"},
                                                      {500, "Internal Server Error"},
                                                      {502, "Bad Gateway"},
                                                      {503, "Service Unavailable"}};
