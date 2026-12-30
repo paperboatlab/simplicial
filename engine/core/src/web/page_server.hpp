@@ -123,6 +123,8 @@ ix::HttpResponsePtr workspace_route(const Ask& a);
 // Files' Delete and the Trash (trash_routes.cpp); the trash of `workspace` (current_workspace), `actor` who trashes; and
 // what it has kept longer than it keeps things, cleared as `workspace` opens.
 ix::HttpResponsePtr hub_trash(const Ask& a);
+// A file or folder a drop on Files brought (drop_routes.cpp): new, or nothing.
+ix::HttpResponsePtr hub_add(const Ask& a);
 paperboat::trash::Folder trash_of(const json& workspace, const std::string& actor);
 void clear_old_trash(const json& workspace);
 

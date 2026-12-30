@@ -1434,6 +1434,26 @@
       "title": "{name} already exists"
     },
     {
+      "id": "simplicial.msg.drop-exists",
+      "kind": "message",
+      "title": "{name} already exists"
+    },
+    {
+      "id": "simplicial.msg.drop-name",
+      "kind": "message",
+      "title": "{name}: a name Simplicial doesn't take"
+    },
+    {
+      "id": "simplicial.msg.drop-too-large",
+      "kind": "message",
+      "title": "too large: 2 GiB at most"
+    },
+    {
+      "id": "simplicial.msg.drop-broken",
+      "kind": "message",
+      "title": "{name} didn't come whole"
+    },
+    {
       "id": "simplicial.msg.flow-exists",
       "kind": "message",
       "title": "{name} already exists"
