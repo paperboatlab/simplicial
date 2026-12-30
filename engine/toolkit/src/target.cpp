@@ -294,7 +294,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   t.signals = count_of(doc, "signals");
   if (t.signals > 255) refuse("signals is at most 255: the line counts them in a byte");
   if (doc.contains("baud")) {
-    // the speeds that open_serial (engine/boards/line) opens
+    // the standard speeds of a serial port
     constexpr std::array<std::size_t, 14> kSpeeds = {9600,   19200,  38400,  57600,   115200,  230400,  460800,
                                                      500000, 576000, 921600, 1000000, 1152000, 1500000, 2000000};
     const std::size_t baud = count_of(doc, "baud");

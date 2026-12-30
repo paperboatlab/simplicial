@@ -16,6 +16,8 @@
 
 #ifdef __APPLE__
 #include <IOKit/serial/ioss.h>
+#else
+#include "serial_speed_linux.hpp"
 #endif
 
 namespace paperboat::core {
@@ -77,28 +79,6 @@ OpenedPort failed(PortError error, int system) { return {nullptr, error, std::st
 }  // namespace
 
 OpenedPort open_serial(const std::string& path, std::uint32_t baud) {
-#ifndef __APPLE__
-  speed_t first;
-  switch (baud) {  // the speeds a board's file may say (target.cpp)
-    case 9600: first = B9600; break;
-    case 19200: first = B19200; break;
-    case 38400: first = B38400; break;
-    case 57600: first = B57600; break;
-    case 115200: first = B115200; break;
-    case 230400: first = B230400; break;
-    case 460800: first = B460800; break;
-    case 500000: first = B500000; break;
-    case 576000: first = B576000; break;
-    case 921600: first = B921600; break;
-    case 1000000: first = B1000000; break;
-    case 1152000: first = B1152000; break;
-    case 1500000: first = B1500000; break;
-    case 2000000: first = B2000000; break;
-    default: return failed(PortError::other, EINVAL);
-  }
-#else
-  const speed_t first = B115200;  // IOSSIOSPEED sets any speed below, such as 500000, which termios lacks here
-#endif
   const int fd = ::open(path.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
   if (fd < 0) {
     const int e = errno;
@@ -121,12 +101,16 @@ OpenedPort open_serial(const std::string& path, std::uint32_t baud) {
   t.c_cflag &= static_cast<tcflag_t>(~(CSTOPB | CRTSCTS));
   t.c_cc[VMIN] = 0;
   t.c_cc[VTIME] = 0;
-  ::cfsetispeed(&t, first);
-  ::cfsetospeed(&t, first);
+#ifdef __APPLE__
+  ::cfsetispeed(&t, B115200);  // IOSSIOSPEED sets any speed below, such as 500000, which termios lacks here
+  ::cfsetospeed(&t, B115200);
+#endif
   if (::tcsetattr(fd, TCSANOW, &t) != 0) return give_up();
 #ifdef __APPLE__
   speed_t speed = baud;
   if (::ioctl(fd, IOSSIOSPEED, &speed) != 0) return give_up();
+#else
+  if (!set_serial_speed(fd, baud)) return give_up();
 #endif
   ::tcflush(fd, TCIOFLUSH);  // what the board sent before this opening restarted it
   return {std::make_unique<Serial>(fd), PortError::none, {}};
