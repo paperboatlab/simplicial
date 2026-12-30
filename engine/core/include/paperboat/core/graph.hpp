@@ -229,7 +229,7 @@ bool has_pin_ports(const json& graph, const toolkit::Catalog& catalog, const Sta
 // The types of the blocks join_pins adds, in no catalog: a Constant for the station's open inputs, at -1 (kOpenPins)
 // and at -2 (kHeldPins), each its own id too, and one that turns a held pin's reading round (kTurned).
 inline constexpr std::string_view kOpenPins = "~open", kHeldPins = "~held", kTurned = "~turned";
-const toolkit::CatalogEntry* joined_entry(std::string_view type);  // null: no block of join_pins'
+const toolkit::CatalogEntry* joined_entry(std::string_view type);  // null: none of these, nor the board's (~board)
 
 // Check `graph` against the catalog and the station; make its blocks. `groups` (optional):
 // a "visual" group only tidies the canvas and changes nothing here; a "story" group

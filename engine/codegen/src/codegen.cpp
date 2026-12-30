@@ -13,6 +13,7 @@
 #include <stop_token>
 
 #include "paperboat/boards/board_protocol.h"
+#include "paperboat/core/board_step.hpp"
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/graph.hpp"
 #include "paperboat/toolkit/code.hpp"
@@ -880,6 +881,9 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   std::snprintf(program, sizeof program, "0x%08lxUL", static_cast<unsigned long>(id));
   body += std::string("const uint32_t PROGRAM = ") + program + ";\n\n";
 
+  std::vector<std::string> on_board;
+  if (board && board->model)
+    for (const auto& [block, n] : g.nodes) on_board.push_back(block);
   return {.sketch = head + values + body + steps + frame,
           .signals = std::move(signals),
           .values = std::move(parts.settings),
@@ -887,7 +891,51 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
           .inputs = std::move(parts.inputs),
           .reads = std::move(parts.reads),
           .writes = std::move(parts.writes),
+          .blocks = std::move(on_board),
           .id = id};
+}
+
+json model_side(const json& graph, const Program& program) {
+  const std::set<std::string, std::less<>> board(program.blocks.begin(), program.blocks.end());
+  std::set<std::string, std::less<>> pins;  // the board's blocks that stand on the computer too
+  std::set<PortRef> written;  // the inputs that the board gives
+  json edges = json::array();
+  const auto wire = [&](const std::string& from, const std::string& out, const std::string& to, const std::string& in) {
+    edges.push_back({{"from", {from, out}}, {"to", {to, in}}});
+  };
+  const std::string one(kBoardType);  // the board's block, its id and its type
+  std::string names, gives;
+  for (std::size_t i = 0; i < program.reads.size(); ++i) {
+    const ProgramPin& p = program.reads[i];
+    const std::string port = "r" + toolkit::integer_text(i);
+    pins.insert(p.node);
+    names += port + " ";
+    wire(p.node, p.port, one, port);
+  }
+  for (std::size_t i = 0; i < program.writes.size(); ++i) {
+    const ProgramPin& p = program.writes[i];
+    const std::string port = "w" + toolkit::integer_text(i);
+    pins.insert(p.node);
+    written.insert({p.node, p.port});
+    gives += port + " ";
+    wire(one, port, p.node, p.port);
+  }
+  const auto stays = [&](const std::string& id) { return !board.contains(id) || pins.contains(id); };
+  json out = graph, nodes = json::array();
+  for (const auto& node : graph.at("nodes"))
+    if (stays(node.at("id").get<std::string>())) nodes.push_back(node);
+  // a block has a port on each side: one that nothing wires, where the program reads or writes nothing
+  nodes.push_back(
+      {{"id", one},
+       {"type", one},
+       {"params", {{"names", names.empty() ? "no_read" : names}, {"gives", gives.empty() ? "no_write" : gives}}}});
+  for (const auto& edge : graph.at("edges")) {
+    const PortRef to{edge.at("to")[0].get<std::string>(), edge.at("to")[1].get<std::string>()};
+    if (stays(edge.at("from")[0].get<std::string>()) && stays(to.first) && !written.contains(to)) edges.push_back(edge);
+  }
+  out["nodes"] = std::move(nodes);
+  out["edges"] = std::move(edges);
+  return out;
 }
 
 }  // namespace paperboat::core
