@@ -26,6 +26,7 @@ const nodes: FlowNode[] = [
         { id: "y", type: "signal" },
         { id: "m", type: "signal", unit: "m" },
         { id: "t", type: "signal", matrix: true },
+        { id: "l", type: "numbers" },
       ],
     ),
     "gain",
@@ -87,11 +88,16 @@ test("a port that isn't there, a step to a signal and two units refuse, saying w
   assert.equal(rules.isValidConnection(wire("act", "next", "gain", "u")), false);
 });
 
-test("a matrix joins a matrix's input or one of any type, not a number's", () => {
-  assert.equal(rules.refusal(wire("gain", "t", "scope", "a")), "joins a matrix to a number's input");
-  assert.equal(rules.isValidConnection(wire("gain", "t", "scope", "a")), false);
+test("a matrix joins a matrix's input, one of any type, and a number's: the run sees its size", () => {
+  assert.equal(rules.refusal(wire("gain", "t", "scope", "a")), null);
+  assert.equal(rules.isValidConnection(wire("gain", "t", "scope", "a")), true);
   assert.equal(rules.refusal(wire("gain", "t", "scope", "q")), null);
   assert.equal(rules.refusal(wire("gain", "t", "scope", "z")), null);
+});
+
+test("a list joins a matrix's input, as its column, and no input for one number", () => {
+  assert.equal(rules.refusal(wire("gain", "l", "scope", "q")), null);
+  assert.equal(rules.refusal(wire("gain", "l", "scope", "a")), "joins a numbers port to a signal port");
 });
 
 test("a wire takes its source port's type: an image wire from an image port", () => {
