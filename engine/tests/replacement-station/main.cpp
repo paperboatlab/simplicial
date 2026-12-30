@@ -3,7 +3,11 @@
 // Paperboat's station host as `host --module <module> --descriptor <descriptor> --port N`; this program takes that same
 // command line, so the e2e runs the real start (unpack, digest, record) with a station built from source here.
 // A `mesh` among the props is a file beside the descriptor, a metre in 1000 of its numbers (web/e2e/meshFiles.test.ts).
+// A descriptor of the domain "rigs" may have the object "motor_rig", the rig of engine/tests/motor_rig.hpp, which
+// web/e2e/flowOnStation.test.ts uses (a check before the start takes a type quoted in the sources as the station's own).
 #include <paperboat/sdk.hpp>
+
+#include "../motor_rig.hpp"
 
 #include <span>
 #include <string>
@@ -62,6 +66,7 @@ int main(int argc, char** argv) {
   static const paperboat::Registry registry = [] {
     paperboat::Registry r = paperboat::builtins();
     add_tiny(r);
+    motor_rig::add(r);
     return r;
   }();
   const paperboat::Catalog catalog = paperboat::load_descriptor_file(descriptor, registry);

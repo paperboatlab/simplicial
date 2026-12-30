@@ -549,6 +549,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [retyped, setRetyped] = useState<string[]>([]);
   /** The open file as it was read, for a flow that has no `original`: one of format 0, or in a window without a station. */
   const read = useRef<StationFlow | StationFlow0>(undefined);
+  /** The open flow was taken onto this window's station, which isn't the one its file names: Save writes this one. */
+  const taken = useRef(false);
   const [file, setFile] = useState<OpenedFile | null>(null);
   const launchFlow = useRef(false);
   // New flow: the canvas, with no file yet. A window opened on a running station by its address (?station=) starts on its
@@ -702,6 +704,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setFile(at);
     setOriginal(null);
     read.current = undefined;
+    taken.current = false;
     if (board.unreadable)
       notes.show(toast("simplicial.msg.board-unreadable", { name: at ? baseName(at.path) : "the flow" }));
     const changed = goneNote(doc.flow, state.blocks);
@@ -722,6 +725,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     hub,
     flow: hub && file?.hub === hub ? file.path : null,
   });
+  const peopleNow = useRef(people);
+  peopleNow.current = people;
   // a guest's window always works in the live flow, and the host's while the hub is shared
   const autoJoin = !!((GUEST || atShare) && original && file?.hub && file.hub === ws?.hub && !example && !WITHOUT);
   // A share of the hub started or ended while the flow was live (the host's window): it goes on from the file, which has
@@ -1114,6 +1119,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       });
     }
     let mine = false;
+    // `use` took the flow off the station it names, onto this window's (`left`: its own is there all the same)
+    let elsewhere = false,
+      left = false;
     let f: Finding | null = null;
     let active: Running | undefined;
     let target: Place | undefined;
@@ -1191,6 +1199,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             );
             f = "found" in exact && here(exact.found) ? exact : null; // never another station's place
           }
+          left = !!flows && "found" in flows && !here(flows.found);
+          elsewhere = left || !!usePlace || (!!flows && "missing" in flows);
         } else {
           f = await ofFlow();
           mine = "found" in f && here(f.found);
@@ -1216,7 +1226,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         requested.start.path === active.path;
       const way = otherWay({ auto, started: started || startedHere });
       if (way === "started") return startedOther(doc, at, asked);
-      if (way !== "switch" && !exportedAgain(home, PORT, f.found, root)) return otherStation(at, f.found, asked);
+      if (way !== "switch" && !exportedAgain(home, PORT, f.found, root)) return otherStation(disk, at, f.found, asked);
       return guard((a) => void switchTo(f.found, at, { leaving: () => drop(a) }), undefined, asked);
     }
     const place = f && "found" in f ? f.found : null;
@@ -1224,17 +1234,22 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       drop(a);
       const { misfits, browserBoard, older } = load(doc, at, place ? named(place) : state.engine);
       if (root) read.current = disk;
+      taken.current = elsewhere;
       if (disk.paperboat === 1 && root && !WITHOUT) setOriginal(disk);
       if (GUEST && made.name === state.engine && !made.path && !made.version && !made.sha256) setRef(made);
-      const inThis = place && root && (place.where === "path" || place.where === "workspace");
+      // the window's station in another hub or folder than the flow's has no path from the flow (E8)
+      const apart = place === home && !!home?.at && JSON.stringify(home.at) !== JSON.stringify(root);
+      const inThis = place && root && !apart && (place.where === "path" || place.where === "workspace");
       if (place) {
         setHome({ ...place, ...(inThis ? { at: root } : {}) });
         setRef(refOf(place, inThis ? relPath(at.path, place.path) : undefined));
-      }
+      } else if (elsewhere) setRef({ name: state.engine }); // no list has this window's station: by its name
       setUntitled(false);
-      const moved = place ? movedNote(stem(at.path), made, place) : null;
-      project.opened(browserBoard || openedChanged({ use, made, place, engine: state.engine }));
-      const v = place && versionNote(stem(at.path), made, place, misfits);
+      const moved = place && !left ? movedNote(stem(at.path), made, place) : null;
+      project.opened(browserBoard || elsewhere || openedChanged({ use, made, place, engine: state.engine }));
+      // another station's version and digest say nothing of this one's
+      const compared = left && made.name !== place?.name ? { name: made.name } : made;
+      const v = place && versionNote(stem(at.path), compared, place, misfits);
       if (moved || !v)
         notes.show(
           moved
@@ -1286,11 +1301,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     );
   };
   // E5: the flow's station isn't this window's.
-  const otherStation = (at: OpenedFile, place: Place, asked?: string) => {
+  const otherStation = (doc: StationFlow | StationFlow0, at: OpenedFile, place: Place, asked?: string) => {
+    // The flow may be taken onto this window's station, unless that would change it for others: a guest's window
+    // works in the live flow, where nothing waits for Save, and a live flow's station is not one person's to change.
+    const held = () => GUEST || (at.hub === hub && peopleNow.current.some((p) => p.flow === at.path));
+    const here = () => {
+      if (held()) return otherStation(doc, at, place, asked); // opened by another while the question was up
+      void take(doc, at, true, false, false, undefined, asked);
+    };
     project.tell(
-      otherStationNotice(stem(at.path), ...mineAnd(place, rootOf(at)), {
+      otherStationNotice(baseName(at.path), ...mineAnd(place, rootOf(at)), {
         switch: () => guard((a) => void switchTo(place, at, { asked: true, leaving: () => drop(a) }), undefined, asked),
         newWindow: () => void switchTo(place, at, { asked: true, tab: window.open("", "_blank") }),
+        ...(held() ? {} : { here }),
       }),
     );
   };
@@ -1624,7 +1647,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         );
       }
       if (!ticket.current()) return false;
-      const before = sameFile && original ? original : undefined;
+      const before = sameFile && original && !taken.current ? original : undefined;
       const unchanged =
         before && !project.changed && place && sameStationReference(before.station, place, path)
           ? before.station
@@ -1669,6 +1692,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (!ticket.current()) return false;
       if (anew) liveFlow?.discard(); // what it couldn't send is in the new file
       setOriginal(outgoing);
+      taken.current = false;
       setRetyped([]);
       setRef(station);
       keys.current.saved(state.flow, { ...root, path });

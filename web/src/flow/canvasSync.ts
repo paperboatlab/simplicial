@@ -2,7 +2,7 @@
 // since this same station did; linked blocks that follow station objects; and wires that lost a block or a port.
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { useNodesInitialized } from "@xyflow/react";
+import { useNodesInitialized, useStore } from "@xyflow/react";
 import type { EngineState } from "../engine.ts";
 import { resolveBlocks, syncLinked, withoutLooseWires, type FlowNode, type Wire } from "./flowModel.ts";
 import { fromGraph, toGraph } from "./flowGraph.ts";
@@ -59,13 +59,15 @@ export function useCanvasSync(
   // The view is fitted to what was loaded once its blocks are all measured. A fit asked for any sooner is made
   // with the first block that measures itself (a subsystem's card does at once), and shows that block alone.
   // This comes before the load, so the measurements of the blocks it replaces don't count as the new ones'.
+  // Nor before the pane has a size: under the station page it has none.
   const measured = useNodesInitialized();
+  const sized = useStore((s) => s.width > 0 && s.height > 0);
   const unfitted = useRef(false);
   useEffect(() => {
-    if (!measured || !unfitted.current) return;
+    if (!measured || !sized || !unfitted.current) return;
     unfitted.current = false;
     fitView();
-  }, [measured, fitView]);
+  }, [measured, sized, fitView]);
 
   // Linked blocks follow the station: one per object that spawns one.
   useEffect(() => {

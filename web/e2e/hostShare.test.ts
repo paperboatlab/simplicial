@@ -2,7 +2,7 @@
 // presence are the share's, so there is one live copy of the file. The share is the one in the Paperboat source the
 // engine is built from (engine/cmake/pins.cmake), with its dependencies installed; Malachite is not under test.
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -30,6 +30,7 @@ import {
 } from "./harness.ts";
 import { button, handle, live, move, node, setValue, subsystem, taken, wires } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
+import { HOST, packStation, writeFlow } from "./stationFixture.ts";
 
 /** The Paperboat source the engine was built from: the checkout the configure was told to take, or the pinned one. */
 function source() {
@@ -62,8 +63,16 @@ const seed: StationFlow = {
   },
 };
 
-/** A hub with one flow, its host's page server and station, and a browser. `share` starts `paperboat share` of it. */
-async function lab(t: TestContext) {
+/** Ends the package stations the page server on `web` started. */
+async function stopHosts(web: number, env: NodeJS.ProcessEnv) {
+  const listed = await fetch(`http://127.0.0.1:${web}/__paperboat/stations`, { headers: { "X-Paperboat-Page": "1" } });
+  for (const { port: at, engine } of (await listed.json()) as { port: number; engine: string }[])
+    if (engine !== "scratchpad") execFileSync(ENGINE, ["stop", String(at)], { env, stdio: "ignore" });
+}
+
+/** A hub with one flow, its host's page server and station, and a browser. `share` starts `paperboat share` of it.
+ *  `more`: what else the page server's environment has. */
+async function lab(t: TestContext, more: NodeJS.ProcessEnv = {}) {
   const tmp = tempDir("host-share");
   const root = path.join(tmp, HUB.name);
   const home = path.join(tmp, "home");
@@ -107,7 +116,7 @@ esac
 `,
     0o755,
   );
-  const env = testEnv(tmp, { PAPERBOAT_BIN: cli, PAPERBOAT_RUNTIME_DIR: run });
+  const env = testEnv(tmp, { PAPERBOAT_BIN: cli, PAPERBOAT_RUNTIME_DIR: run, ...more });
   const web = await port(),
     station = await port(),
     shareAt = await port();
@@ -117,6 +126,7 @@ esac
   const errors: string[] = [];
   t.after(async () => {
     await chrome.close();
+    await stopHosts(web, env);
     await stopAll(kids);
     removeTemp(tmp);
     removeTemp(run);
@@ -181,6 +191,8 @@ esac
     await ask(method, `/auth/people/${people.find((p) => p.name === name)!.id}`, body && JSON.stringify(body));
   }
   return {
+    tmp,
+    env,
     root,
     share,
     /** The host's own window, on their own page server and station. */
@@ -1165,4 +1177,62 @@ test("a guest's run goes on when the host changes what they may do", {
   await back;
   await ada.locator(".run-status.status-done").waitFor({ timeout: 30_000 });
   assert.equal(await ada.locator("html[data-said-failed]").count(), 0, "the run was never said to have failed");
+});
+
+// A flow is taken onto this window's station only where Save alone would tell anybody: not by a guest, whose window
+// works in the live flow, and not while another has it open there.
+test("a guest gets no Open on their station, nor does the host while a guest has the flow open", {
+  skip: skip || (!fs.existsSync(HOST) && "no replacement station (PAPERBOAT_BUILD_TESTS)"),
+  timeout: 240_000,
+}, async (t) => {
+  const w = await lab(t, { PAPERBOAT_STATION: HOST });
+  const sha256 = packStation(w.tmp, path.join(w.root, "stations/rig.pst"), w.env);
+  writeFlow(w.root, "rig.psf", { name: "tiny", version: "0.1.0", sha256, path: "stations/rig.pst" });
+  await w.share("--run-code");
+  const ada = await w.guest("Ada");
+  const question = (p: Page) => p.getByRole("dialog", { name: "Another station" });
+  const keys = (p: Page) => question(p).locator(".dialog-actions button").allInnerTexts();
+  const open = async (p: Page, file: string) => {
+    await p.keyboard.press(shortcut("o"));
+    const picker = p.getByRole("dialog", { name: /^Open a flow or a station/ });
+    await picker.locator(`[data-path="${file}"]`).click();
+    await picker.getByRole("button", { name: "Open", exact: true }).click();
+  };
+
+  await open(ada, "rig.psf");
+  await question(ada).waitFor();
+  assert.deepEqual(await keys(ada), ["Cancel", "New window", "Switch"]);
+  await question(ada).getByRole("button", { name: "Cancel" }).click();
+
+  // the host's window goes to the rig, where flow.psf, a flow on the scratchpad, is another station's
+  const host = await w.host();
+  await open(host, "stations/rig.pst");
+  await question(host).getByRole("button", { name: "Switch" }).click();
+  await host.getByRole("region", { name: "tiny, the station" }).waitFor();
+  await open(host, "flow.psf");
+  await question(host).waitFor();
+  assert.deepEqual(await keys(host), ["Cancel", "New window", "Switch"], "Ada has it open");
+  await question(host).getByRole("button", { name: "Cancel" }).click();
+
+  await ada.close({ runBeforeUnload: true });
+  await waitFor("the key once Ada has left", async () => {
+    await open(host, "flow.psf");
+    await question(host).waitFor();
+    if ((await keys(host)).includes("Open on tiny")) return true;
+    await question(host).getByRole("button", { name: "Cancel" }).click();
+    return false;
+  });
+
+  // with nobody else in it the host takes it: it is their own to save, and then live on the rig
+  await question(host).getByRole("button", { name: "Open on tiny" }).click();
+  await host.locator(".pg-flow .sum", { hasText: "flow.psf" }).waitFor();
+  await host.locator(".pg-flow .dirty").waitFor();
+  await host.keyboard.press(shortcut("s"));
+  await host.locator(".toast", { hasText: "Saved flow.psf" }).waitFor();
+  await live(host, 1);
+  const saved = () => JSON.parse(fs.readFileSync(path.join(w.root, "flow.psf"), "utf8"));
+  assert.equal(saved().station.name, "tiny");
+  assert.equal(saved().station.path, "stations/rig.pst");
+  assert.equal(await question(host).count(), 0);
+  assert.equal(await host.locator(".pg-flow .dirty").count(), 0);
 });
