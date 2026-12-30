@@ -6,6 +6,7 @@
 import { goneBy, hubGoneWords } from "@paperboatlab/ui/gone-words";
 import {
   browserSettingsIO,
+  eventSocket,
   serverFetch,
   sharedHubPage,
   type AppEntry,
@@ -161,7 +162,12 @@ async function served(url: string, init?: RequestInit): Promise<Response> {
 }
 
 /** Paperboat's results service, on the hub or folder that is open: every .pbr the page reads or writes. */
-export const resultsService = pbrClient({ base: "/__paperboat/pbr", fetch: (url, init) => served(String(url), init) });
+export const resultsService = pbrClient({
+  base: "/__paperboat/pbr",
+  fetch: (url, init) => served(String(url), init),
+  // a guest's page reaches its event stream at the app's address, as it does the requests
+  eventSource: (url) => eventSocket(appUrl(url)),
+});
 
 /** A refusal of the engine's as an Error: its words, and its message's id (X-Paperboat-Msg, web/http.cpp's refuse) with
  *  Learn more on its page, which the toast that says it (docs.ts failed) takes. */

@@ -53,6 +53,7 @@ struct Program {
   // For a model behind the pins (ProgramBoard::model): what the computer gives each step and what it is told after
   // it, each in the order the program names their pins.
   std::vector<ProgramPin> reads, writes;
+  std::vector<std::string> blocks;  // for a model behind the pins too: the flow's blocks that are in the program
   std::uint32_t id = 0;  // PROGRAM, which the board says: the same whatever the values are
 
   bool input(std::size_t value) const {
@@ -87,6 +88,11 @@ struct ProgramBoard {
 Program write_program(const Station& spec, const json& graph, const RunSettings& settings,
                       const json& station = nullptr, const json& variables = nullptr, std::string_view name = {},
                       const ProgramBoard* board = nullptr);
+
+// The flow as the computer runs it for a program written with ProgramBoard::model: the blocks of `graph` that the
+// program leaves to the computer, the program's pin blocks as they stand in a simulation, and between what these read
+// and what they write one block for the board (core/board_step.hpp).
+json model_side(const json& graph, const Program& program);
 
 extern const char* const kSimplicialMath;  // program/simplicial_math.h, to be written beside a program
 
