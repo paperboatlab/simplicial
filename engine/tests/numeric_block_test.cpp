@@ -6,10 +6,12 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/sample.hpp"
@@ -119,11 +121,20 @@ struct Late final : tk::NumericBlock {
   bool stateless() const override { return true; }
 };
 
+// y = a − b, and it says that it reads two inputs
+struct Pair final : tk::NumericBlock {
+  std::size_t inputs_read() const override { return 2; }
+  std::size_t outputs_written() const override { return 1; }
+  void step_into(const tk::Context&, tk::Ports ports) override { ports.out[0] = ports.in[0] - ports.in[1]; }
+  bool stateless() const override { return true; }
+};
+
 const tk::Catalog& catalog() {
   static const tk::Registry registry = [] {
     tk::Registry r = rig::registry();
     r.add(tk::define_block<Mix>(
         "rig", {.type = "mix", .label = "Mix", .inputs = {{"a"}, {"b"}}, .outputs = {{"y"}, {"wired"}}}));
+    r.add(tk::define_block<Pair>("rig", {.type = "lone", .label = "Lone", .inputs = {{"a"}}, .outputs = {{"y"}}}));
     r.add(tk::define_block<Total>(
         "rig", {.type = "total", .label = "Total", .inputs = {{"u"}}, .outputs = {{"y"}}, .feedthrough = false}));
     r.add(tk::define_block<Tally>("rig", {.type = "tally", .label = "Tally", .inputs = {{"u"}}, .outputs = {{"y"}}}));
@@ -240,6 +251,40 @@ TEST_CASE("a numeric block's Values forms are adapters, by the ports its instanc
 TEST_CASE("a numeric block called by Values before its ports are set says so") {
   Mix mix;
   CHECK_THROWS_AS(mix.step(tk::Context{}, {{"a", 1.0}}), std::logic_error);
+}
+
+TEST_CASE("a numeric block with fewer ports than its code reads is refused where they are set (#328)") {
+  Pair pair;
+  CHECK_THROWS_WITH(pair.set_ports({"a"}, {"y"}), "the block has 1 input, and its code reads 2");
+  CHECK_THROWS_WITH(pair.set_ports({"a", "b"}, {}), "the block has 0 outputs, and its code writes 1");
+  CHECK_NOTHROW(pair.set_ports({"a", "b", "c"}, {"y"}));
+  // Simplicial's own say what they read and write by place
+  const std::vector<std::tuple<std::string, std::size_t, std::size_t>> own = {
+      {"integrator", 2, 1},     {"discrete_integrator", 2, 1},
+      {"arithmetic", 2, 1},     {"hypot", 2, 1},
+      {"gain", 1, 1},           {"pid", 1, 1},
+      {"relay", 1, 1},          {"zoh", 1, 1},
+      {"rate_transition", 1, 1}};
+  for (const auto& [type, reads, writes] : own) {
+    INFO(type);
+    const auto made = entry(type).make({}, {});
+    const auto& block = dynamic_cast<const tk::NumericBlock&>(*made);
+    CHECK(block.inputs_read() == reads);
+    CHECK(block.outputs_written() == writes);
+  }
+  // in a flow, the message says which block
+  const core::Station station{
+      .engine = "test", .catalog = &catalog(), .run = {.dt = 0.25, .duration = 1, .real_time = false}};
+  std::string said;
+  const auto status =
+      core::run("r", json{{"nodes", {node("p", "lone"), node("g", "graph")}}, {"edges", {wire("p", "y", "g", "in")}}},
+                nullptr, station,
+                [&](const json& m) {
+                  if (m["type"] == "log" && m["level"] == "error") said = m["text"];
+                },
+                nullptr, {});
+  CHECK(status == "failed");
+  CHECK(said == "p: invalid graph: the block has 1 input, and its code reads 2");
 }
 
 TEST_CASE("a step's end gives the event functions for the next step's start: evaluated once per step (#258)") {

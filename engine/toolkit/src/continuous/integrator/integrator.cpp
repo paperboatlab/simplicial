@@ -27,6 +27,8 @@ class Integrator : public NumericBlock {  // inputs u, reset; output y
         upper_(limit ? std::max(lower, upper) : std::numeric_limits<double>::infinity()),
         y_(std::clamp(initial, lower_, upper_)),
         solver_(solve::make()) {}
+  std::size_t inputs_read() const override { return 2; }
+  std::size_t outputs_written() const override { return 1; }
   void outputs_into(std::span<double> out) const override { out[0] = limited(y_); }
   std::optional<LinearModel> linearize(const Values&) const override {
     return LinearModel{.inputs = {"u"}, .outputs = {"y"}, .states = 1, .A = {0}, .B = {1}, .C = {1}, .D = {0}};

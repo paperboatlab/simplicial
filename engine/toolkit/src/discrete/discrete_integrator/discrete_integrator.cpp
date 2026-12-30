@@ -28,6 +28,8 @@ class DiscreteIntegrator final : public NumericBlock {  // inputs u, reset; outp
         initial_(initial),
         y_(initial),
         out_(initial) {}
+  std::size_t inputs_read() const override { return 2; }
+  std::size_t outputs_written() const override { return 1; }
   void outputs_into(std::span<double> out) const override {  // before its first hit
     out[0] = limited(out_);
   }
