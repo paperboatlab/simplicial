@@ -45,13 +45,14 @@ added toolkit labblocks → Simplicial toolkits · Restart the station to load i
 
 After {menu}`Run > Restart station` the block is in the search. When you have changed the code, run the same command again. `paperboat addon remove toolkit labblocks` takes the toolkit out.
 
-Simplicial finds `toolkit.toml` at the top of the folder or in `engine/toolkit/labblocks/`, and reads three entries of it:
+Simplicial finds `toolkit.toml` at the top of the folder or in `engine/toolkit/labblocks/`, and reads four entries of it:
 
 | Entry | What it says |
 | --- | --- |
 | `name` | The name of the toolkit, as in the command. It has small letters, digits and `_`, and begins with a letter |
 | `version` | A version such as `"0.1.0"`. It must be there, though the installed toolkit counts as version *local* |
 | `needs` | The toolkits that this one builds on, such as `["optimization"]`. They are installed first |
+| `engine` | The oldest Simplicial that the toolkit works with, such as `"0.17.0"`. It can be left out. An older Simplicial does not install the toolkit |
 
 If the folder has another name than the toolkit, give the name with `--name labblocks`.
 
