@@ -43,6 +43,7 @@
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "page_post.hpp"
+#include "test_port.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinAbs;
@@ -1463,7 +1464,7 @@ TEST_CASE("the page server's start gives up a station's file that hangs (#607)",
   fs::create_directories(app / "engine" / "toolkit");
   fs::copy(fixtures() / "python", station);
   const std::string home = (silent.dir / "home").string();
-  const int web = 25100 + static_cast<int>(::getpid() % 800);
+  const int web = test_port();
   const int server = core::ProcessRunner::run_detached(
       {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(web), "--folder", station.string()}, app,
       {{"PAPERBOAT_ROOT", app.string()},
@@ -1502,7 +1503,7 @@ TEST_CASE("a station started from a terminal waits as long as its file takes (#6
   const fs::path station = silent.dir / "station";
   fs::copy(fixtures() / "python", station);
   const std::string home = (silent.dir / "home").string();
-  const std::string port = std::to_string(25900 + ::getpid() % 90);
+  const std::string port = std::to_string(test_port());
   const int pid = core::ProcessRunner::run_detached(
       {PAPERBOAT_TEST_CLI, "start", station.string(), "--port", port}, silent.dir,
       {{"PAPERBOAT_HOME", home}, {"HOME", home}, {"PAPERBOAT_BIN", "/bin/false"}, {"PAPERBOAT_TEST_WINDOW_WAIT", "2"}},

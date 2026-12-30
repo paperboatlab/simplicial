@@ -18,6 +18,8 @@
 #include <utility>
 #include <vector>
 
+#include <condition_variable>
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -25,11 +27,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <ixwebsocket/IXWebSocket.h>
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/files/files.hpp"
 #include "paperboat/pbr/results.hpp"
+#include "test_port.hpp"
 
 #ifdef PAPERBOAT_TEST_CLI
 
@@ -214,7 +218,7 @@ struct SharedHub {
         << "  \"example copy simplicial/broken --to \"*) echo '{\"error\":\"/secret/broken is not readable\"}'; exit 1 ;;\n"
         << kPackageCli << "  *) exit 1 ;;\nesac\n";
     fs::permissions(cli, fs::perms::owner_all);
-    port = 24000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+    port = test_port();
     std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
                                                             {"PAPERBOAT_NO_SCRATCHPAD", "1"},
                                                             {"PAPERBOAT_BIN", cli.string()},
@@ -235,7 +239,7 @@ struct SharedHub {
     REQUIRE(connects(port));
   }
   void host() {
-    host_port = port + 1000;
+    host_port = test_port();
     host_pid = core::ProcessRunner::run_detached(
         {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(host_port), "--folder", hub.string()}, root,
         {{"PAPERBOAT_ROOT", root.string()},
@@ -2091,6 +2095,64 @@ TEST_CASE(
   CHECK(ada.write("runs/ada.pbr") == 200);
   CHECK(ada.write("lab/beside.pbr") == 200);
   CHECK(ada.write("closed/new.pbr") >= 400);
+}
+
+// A page's socket at `target` of the server on `port`: what it heard and how it was closed.
+struct Socket {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::string heard;
+  int closed = 0;  // its close code
+  ix::WebSocket ws;
+
+  Socket(int port, const std::string& target, const ix::WebSocketHttpHeaders& headers = {}) {
+    ws.setUrl("ws://127.0.0.1:" + std::to_string(port) + target);
+    ws.setExtraHeaders(headers);
+    ws.disableAutomaticReconnection();
+    ws.setOnMessageCallback([this](const ix::WebSocketMessagePtr& m) {
+      std::lock_guard lock(mutex);
+      if (m->type == ix::WebSocketMessageType::Message) heard += m->str;
+      if (m->type == ix::WebSocketMessageType::Close) closed = m->closeInfo.code;
+      if (m->type == ix::WebSocketMessageType::Error) closed = -1;
+      changed.notify_all();
+    });
+    ws.start();
+  }
+  ~Socket() { ws.stop(); }
+  bool hears(const std::string& text) {
+    std::unique_lock lock(mutex);
+    return changed.wait_for(lock, std::chrono::seconds(10), [&] { return heard.find(text) != std::string::npos; });
+  }
+  int close_code() {
+    std::unique_lock lock(mutex);
+    changed.wait_for(lock, std::chrono::seconds(10), [&] { return closed != 0; });
+    return closed;
+  }
+};
+
+TEST_CASE("the results service's events come to a page over a socket, never a request that is held") {
+  SharedHub shared;
+  shared.service();
+  shared.host();
+  results_at(shared.hub / "runs" / "a.pbr");
+  const std::string events = "/__paperboat/pbr/events?dir=runs";
+  const ix::WebSocketHttpHeaders ada = {{"X-Paperboat-Gateway", "guest-token"},
+                                        {"X-Paperboat-Hub-Id", "lab"},
+                                        {"X-Paperboat-Session-Id", "s1"},
+                                        {"X-Paperboat-Person-Id", "p1"},
+                                        {"X-Paperboat-Person-Name", "Ada"}};
+  // a plain request would hold one of the few connections a browser has to the hub's address
+  CHECK(ask(shared.port, "GET", events).status == 426);
+  CHECK(ask(shared.host_port, "GET", events, "", "").status == 426);
+  Socket guest(shared.port, events, ada), host(shared.host_port, events);
+  REQUIRE(guest.hears(":\n\n"));
+  REQUIRE(host.hears(":\n\n"));
+  results_at(shared.hub / "runs" / "b.pbr");
+  CHECK(guest.hears("b.pbr"));
+  CHECK(host.hears("b.pbr"));
+  // who may not ask by a request may not by a socket: another site's page, and a guest who isn't signed in
+  CHECK(Socket(shared.host_port, events, {{"Origin", "http://elsewhere.example"}}).close_code() == 4403);
+  CHECK(Socket(shared.port, events).close_code() == 4403);
 }
 
 #endif

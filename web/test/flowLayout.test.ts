@@ -107,6 +107,12 @@ test("open frames are laid out inside, refitted, then placed as one parent-level
   assert.deepEqual([...at.keys()].sort(), ["a", "b", "frame", "outside"], "no layout-only boundaries were saved");
 });
 
+test("a frame round one small block stays wide enough for its head, so its name is not cut", () => {
+  const nodes = [group("frame", "visual"), block("a", "frame", undefined, { width: 60, height: 60 })];
+  const frame = byId(arrangeFlowNodes(nodes, [])).get("frame") as GroupNode;
+  assert.equal(frame.data.size.w, 272);
+});
+
 test("subsystems are arranged recursively and arranging a level leaves everything outside it alone", () => {
   const nodes = [
     block("before"),

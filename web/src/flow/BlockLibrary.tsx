@@ -189,6 +189,7 @@ export function BlockLibrary({
   let i = 0;
   return (
     <Dialog
+      type="finder"
       help={HELP["block-library"]}
       title="Block library"
       tags={[`${blocks.length} blocks`]}

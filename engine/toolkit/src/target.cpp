@@ -354,13 +354,14 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   }
 
   const auto& commands = table_of(doc, "commands");
-  only(commands, {"compile", "archive", "link", "image", "size", "send"}, "commands.");
+  only(commands, {"compile", "archive", "link", "image", "size", "send", "emulate"}, "commands.");
   t.commands = {.compile = command_of(commands, "compile", compile, t.tools),
                 .archive = command_of(commands, "archive", {"archive", "objects"}, t.tools),
                 .link = command_of(commands, "link", link, t.tools),
                 .image = command_of(commands, "image", {"elf", "image"}, t.tools),
                 .size = command_of(commands, "size", {"elf"}, t.tools),
                 .send = command_of(commands, "send", {"image", "port"}, t.tools)};
+  if (commands.contains("emulate")) t.commands.emulate = command_of(commands, "emulate", {"image", "line"}, t.tools);
   return t;
 }
 
@@ -388,6 +389,7 @@ nlohmann::json target_json(const Target& t) {
         {"interrupt", t.pins.interrupt},
         {"taken", std::move(taken)}}}};
   if (t.mhz > 0) out["mhz"] = t.mhz;
+  if (!t.commands.emulate.empty()) out["emulator"] = true;
   if (t.picture) out["picture"] = picture_json(*t.picture);
   return out;
 }

@@ -52,7 +52,7 @@ const board = (page: Page) =>
     const shown = card("display")?.querySelector("output")?.textContent ?? "";
     return {
       status: document.querySelector<HTMLElement>(".run-state")?.dataset.status ?? "",
-      lines: card("scope")?.querySelectorAll(".scope-legend .scope-entry").length ?? -1,
+      lines: card("scope")?.querySelectorAll(".pb-plot-signals .pb-plot-signal").length ?? -1,
       display: Number.parseFloat(shown.replace("−", "-")),
       lit: !!card("lamp")?.querySelector(".lamp-instrument.on"),
     };

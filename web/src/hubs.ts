@@ -6,6 +6,8 @@
 import { goneBy, hubGoneWords } from "@paperboatlab/ui/gone-words";
 import {
   browserSettingsIO,
+  eventSocket,
+  SERVER_HEADER,
   serverFetch,
   sharedHubPage,
   type AppEntry,
@@ -128,23 +130,25 @@ export const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).repl
 // Shared servers may be temporarily unreachable. Keep the kit's server ID guard, but
 // use a logical key so a network outage doesn't trigger the local port shutdown probe.
 export const PAGE_SERVER = GUEST ? `hub:${APP_BASE}` : "/";
-// Somebody the host takes out of the shared hub is told by Paperboat's answer to every request of theirs from then on:
-// 401, {gone: {by}} (paperboat-ui#822). A guest's page asks every second (presence.ts), so it hears at once; from then
-// on the window answers for the host's computer, which is asked nothing more.
-let takenBy: string | undefined;
-const waiting = new Set<(by: string) => void>();
-/** Who took this guest out of the hub, once somebody has. */
-export const takenOutBy = () => takenBy;
-/** Calls `on` with who took this guest out of the hub, once somebody has. */
-export function onTakenOut(on: (by: string) => void) {
-  if (takenBy !== undefined) on(takenBy);
+// A guest's page whose sign-in is over is answered 401 by Paperboat to every request from then on, with {gone: {by}} where
+// the host took them out (paperboat-ui#822). A guest's page asks every second (presence.ts), so it hears at once; from
+// then on the window answers for the host's computer, which is asked nothing more.
+/** Why a guest is out of the hub. `by`: who took them out; none where the sign-in only ended. */
+export type Out = { by?: string };
+let out: Out | undefined;
+const waiting = new Set<(out: Out) => void>();
+/** Whether this guest is out of the hub. */
+export const isOut = () => out !== undefined;
+/** Calls `on` once this guest is out of the hub. */
+export function onOut(on: (out: Out) => void) {
+  if (out) on(out);
   waiting.add(on);
   return () => void waiting.delete(on);
 }
 async function served(url: string, init?: RequestInit): Promise<Response> {
-  if (takenBy !== undefined) return new Response(hubGoneWords(takenBy).join(" "), { status: 401 });
+  if (out) return new Response(out.by === undefined ? "Access ended" : hubGoneWords(out.by).join(" "), { status: 401 });
   const r = await serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER);
-  if (GUEST && r.status === 401 && takenBy === undefined) {
+  if (GUEST && r.status === 401 && !out) {
     const by = goneBy(
       r.status,
       await r
@@ -152,16 +156,21 @@ async function served(url: string, init?: RequestInit): Promise<Response> {
         .json()
         .catch(() => null),
     );
-    if (by !== undefined && takenBy === undefined) {
-      takenBy = by;
-      for (const on of waiting) on(by);
+    if (!out) {
+      out = { by };
+      for (const on of waiting) on(out);
     }
   }
   return r;
 }
 
 /** Paperboat's results service, on the hub or folder that is open: every .pbr the page reads or writes. */
-export const resultsService = pbrClient({ base: "/__paperboat/pbr", fetch: (url, init) => served(String(url), init) });
+export const resultsService = pbrClient({
+  base: "/__paperboat/pbr",
+  fetch: (url, init) => served(String(url), init),
+  // a guest's page reaches its event stream at the app's address, as it does the requests
+  eventSource: (url) => eventSocket(appUrl(url)),
+});
 
 /** A refusal of the engine's as an Error: its words, and its message's id (X-Paperboat-Msg, web/http.cpp's refuse) with
  *  Learn more on its page, which the toast that says it (docs.ts failed) takes. */
@@ -242,6 +251,7 @@ export async function askLive(
   });
   return {
     status: r.status,
+    server: r.headers.get(SERVER_HEADER),
     body: r.headers.get("content-type")?.includes("application/json")
       ? await r.json()
       : { why: (await refusal(r)).message },
@@ -639,6 +649,8 @@ export type Status = {
   waits?: boolean;
   /** Failed for these optional toolkits, not installed: the wait screen offers to install them. */
   missing?: string[];
+  /** "failed" because another program had the port by the time the station wanted it: it is started again. */
+  port_taken?: boolean;
 };
 /** A running station. Shared guests get only active hub stations and the scratchpad, with package identities;
  *  desktop keeps the existing local list. */

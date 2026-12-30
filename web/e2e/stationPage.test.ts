@@ -9,7 +9,19 @@ import path from "node:path";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
 import { blockOf, endsWithUs, port, removeTemp, ROOT, tempDir } from "./harness.ts";
-import { hubCli, listening, packStation, Services, sha256, skip, stop, waitFor, writeFlow } from "./stationFixture.ts";
+import {
+  HOST,
+  hubCli,
+  listening,
+  packStation,
+  portTaker,
+  Services,
+  sha256,
+  skip,
+  stop,
+  waitFor,
+  writeFlow,
+} from "./stationFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
 const HUB = "Furuta Lab";
@@ -920,6 +932,44 @@ test("simplicial <path>.pst on the command line opens the window on that station
   } finally {
     await sv.end(base || undefined, env, tmp);
     await stop(server);
+    removeTemp(tmp);
+  }
+});
+
+// The page server finds a port free and starts the station on it: a program that takes it in between leaves the start
+// with none. The window makes the start again by itself, which takes another port, and the program stays.
+test("a station whose port another program took as it started is started again on another", {
+  skip,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("page-port-taken");
+  const sv = new Services();
+  const { host, lost, end } = portTaker(tmp, HOST);
+  const env = sv.env(tmp, undefined, { PAPERBOAT_STATION: host });
+  const folder = path.join(tmp, "lab");
+  fs.mkdirSync(folder, { recursive: true });
+  packStation(tmp, path.join(folder, "tiny.pst"), env);
+  let web = 0;
+  try {
+    web = await sv.server(folder, env);
+    const page = await (await sv.open(tmp)).newPage();
+    const starts = startRequests(page);
+    // whether the window ever said the start failed, over every load of it
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.body?.textContent?.includes("didn't start")) sessionStorage.setItem("test.said", "1");
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await page.goto(`http://127.0.0.1:${web}/?open=:tiny.pst`);
+    await station(page, "tiny").getByRole("heading", { name: /^tiny/ }).waitFor();
+    const at = new URL(page.url()).searchParams.get("station") ?? "";
+    assert.notEqual(Number(/:(\d+)/.exec(at)?.[1]), lost(), "on another port than the one taken");
+    assert.equal(starts.length, 2, "started once more, by itself");
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("test.said")), null, "no failure was said");
+    assert.ok(await listening(lost()), "the program that took the port stays");
+  } finally {
+    end();
+    await sv.end(web ? `http://127.0.0.1:${web}` : undefined, env, tmp);
     removeTemp(tmp);
   }
 });

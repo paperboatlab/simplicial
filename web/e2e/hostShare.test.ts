@@ -198,6 +198,12 @@ esac
       const cookie = { name: pair!.slice(0, at), value: pair!.slice(at + 1), url: `${origin}${base}/` };
       return window(`${origin}${base}/simplicial/?open=${HUB.id}:flow.psf`, cookie);
     },
+    /** `name`'s sign-in ends while no share runs: the hub's list of people, on the disk, has them no more. */
+    forget(name: string) {
+      const file = path.join(home, "shared", HUB.id, "people.json");
+      const data = JSON.parse(fs.readFileSync(file, "utf8")) as { people: { name: string }[] };
+      fs.writeFileSync(file, JSON.stringify({ ...data, people: data.people.filter((p) => p.name !== name) }));
+    },
     /** The host takes `name` out of the hub, as their People tab does. */
     takeOut: (name: string) => person(name, "DELETE"),
     /** The host changes what `name` may do, as their People tab does: the share cuts that person's connections. */
@@ -672,6 +678,28 @@ for (const [signal, how] of [
     await host.locator(".pg-flow .dirty").waitFor({ state: "detached" });
   });
 
+// as after an update of Paperboat, or `systemctl --user restart paperboat-share` (#976)
+test("a guest's page goes on when the share starts again at its address, with what was changed meanwhile", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const end = await w.share();
+  const ada = await w.guest("Ada");
+  await live(ada, 1);
+  await setValue(ada, "a", "101");
+  await inFile(() => w.values(), { a: 101, b: 2, c: 3 });
+  await end("SIGTERM");
+  await ada.getByText("Live · saved", { exact: true }).waitFor({ state: "detached" });
+  await setValue(ada, "b", "202");
+  await w.share();
+  await inFile(() => w.values(), { a: 101, b: 202, c: 3 });
+  await live(ada, 1);
+  await setValue(ada, "c", "303");
+  await inFile(() => w.values(), { a: 101, b: 202, c: 303 });
+  assert.equal(await ada.getByRole("dialog", { name: "Simplicial stopped" }).count(), 0);
+});
+
 test("a share that ends over a change of a block a guest deleted keeps the block and its wire, unsaved", {
   skip,
   timeout: 120_000,
@@ -1070,6 +1098,37 @@ test("somebody the host takes out is told so, and takes along what they had type
   await ada.locator(".hub-fly").waitFor();
   await new Promise((done) => setTimeout(done, 1500));
   assert.deepEqual(asked, [], "the host's computer is asked nothing more");
+});
+
+test("a guest whose sign-in ended while the share was down is told so, and takes along what they had typed", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const end = await w.share();
+  const ada = await w.guest("Ada");
+  await live(ada, 1);
+  await end("SIGKILL");
+  await ada.getByText("Lost the station").waitFor();
+  // typed and not yet entered, with nothing to hear it
+  await typing(ada, "b", "7");
+  w.forget("Ada");
+  await w.share();
+  const told = ada.getByRole("dialog", { name: "Access ended" });
+  await told.waitFor();
+  assert.match(await told.innerText(), /Copy what you need, then sign in again\./);
+  await waitFor("no more trying", async () => (await ada.getByText("Lost the station").count()) === 0);
+  const [file] = await Promise.all([
+    ada.waitForEvent("download"),
+    told.getByRole("button", { name: "Download draft" }).click(),
+  ]);
+  const kept = JSON.parse(fs.readFileSync(await file.path(), "utf8")) as { flow: StationFlow["flow"] };
+  assert.deepEqual(kept.flow.nodes.find((n) => n.id === "b")?.params, { value: 7 });
+  assert.equal(w.values().b, 2, "the file is as it was");
+  await ada.keyboard.press("Escape");
+  await told.waitFor({ state: "detached" });
+  await button(ada, "Access ended").click();
+  await told.waitFor();
 });
 
 test("a guest's run goes on when the host changes what they may do", {

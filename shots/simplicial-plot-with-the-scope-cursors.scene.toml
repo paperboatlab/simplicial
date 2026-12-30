@@ -27,7 +27,7 @@ press = "Alt+3"
 sleep = 1
 
 [[step]]
-click = { label = "Two cursors and their deltas (C)" }
+click = { css = "figure .pb-plotbar [data-tip^=Measure]" }
 
 [[step]]
 sleep = 1
@@ -41,9 +41,8 @@ sleep = 1.5
 [[mark]]
 kind = "number"
 n = 1
-on = { css = ".scope-legend button", nth = 2 }
-place = "right"
-dx = 22
+on = { css = "figure .pb-plot-signals .pb-plot-signal", nth = 2 }
+place = "bottom"
 
 [[mark]]
 kind = "number"
@@ -64,14 +63,14 @@ dy = 6
 [[mark]]
 kind = "number"
 n = 4
-on = { css = "figure .scope-sep", nth = 2 }
-place = "top"
-dy = -22
+on = { css = "figure .pb-plot-add" }
+place = "right"
+dx = 22
 
 [[mark]]
 kind = "number"
 n = 5
-on = { label = "More", in = { label = "Scope speed" } }
+on = { css = ".pb-plot-morekey", in = { label = "Scope speed" } }
 place = "top"
 dx = -6
 dy = -24

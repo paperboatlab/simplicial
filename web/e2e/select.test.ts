@@ -106,10 +106,19 @@ test("no native or unstyled select anywhere on the page: dock, block params, Sco
       `!document.querySelector(".pg-board").inert && document.querySelector(".pg-board").getBoundingClientRect().top < 200`,
     );
     await settled(); // the page's slide
-    await mouse(`document.querySelector('.pg-board .scope button[aria-label="More"]')`); // a small Scope: trigger is under More
-    await until("More", `[...document.querySelectorAll(".scope-pop .opt")].find((b) => b.textContent === "trigger")`);
-    await mouse(`[...document.querySelectorAll(".scope-pop .opt")].find((b) => b.textContent === "trigger")`);
-    await clean("the Scope's trigger source", `document.querySelector('button.select[aria-label="Trigger source"]')`);
+    await mouse(`document.querySelector('.pg-board .scope .pb-plot-morekey')`);
+    await clean("the Scope's More", `document.querySelector('.pb-plot-pop button.select[aria-label="Curve"]')`);
+    await key("Escape", "Escape", 27);
+    await run(`document.querySelector('.pg-board figure.scope').focus()`);
+    await key("t", "KeyT", 84); // the trigger's settings: its signal's dropdown is there once it is on
+    await until("the trigger's menu", `document.querySelector('.pb-plot-pop[aria-label="Trigger"]')`);
+    await mouse(
+      `[...document.querySelectorAll('.pb-plot-pop [role="radio"]')].find((b) => b.textContent === "Rising")`,
+    );
+    await clean(
+      "the Scope's trigger signal",
+      `document.querySelector('.pb-plot-pop button.select[aria-label="Trigger signal"]')`,
+    );
     await key("Escape", "Escape", 27);
 
     await click(".menubar .menu-title", "Run");

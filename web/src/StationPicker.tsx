@@ -58,6 +58,7 @@ export function StationPicker({
 
   return (
     <Dialog
+      type="form"
       help={HELP["choose-station"]}
       title="Choose a station"
       wait={wait}

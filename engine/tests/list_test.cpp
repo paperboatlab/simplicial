@@ -106,8 +106,10 @@ TEST_CASE("list ports: numbers join numbers and vectors, points join points, nei
   const auto matrix = tk::matrix_port("y");
   CHECK(why(matrix, tk::matrix_port("a")) == "ok");
   CHECK(why(matrix, {.id = "u", .type = "any"}) == "ok");
-  CHECK(why(matrix, {.id = "u"}) == "joins a matrix to a number's input");
-  CHECK(why(matrix, {.id = "u", .broadcast = true}) == "joins a matrix to a number's input");
+  CHECK(why(matrix, {.id = "u"}) == "ok");  // the run sees whether it is one number
+  CHECK(why(matrix, {.id = "u", .broadcast = true}) == "ok");
+  CHECK(why(numbers, tk::matrix_port("a")) == "ok");  // a list is a column
+  CHECK(why({.id = "y"}, tk::matrix_port("a")) == "ok");
   // A list's unit is every item's.
   CHECK(why(tk::numbers_port("y", "m"), tk::numbers_port("u", "m")) == "ok");
   CHECK(why(tk::numbers_port("y", "m"), tk::numbers_port("u", "rad")) == "carries m into a port in rad");

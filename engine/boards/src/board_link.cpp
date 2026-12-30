@@ -75,7 +75,7 @@ void BoardLink::pins(std::uint32_t step, bool clockless, std::span<const float> 
   for (std::size_t k = 0; k < count; ++k) {
     std::uint32_t bits;
     std::memcpy(&bits, &values[k], 4);
-    for (int i = 0; i < 4; ++i) body[6 + 4 * k + i] = static_cast<std::uint8_t>(bits >> (8 * i));
+    for (std::size_t i = 0; i < 4; ++i) body[6 + 4 * k + i] = static_cast<std::uint8_t>(bits >> (8 * i));
   }
   send(body, static_cast<std::uint16_t>(6 + 4 * count));
 }

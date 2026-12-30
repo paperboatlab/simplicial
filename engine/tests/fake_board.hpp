@@ -84,6 +84,8 @@ struct Package {
   std::string more;  // lines of the board's file that stand before kRover's
   // The board has the pins of the tests' rig, and its library a file that touches them: a run can have a model behind.
   bool rig_pins = false;
+  // The board's file names an emulator of its chip, which runs until it is told to end. `tools/broken` ends it at once.
+  bool emulator = false;
 
   Package() {
     fs::create_directories(folder);
@@ -119,6 +121,14 @@ if [ -n "$source" ] && grep -q HUGE_HERE "$source"; then echo "ld: region 'text'
 done
 exit 0
 )");
+    // it says it has started once it can say that it ended
+    tool("rover-emu/bin/rover-emu", R"(#!/bin/sh
+tools="$(dirname "$0")/../.."
+[ -e "$tools/broken" ] && { echo "rover-emu: no such chip" >&2; exit 1; }
+trap 'echo "rover-emu ended" >> "$tools/log"; exit 0' TERM
+echo "rover-emu $*" >> "$tools/log"
+while :; do sleep 0.05; done
+)");
     sizes(1000, 20, 300);
   }
   ~Package() {
@@ -130,6 +140,10 @@ exit 0
 
   paperboat::toolkit::Target target() const {
     std::string text = more + kRover;
+    if (emulator) {  // kRover ends in its [commands]
+      text += "emulate = [\"{rover-emu}/bin/rover-emu\", \"{image}\", \"{line}\"]\n";
+      text.insert(text.find("tools = [") + 9, "\"rover-emu\", ");
+    }
     if (rig_pins) {
       const std::string main = "main = \"simplicial_main.cpp\"\n";
       text.insert(text.find(main) + main.size(), "pins = [\"simplicial_pins.cpp\"]\n");
