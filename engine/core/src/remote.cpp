@@ -437,9 +437,10 @@ int open_control() {
   if (d.empty())
     throw std::runtime_error("paperboatd not found: install Paperboat (the paperboat-cli package) or set PAPERBOATD");
   fs::create_directories(sock.parent_path());
+  // made before the fork: the child of a program with threads may not allocate (a lock another thread held stays held)
+  const std::string log = (sock.parent_path() / "paperboatd.log").string();
   if (const pid_t pid = fork(); pid == 0) {
     setsid();
-    const std::string log = (sock.parent_path() / "paperboatd.log").string();
     const int out = ::open(log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
     const int in = ::open("/dev/null", O_RDONLY);
     if (in >= 0) dup2(in, 0);
@@ -456,7 +457,7 @@ int open_control() {
     std::this_thread::sleep_for(100ms);
     if (const int fd = connect_unix(sock); fd >= 0) return fd;
   }
-  throw std::runtime_error("paperboatd did not start; see " + (sock.parent_path() / "paperboatd.log").string());
+  throw std::runtime_error("paperboatd did not start; see " + log);
 }
 
 // A start's progress uses its own subscription connection. The lease connection must stay un-subscribed:

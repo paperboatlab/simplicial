@@ -986,6 +986,21 @@ test("a share that ends right after a rename the window hasn't heard of leaves i
   assert.equal(fs.existsSync(path.join(w.root, "flow.psf")), false, "no file came back under the old name");
 });
 
+test("a guest's block library has the hub's subsystems, and places one as a link", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  fs.writeFileSync(path.join(w.root, "part.pss"), subsystem);
+  await w.share();
+  const ada = await w.guest("Ada");
+  await live(ada, 1);
+  await ada.locator(".pg-flow .key").filter({ hasText: "Add block" }).click();
+  await ada.locator('.lib-nav .tk-row[data-toolkit="This hub"]').click();
+  await ada.locator(".lib-cards .tk-block", { hasText: "part" }).click();
+  await waitFor("the link in the file", () => w.disk().flow.groups?.[0]?.source?.path === "part.pss");
+});
+
 test("a share that ends leaves a linked subsystem's blocks in place", { skip, timeout: 120_000 }, async (t) => {
   const w = await lab(t);
   fs.writeFileSync(path.join(w.root, "part.pss"), subsystem);

@@ -54,6 +54,8 @@ class Pid : public NumericBlock, public HoldsOutput {  // input e (and kp, ki, k
   void integrated() override { integrated_ = true; }
   void hold(std::optional<double> u) override { held_ = u; }
 
+  std::size_t inputs_read() const override { return 1; }  // the gains by wire only where wired
+  std::size_t outputs_written() const override { return 1; }
   void step_into(const Context& ctx, Ports ports) override {
     wired_ = ports.wired_mask;
     const Gains g = gains(ports.in, wired_);

@@ -2,7 +2,7 @@
 // behind its pins.
 import type { RefObject } from "react";
 import { Popover, Segmented } from "@paperboatlab/ui";
-import { realPinsNeed, runsOn } from "./behindPins.ts";
+import { placeOf, places, realPinsNeed, runsOn } from "./behindPins.ts";
 import type { RunSettings, TargetDef } from "./protocol.ts";
 
 export type PinChoice = {
@@ -21,7 +21,13 @@ export function BehindPins({
   locked,
   onChange,
 }: PinChoice & { anchor: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const on = value.on ?? "";
+  const place = placeOf(value);
+  // why the real pins can't be taken here, or nothing
+  const noRealPins = !value.on
+    ? `Needs ${realPinsNeed(targets)}`
+    : value.emulated
+      ? "An emulated board has no real pins"
+      : undefined;
   return (
     <Popover
       anchor={anchor}
@@ -37,15 +43,10 @@ export function BehindPins({
       <Segmented
         label="Runs on"
         disabled={!!locked}
-        options={[
-          { value: "", label: "This computer" },
-          ...targets.map((t) => ({ value: t.id, label: t.short })),
-          // a board that no package here has, as the flow names it
-          ...(on && !targets.some((t) => t.id === on) ? [{ value: on, label: on }] : []),
-        ]}
-        value={on}
+        options={[{ value: "", label: "This computer" }, ...places(targets, value, (t) => t.short)]}
+        value={place}
         onChange={(next) => {
-          if (next !== on) onChange(runsOn(next));
+          if (next !== place) onChange(runsOn(next));
         }}
       />
       <span>Behind the pins</span>
@@ -54,12 +55,7 @@ export function BehindPins({
         disabled={!!locked}
         options={[
           { value: "model", label: "Model" },
-          {
-            value: "real",
-            label: "Real pins",
-            disabled: !on,
-            hint: on ? undefined : `Needs ${realPinsNeed(targets)}`,
-          },
+          { value: "real", label: "Real pins", disabled: !!noRealPins, hint: noRealPins },
         ]}
         value={value.behind ?? "model"}
         onChange={(behind) => onChange({ behind: behind === "real" ? "real" : undefined })}

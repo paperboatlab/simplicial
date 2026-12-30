@@ -1,7 +1,8 @@
 // The block library's lookups (BlockLibrary.tsx), pure: the palette groups in their order, a block's kind in
 // words, a search over names first, then descriptions, ports, params and their package's words, and the toolkits on
-// their shelves, under their package's label; and the subsystems packages installed (paperboat#259, P7, #282), a card
-// each under the package's name (mytools/tank).
+// their shelves, under their package's label; and on the Subsystems shelf the .pss files of the open hub or folder
+// (#243), a card each by its path (lib/tank), and those packages installed (paperboat#259, P7, #282), a card each under
+// the package's name (mytools/tank).
 import { type ListRow, rank } from "@paperboatlab/ui";
 import type { ReactNode } from "react";
 import { typeOf } from "../blockAfterInstall.ts";
@@ -163,15 +164,21 @@ export function libraryToolkits(
 /** A .pss a package installed, as the page server gives it (/__paperboat/subsystems: the `subsystem-library` add-on's
  *  files, $PAPERBOAT_HOME/subsystems/<package>/). */
 export type ShelfPss = { package: string; file: string; pss: SubsystemFile };
+/** A .pss of the open hub or folder (/__paperboat/hub/subsystems, #243), `path` in it. */
+export type HubPss = { path: string; pss: SubsystemFile };
 
-/** One on the Subsystems shelf: `id` is its name under the package's (mytools/tank), never a block's type. */
+/** One on the Subsystems shelf: `id` is what it is called, never a block's type: its name under the package's
+ *  (mytools/tank), or its path in the hub or folder (lib/tank). `package` is its row on the shelf. */
 export type SubsystemCard = {
   id: string;
   package: string;
-  file: string;
+  /** A file of the open hub or folder: where it is there; it is placed as a link to it. A package's is copied. */
+  path?: string;
   label: string;
   note?: string;
   ports: string;
+  /** The toolkits it needs, when it needs any: "control ^0.3.1". */
+  needs?: string;
   pss: SubsystemFile;
 };
 
@@ -186,19 +193,27 @@ function portsOf(f: SubsystemFile, type: string) {
   );
 }
 
-/** The cards, by package and then name. */
+function card(file: string, row: string, pss: SubsystemFile): SubsystemCard {
+  const needs = (pss.toolkits ?? []).map((t) => [t.name, t.version].filter(Boolean).join(" ")).join(", ");
+  return {
+    id: file.replace(/\.pss$/i, ""),
+    package: row,
+    label: pss.label ?? pss.name,
+    ...(pss.note ? { note: pss.note } : {}),
+    ports: `${portsOf(pss, "inport")} → ${portsOf(pss, "outport")}`,
+    ...(needs ? { needs } : {}),
+    pss,
+  };
+}
+const byId = (a: SubsystemCard, b: SubsystemCard) => a.id.localeCompare(b.id);
+
+/** The packages' cards, by package and then name. */
 export const subsystemCards = (shelf: ShelfPss[]): SubsystemCard[] =>
-  shelf
-    .map((s) => ({
-      id: `${s.package}/${s.file.replace(/\.pss$/i, "")}`,
-      package: s.package,
-      file: s.file,
-      label: s.pss.label ?? s.pss.name,
-      ...(s.pss.note ? { note: s.pss.note } : {}),
-      ports: `${portsOf(s.pss, "inport")} → ${portsOf(s.pss, "outport")}`,
-      pss: s.pss,
-    }))
-    .sort((a, b) => a.id.localeCompare(b.id));
+  shelf.map((s) => card(`${s.package}/${s.file}`, s.package, s.pss)).sort(byId);
+
+/** The cards of the hub's or folder's own files, by their paths, in the shelf's row `row`. */
+export const hubCards = (files: HubPss[], row: "This hub" | "This folder"): SubsystemCard[] =>
+  files.map((f) => ({ ...card(f.path, row, f.pss), path: f.path })).sort(byId);
 
 /** Best matches first, as findBlocks: its name under the package's and its label, then its note and ports. */
 export const findSubsystems = (cards: SubsystemCard[], query: string): SubsystemCard[] =>

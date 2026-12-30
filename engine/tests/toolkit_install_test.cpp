@@ -412,6 +412,61 @@ TEST_CASE("a toolkit of your own, that paperboat's list doesn't name, installs f
   fs::remove_all(tmp, ec);
 }
 
+TEST_CASE("a toolkit that asks for a newer Simplicial than this one is refused, naming both versions (#164)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_engine";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path root = tmp / "repo", mine = tmp / "filters", repo = tmp / "cloned";
+  const auto manifest = [](const fs::path& at, const std::string& name, const std::string& engine) {
+    write_file(at / "toolkit.toml", "name = \"" + name + "\"\nversion = \"0.1.0\"\nengine = " + engine + "\n");
+    write_file(at / "CMakeLists.txt", "add_library(paperboat_fixture_own INTERFACE)\n");
+  };
+  // the index lists one toolkit, in a git repository: its manifest is read once it is cloned
+  const stand_in::UsePaperboat listing(stand_in::paperboat(
+      tmp / "listing",
+      "[[toolkits]]\nname = \"cloned\"\nkind = \"optional\"\nrepo = \"file://" + repo.generic_string() + "\"\n"));
+  const auto logger = [](std::string_view, std::string_view) {};
+  const auto install = [&](const std::string& name, const std::string& from) {
+    return install_toolkit(name, "", root, no_rebuild(), logger, from);
+  };
+  const std::string too_new = "it needs Simplicial 999.0.0 or newer, and this is " PAPERBOAT_SDK_VERSION;
+  const fs::path installed = root / "engine" / "toolkit" / "filters";
+
+  manifest(mine, "filters", "\"999.0.0\"");
+  auto r = install("filters", mine.string());
+  CAPTURE(r.message);
+  CHECK_FALSE(r.ok);
+  CHECK(r.message.find(too_new) != std::string::npos);
+  CHECK_FALSE(fs::exists(installed));
+  // this one's version and an older one are taken
+  for (const std::string engine : {"\"" PAPERBOAT_SDK_VERSION "\"", "\"0.1.0-beta.19\""}) {
+    CAPTURE(engine);
+    manifest(mine, "filters", engine);
+    const auto taken = install("filters", mine.string());
+    CAPTURE(taken.message);
+    CHECK(taken.ok);
+  }
+  // an update that asks for more leaves the installed one as it was
+  manifest(mine, "filters", "\"999.0.0\"");
+  CHECK_FALSE(install("filters", mine.string()).ok);
+  CHECK(read_file(installed / "toolkit.toml").find("0.1.0-beta.19") != std::string::npos);
+  for (const std::string engine : {"\"0.1\"", "17"}) {
+    CAPTURE(engine);
+    manifest(mine, "filters", engine);
+    CHECK(install("filters", mine.string()).message.find("an `engine` that isn't a version") != std::string::npos);
+  }
+
+  manifest(repo, "cloned", "\"999.0.0\"");
+  const std::string git = "git -C '" + repo.string() + "' -c user.name=t -c user.email=t@example.invalid ";
+  REQUIRE(std::system((git + "init -q && " + git + "add . && " + git + "commit -qm toolkit").c_str()) == 0);
+  const auto cloned = install_toolkit("cloned", "dev", root, no_rebuild(), logger);
+  CAPTURE(cloned.message);
+  CHECK_FALSE(cloned.ok);
+  CHECK(cloned.message.find(too_new) != std::string::npos);
+  CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "cloned"));
+  fs::remove_all(tmp, ec);
+}
+
 TEST_CASE("a toolkit of your own may have - or _ in its name: install, list, update, needs and remove") {
   const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_names";
   std::error_code ec;

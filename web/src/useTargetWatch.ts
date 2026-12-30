@@ -10,16 +10,23 @@ export function useTargetWatch(
   lists: boolean,
   on: string | undefined,
   port: string | undefined,
+  /** The flow runs on the board's emulator. */
+  emulated: boolean | undefined,
 ) {
-  const watched = useRef("");
+  const watched = useRef<{ on: string; port?: string; emulated: boolean } | null>(null);
   useEffect(() => {
     if (!open) {
-      watched.current = ""; // the next connection hears of it again
+      watched.current = null; // the next connection hears of it again
       return;
     }
     const now = lists && on ? on : "";
-    if (!now && !watched.current) return;
-    watched.current = now;
+    const was = watched.current;
+    if (!now && !was) return;
+    watched.current = now ? { on: now, port, emulated: !!emulated } : null;
+    // what the last run or upload met stands until the station is shown another board or port, and a board's emulator is
+    // neither: it is shown no board in between
+    if (was && was.on === now && was.port === port && was.emulated !== !!emulated)
+      send({ type: "target.watch", on: "" });
     send({ type: "target.watch", on: now, ...(now && port ? { port } : {}) });
-  }, [send, open, lists, on, port]);
+  }, [send, open, lists, on, port, emulated]);
 }

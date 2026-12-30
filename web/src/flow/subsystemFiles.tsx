@@ -140,8 +140,15 @@ export function useSubsystemFiles({
     if (file && rootOf(file)) return setFilePick("pss");
     pssInput.current?.click();
   };
-  /** The picked .pss: a new linked group in the middle of the view, on the open level; or the one being located. */
-  const pickedPss = async (path: string) => {
+  /** Where a new group goes: in the middle of the view, or under the pointer where its card was dropped (`drop`, on the
+   *  screen), as a block's does. */
+  const newAt = (drop?: { x: number; y: number }) => {
+    const at = screenToFlowPosition(drop ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    return drop ? { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 } : at;
+  };
+  /** The picked .pss (in the picker, or its card in the library, dropped at `drop`): a new linked group on the open level;
+   *  or the one being located. */
+  const pickedPss = async (path: string, drop?: { x: number; y: number }) => {
     setFilePick(null);
     const root = file && rootOf(file);
     if (!root || !file) return;
@@ -164,7 +171,7 @@ export function useSubsystemFiles({
       const text = await pssFiles(root).read(path);
       const f = parsePss(text);
       const gid = freeId(f.kind, nodes, shared);
-      const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+      const at = newAt(drop);
       const placed: Graph = {
         ...g,
         groups: [
@@ -192,13 +199,10 @@ export function useSubsystemFiles({
       failed("simplicial.msg.not-placed", e, { name: baseName(path) });
     }
   };
-  /** A .pss placed as a copy, its inside in a new group (nothing to link it to): in the middle of the view, or under
-   *  the pointer where its card was dropped (`drop`, on the screen), as a block's is. */
+  /** A .pss placed as a copy, its inside in a new group (nothing to link it to). */
   const placeCopy = (f: SubsystemFile, name: string, why: string, drop?: { x: number; y: number }) => {
     const gid = freeId(f.kind, nodes, shared);
-    const at = screenToFlowPosition(drop ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    if (drop) at.x -= BLOCK_SIZE.w / 2;
-    if (drop) at.y -= 16;
+    const at = newAt(drop);
     const g = toFlow(nodes, edges, state.loaded?.flow);
     show(
       expandLink(
@@ -243,6 +247,7 @@ export function useSubsystemFiles({
     savePss,
     openLinks,
     placePss,
+    pickedPss,
     placeCopy,
     locate,
     element: (

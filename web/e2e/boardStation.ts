@@ -49,6 +49,8 @@ export async function standInBoard(
 ) {
   /** What the page asked about a board, in order, and each Stop. */
   const asked: Asked[] = [];
+  /** Each flow the page had this computer run. */
+  const here: Extract<ClientMsg, { type: "graph.run" }>[] = [];
   let at: WebSocketRoute | undefined;
   let watched = "";
   let stands = PLUGGED;
@@ -62,6 +64,7 @@ export async function standInBoard(
       const message = typeof m === "string" ? (JSON.parse(m) as ClientMsg) : null;
       // a Stop goes on to the station too, which has nothing under way
       if (message?.type === "run.cancel") asked.push(message);
+      if (message?.type === "graph.run") here.push(message);
       if (!message?.type.startsWith("target.")) return server.send(m);
       asked.push(message as Asked);
       if (message.type === "target.watch") {
@@ -86,6 +89,7 @@ export async function standInBoard(
   });
   return {
     asked,
+    here,
     /** Says anything else a station would, such as a run of the board's. */
     send: (message: ServerMsg) => at?.send(JSON.stringify(message)),
     /** Says how the board stands from now on, as a station does by itself when something changes. */

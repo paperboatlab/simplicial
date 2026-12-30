@@ -40,6 +40,9 @@ test("the last build's size and the step's time, from the board chosen", () => {
   const built = { ...state, size: { flash: 10, ram: 2 }, step_us: 900 };
   const picture = boardPicture(BOARD, built, nodes, 0.01);
   assert.deepEqual([picture?.plugged, picture?.size, picture?.step_us], [true, { flash: 10, ram: 2 }, 900]);
+  // an emulated board is plugged into nothing: the picture's light is off, whatever is on a port
+  const emulated = boardPicture(BOARD, built, nodes, 0.01, true);
+  assert.deepEqual([emulated?.plugged, emulated?.size, emulated?.step_us], [false, { flash: 10, ram: 2 }, 900]);
   // another board's state says nothing of this one
   const other = boardPicture(BOARD, { ...built, on: "kit/other" }, nodes, 0.01);
   assert.deepEqual([other?.plugged, other?.size, other?.step_us], [false, undefined, undefined]);

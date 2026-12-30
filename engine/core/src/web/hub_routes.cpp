@@ -343,6 +343,26 @@ ix::HttpResponsePtr hub_preview(const Ask& a) {
   }
 }
 
+// GET /__paperboat/hub/subsystems?hub=|folder=: every .pss file in it with what it holds, [{path, pss}], for the block
+// library's Subsystems shelf (#243). All in one answer: a hub may have thousands, and a hub's folder is looked up anew
+// for each request. One that isn't JSON or can't be read is left out, and a guest gets the ones their listing has.
+ix::HttpResponsePtr hub_subsystems(const Ask& a) {
+  json out = json::array();
+  for (const auto& entry : hubs::files(a.root)) {
+    const std::string path = entry.value("path", "");
+    if (entry.value("kind", "") != "file" || !path.ends_with(".pss")) continue;
+    if (a.gateway.active && !guest_path_allowed(a.root, path, false)) continue;
+    const auto file = hubs::inside(a.root, path);
+    if (!file) continue;
+    try {
+      if (json doc = json::parse(beneath(a.root, *file).whole(), nullptr, false); doc.is_object())
+        out.push_back({{"path", path}, {"pss", std::move(doc)}});
+    } catch (const std::runtime_error&) {  // gone since it was listed, or not to be read
+    }
+  }
+  return respond(200, "application/json", out.dump());
+}
+
 // GET or POST /__paperboat/hub/file?hub=|folder=&path=: a flow or subsystem file to read or write, or a screenshot to
 // write
 ix::HttpResponsePtr hub_file(const Ask& a) {
@@ -484,6 +504,7 @@ std::vector<Route> hub_routes() {
       {"/__paperboat/hub/presence", exact, in_root, hub_presence, true},
       {"/__paperboat/hub/live", exact, in_root, live_flow, true},
       {"/__paperboat/hub/file", exact, in_root, hub_file, true},
+      {"/__paperboat/hub/subsystems", exact, in_root, hub_subsystems, true},
       {"/__paperboat/hub/add", exact, in_root, hub_add, true},
       {"/__paperboat/hub/trash", prefix, in_root, hub_trash, true},
       {"/__paperboat/hub", prefix, in_root, not_found, false},

@@ -4,6 +4,7 @@ import {
   findBlocks,
   findSubsystems,
   groupsOf,
+  hubCards,
   kindWord,
   libraryToolkits,
   packageNames,
@@ -273,4 +274,45 @@ test("a package that brings a toolkit and subsystems under one name has an entry
     ],
   );
   assert.deepEqual([shelfOf(pid), shelfOf(cards[0])], ["control", "subsystems:control"]);
+});
+
+test("the hub's own .pss files are cards by their paths, under This hub before the packages, with what each needs (#243)", () => {
+  const own = hubCards(
+    [
+      { path: "tank.pss", pss: pss("tank", { note: "Ours" }) },
+      {
+        path: "lib/plant.pss",
+        pss: pss("plant", { toolkits: [{ name: "control", version: "0.4.0" }, { name: "opencv" }] }),
+      },
+    ],
+    "This hub",
+  );
+  assert.deepEqual(
+    own.map((c) => [c.id, c.path, c.package, c.needs]),
+    [
+      ["lib/plant", "lib/plant.pss", "This hub", "control 0.4.0, opencv"],
+      ["tank", "tank.pss", "This hub", undefined],
+    ],
+  );
+  const all = [...own, ...subsystemCards(shelf)];
+  assert.deepEqual(
+    libraryToolkits([gain], [], all).map((t) => [t.name, t.group, t.count]),
+    [
+      ["math", "Built in", 1],
+      ["This hub", "Subsystems", 2],
+      ["mytools", "Subsystems", 2],
+      ["plant", "Subsystems", 1],
+    ],
+  );
+  assert.deepEqual(
+    findSubsystems(all, "tank").map((c) => [c.id, c.path]),
+    [
+      ["tank", "tank.pss"],
+      ["mytools/tank", undefined],
+    ],
+  );
+  assert.deepEqual(
+    findSubsystems(all, "lib/pl").map((c) => c.id),
+    ["lib/plant"],
+  );
 });
