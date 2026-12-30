@@ -1763,6 +1763,44 @@ TEST_CASE("a guest's drop adds where they may write, and nowhere else, and never
   CHECK(fs::is_directory(shared.hub / "free" / "parts"));
 }
 
+TEST_CASE("a drop never reaches what Git or Paperboat or Simplicial keep through a link") {
+  SharedHub shared;
+  shared.host();
+  const At ada{shared, "Ada"}, host{shared, ""};
+  const std::string id = "0123456789abcdef", half = ".pb-drop-" + id + ".part";
+  for (const std::string kept : {".git", ".paperboat", ".simplicial"}) {
+    const std::string via = "to-" + kept.substr(1);
+    const fs::path inside = shared.hub / kept / "in";
+    fs::create_directories(inside);
+    std::ofstream(inside / "theirs") << "kept";
+    fs::create_directory_symlink(fs::path(kept) / "in", shared.hub / via);
+    for (const At& one : {ada, host}) {
+      INFO(one.person << ": " << kept);
+      const auto add = [&](const std::string& rel, const std::string& more, const std::string& bytes = "") {
+        return one.send("POST", "/__paperboat/hub/add?hub=lab&path=" + rel + "&" + more, bytes).status;
+      };
+      const std::string first = "id=" + id + "&at=0&size=6", last = "id=" + id + "&at=3&size=6";
+      CHECK(add(via + "/more", "dir=1") == 403);
+      CHECK(add(via + "/a", first, "abc") == 403);
+      // nor at the last part, where the folder the first one went into has become such a link
+      fs::create_directories(shared.hub / "box");
+      CHECK(add("box/a", first, "abc") == 200);
+      fs::rename(shared.hub / "box" / half, inside / half);
+      fs::remove(shared.hub / "box");
+      fs::create_directory_symlink(fs::path(kept) / "in", shared.hub / "box");
+      CHECK(add("box/a", last, "def") == 403);
+      CHECK_FALSE(fs::exists(inside / "a"));
+      CHECK(read_all(inside / half) == "abc");
+      fs::remove(inside / half);
+      fs::remove(shared.hub / "box");
+      // and the drop's Undo, which is the trash, takes nothing from there
+      CHECK(one.trash(via + "/theirs").status == 403);
+      CHECK(read_all(inside / "theirs") == "kept");
+      CHECK_FALSE(fs::exists(inside / "more"));
+    }
+  }
+}
+
 TEST_CASE("Restore writes only where Files shows files, whatever an entry of the trash says") {
   SharedHub shared;
   shared.host();
