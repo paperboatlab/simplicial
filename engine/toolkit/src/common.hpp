@@ -50,8 +50,11 @@ class NumericStateless : public NumericBlock {
  public:
   using Fn = std::function<void(const Context&, std::span<const double> in, std::span<double> out)>;
   using Crossings = std::function<void(const Context&, std::span<const double> in, std::span<double> g)>;
-  explicit NumericStateless(Fn fn, std::size_t count = 0, Crossings crossings = {})
-      : fn_(std::move(fn)), count_(count), crossings_(std::move(crossings)) {}
+  // `reads`: the inputs `fn` takes by their place (NumericBlock::inputs_read); it gives one output.
+  explicit NumericStateless(Fn fn, std::size_t count = 0, Crossings crossings = {}, std::size_t reads = 1)
+      : fn_(std::move(fn)), count_(count), crossings_(std::move(crossings)), reads_(reads) {}
+  std::size_t inputs_read() const override { return reads_; }
+  std::size_t outputs_written() const override { return 1; }
   // One that reads which inputs are wired (an unwired one taking a param instead): `fn` on its Ports.
   using PortsFn = std::function<void(const Context&, Ports ports)>;
   static std::unique_ptr<NumericStateless> on_ports(PortsFn fn) {
@@ -74,6 +77,7 @@ class NumericStateless : public NumericBlock {
   PortsFn ports_fn_;
   std::size_t count_;
   Crossings crossings_;
+  std::size_t reads_;
 };
 
 // A <package>/<type> function template with signal ports.

@@ -24,6 +24,8 @@ struct Gain final : tk::NumericBlock {
     y = k * (ports.wired(0) ? ports.in[0] : 0.0);
     ports.out[0] = y;
   }
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 1; }
   void outputs_into(std::span<double> out) const override { out[0] = y; }
   bool outputs_for_into(const tk::Context&, tk::Ports ports) const override {
     ports.out[0] = k * ports.in[0];

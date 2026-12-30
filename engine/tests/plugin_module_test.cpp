@@ -276,7 +276,11 @@ TEST_CASE("plugin module: a template's check runs in the module") {
 TEST_CASE("plugin module: a numeric block, through its span ops and its Values ops") {
   const int32_t h = make("abitest/amplify", {{"k", 3.0}});
   REQUIRE(h > 0);
-  CHECK(result() == std::string(1, static_cast<char>(PB_PLUGIN_NUMERIC)));
+  // a numeric block, which reads 1 input and writes 1 output by place
+  wire::Writer reads;
+  reads.u32(1);
+  reads.u32(1);
+  CHECK(result() == std::string(1, static_cast<char>(PB_PLUGIN_NUMERIC)) + reads.bytes());
 
   wire::Writer ports;
   ports.texts({"u"});

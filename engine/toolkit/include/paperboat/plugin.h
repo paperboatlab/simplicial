@@ -118,7 +118,8 @@ PB_PLUGIN_API(pb_plugin_catalog) int32_t pb_plugin_catalog(void);
    config. PB_PLUGIN_OK, or PB_PLUGIN_E_FAILED with the check's message. */
 PB_PLUGIN_API(pb_plugin_check) int32_t pb_plugin_check(const uint8_t* in, size_t size);
 /* An instance (Template::make or make_step, as its template has one): in: text template, values params, config. A
-   handle; its result: u8 PB_PLUGIN_BLOCK, _NUMERIC or _STEP. */
+   handle; its result: u8 PB_PLUGIN_BLOCK, _NUMERIC or _STEP, and after _NUMERIC: u32 inputs_read, u32
+   outputs_written (a module from before ends at the u8: both 0). */
 PB_PLUGIN_API(pb_plugin_make) int32_t pb_plugin_make(const uint8_t* in, size_t size);
 /* Optional: a template's C++ for a flow written as a program (Template::code, "code" in its template), in: what
    plugin_wire's code_request writes. The result: the list of what the code wrote, as JSON. */

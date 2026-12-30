@@ -629,8 +629,15 @@ class NumericBlock : public Block {
   virtual void zero_crossings_into(const Context& /*ctx*/, std::span<const double> /*in*/,
                                    std::span<double> /*g*/) const {}
 
-  // Its ports' ids, for the Values forms: set by whoever makes it (the engine, from the instance's BlockDef).
+  // The least inputs and outputs its code reads and writes by their place: an instance with fewer would go past them,
+  // so set_ports refuses it (#328). 0, as by default: it takes what its instance has.
+  virtual std::size_t inputs_read() const { return 0; }
+  virtual std::size_t outputs_written() const { return 0; }
+
+  // Its ports' ids, for the Values forms: set by whoever makes it (the engine, from the instance's BlockDef). Fewer
+  // than it reads or writes: std::runtime_error.
   void set_ports(std::vector<std::string> inputs, std::vector<std::string> outputs) {
+    check_ports(inputs.size(), outputs.size());
     inputs_ = std::move(inputs);
     outputs_ = std::move(outputs);
     ++ports_version_;
@@ -653,6 +660,7 @@ class NumericBlock : public Block {
   // `in` as numbers in port order (absent or not a number: 0, as get_or reads it), and which are wired
   std::uint64_t numbers_of(const Values& in, std::vector<double>& x) const;
   Values values_of(const std::vector<double>& y) const;
+  void check_ports(std::size_t inputs, std::size_t outputs) const;
 };
 
 // A NumericBlock's ports as an instance of `def` made with `params` and `text` has them (#258): its form's, a Sum's
