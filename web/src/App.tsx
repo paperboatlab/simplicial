@@ -81,7 +81,16 @@ import {
   type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { BoardPanel } from "./board/BoardPanel.tsx";
 import { dropBrowserLayout, openingLayout, useBoardLayout } from "./board/boardLayout.ts";
 import { boardPicture } from "./board/boardPicture.ts";
@@ -144,7 +153,7 @@ import { SavedAt } from "./flow/flowContexts.ts";
 import { FlowPanel } from "./flow/FlowPanel.tsx";
 import { selectOnly, shownLevel } from "./flow/pickBlock.ts";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
-import { packageNames, subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
+import { hubCards, packageNames, subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { filledIn, toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { resolveMasks } from "./flow/pss.ts";
@@ -189,6 +198,7 @@ import {
   clearRecent,
   writeFlowText,
   listSubsystems,
+  hubSubsystems,
   findStation,
   getWorkspace,
   listedAt,
@@ -400,10 +410,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     dispatch({ type: "dialogs/close", dialog });
   // the window's layout (src/state/layout.ts): the view mode, Navigator's page, the panels each mode hides; kept
   const { mode, page, hidden, setMode, setPage } = useLayout();
-  const [shelf, setShelf] = useState<SubsystemCard[]>([]); // its Subsystems shelf, read each time it opens
-  useEffect(() => {
-    if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s)));
-  }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
   const [confirming, setConfirming] = useState<Control[] | null>(null); // the Board's controls, before an Upload
   const [tuneOf, setTuneOf] = useState<string | null>(null); // the PID whose Tune window is open
@@ -613,6 +619,27 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           root: flowRoot,
           hub: { id: "", name: baseName(flowRoot.folder!), place: "local" as const, path: flowRoot.folder! },
         });
+  // the library's Subsystems shelf, read each time it opens: the .pss files of the flow's hub or folder, else of the open
+  // one (#243), then those packages installed; the library doesn't wait for either
+  const libraryRoot = flowRoot ?? rootOf(ws);
+  const libraryKey = libraryRoot ? (libraryRoot.hub ?? `folder:${libraryRoot.folder}`) : "";
+  const [hubShelf, setHubShelf] = useState<SubsystemCard[]>([]);
+  const [packageShelf, setPackageShelf] = useState<SubsystemCard[]>([]);
+  useEffect(() => {
+    if (!library) return;
+    let left = false;
+    void listSubsystems().then((s) => setPackageShelf(subsystemCards(s)));
+    if (libraryRoot)
+      void hubSubsystems(libraryRoot).then((files) => {
+        const cards = hubCards(files, libraryRoot.hub ? "This hub" : "This folder");
+        if (!left) startTransition(() => setHubShelf(cards)); // thousands of cards don't hold up typing
+      });
+    return () => {
+      left = true;
+      setHubShelf([]); // another hub's files are never shown for this one
+    };
+  }, [library, libraryKey]); // eslint-disable-line react-hooks/exhaustive-deps -- the root by what it names
+  const shelf = useMemo(() => [...hubShelf, ...packageShelf], [hubShelf, packageShelf]);
   const fileName = file ? baseName(file.path) : "";
   // where the flow is saved: a From series block reads its file from there
   const place = useMemo(() => {
@@ -1975,6 +2002,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     savePss,
     openLinks,
     placePss,
+    pickedPss,
     placeCopy,
     locate,
     element: subsystemPicker,
@@ -1994,9 +2022,20 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes,
     failed,
   });
-  /** A package's subsystem from the library: a copy, as a file from outside the hub (the package keeps the original). */
-  const placeShelved = (c: SubsystemCard, at?: { x: number; y: number }) =>
-    placeCopy(c.pss, c.id, `From the package ${c.package}: a copy, so it stays as it is when the package changes`, at);
+  /** A card of the library's Subsystems shelf picked (at `at`: dropped there). A file of the hub or folder is linked, as
+   *  Place a subsystem file… links it. A copy: a package's (it keeps the original), and any while the flow has no place
+   *  to link from. */
+  const placeShelved = (c: SubsystemCard, at?: { x: number; y: number }) => {
+    if (c.path === undefined)
+      return placeCopy(
+        c.pss,
+        c.id,
+        `From the package ${c.package}: a copy, so it stays as it is when the package changes`,
+        at,
+      );
+    if (flowRoot) return void pickedPss(c.path, at);
+    placeCopy(c.pss, c.id, "The flow isn't saved yet, so it isn't linked", at);
+  };
   // another person's run is stopped after asking; your own, from whichever window, at once
   const cancel = () => {
     const run = going;

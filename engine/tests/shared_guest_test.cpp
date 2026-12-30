@@ -12,6 +12,7 @@
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -681,6 +682,28 @@ TEST_CASE(
   }
   CHECK(row("flows/sketch.psf")["station"]["name"] == "scratchpad");
   CHECK(row("flows/lost.psf").value("warn", "") == "pendulum 0.2.0 not found");
+}
+
+TEST_CASE("the hub's subsystems come in one answer: every .pss with what it holds, none a guest doesn't see (#243)") {
+  SharedHub shared;
+  shared.host();
+  const std::string tank = R"({"paperboat":1,"kind":"subsystem","name":"tank"})";
+  shared.flow("tank.pss", tank);
+  shared.flow("lib/deep/valve.pss", R"({"paperboat":1,"kind":"subsystem","name":"valve"})");
+  shared.flow("lib/broken.pss", "not json");
+  shared.flow(".kept/hidden.pss", tank);
+  shared.flow("flows/sketch.psf");
+  const auto listed = [](int port, const std::string& who) {
+    const Reply reply = ask(port, "GET", "/__paperboat/hub/subsystems?hub=lab", "", who);
+    REQUIRE(reply.status == 200);
+    std::map<std::string, std::string> names;  // by path
+    for (const json& row : json::parse(reply.body))
+      names[row.at("path").get<std::string>()] = row.at("pss").at("name").get<std::string>();
+    return names;
+  };
+  const std::map<std::string, std::string> both = {{"lib/deep/valve.pss", "valve"}, {"tank.pss", "tank"}};
+  CHECK(listed(shared.port, shared.who) == both);
+  CHECK(listed(shared.host_port, "") == both);  // the host's own page
 }
 
 std::string read_all(const fs::path& file) {
