@@ -13,6 +13,8 @@ namespace {
 class Zoh final : public NumericBlock {  // input u, output y
  public:
   explicit Zoh(double period) : sampler_{period} {}
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 1; }
   void step_into(const Context& ctx, Ports ports) override {
     if (sampler_.due(ctx.t)) y_ = ports.in[0];  // the run calls it at its hits; a Step flow, every step
     ports.out[0] = y_;

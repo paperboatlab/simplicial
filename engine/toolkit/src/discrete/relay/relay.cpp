@@ -15,6 +15,8 @@ namespace {
 class Relay final : public NumericBlock {  // input u, output y
  public:
   Relay(double on_at, double off_at, double on, double off) : on_at_(on_at), off_at_(off_at), on_(on), off_(off) {}
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 1; }
   void step_into(const Context& ctx, Ports ports) override {
     const double u = ports.in[0];
     if (!ctx.minor) {

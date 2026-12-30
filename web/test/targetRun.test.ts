@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Graph, TargetDef } from "../src/protocol.ts";
 import type { TargetState } from "../src/target.ts";
-import { HOSTS, HOSTS_EMULATED, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
+import { HOSTS, HOSTS_EMULATED, missingWell, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
 
 const rover = { id: "rover/mk2", short: "Mk2" } as TargetDef;
 const stands = (more: Partial<TargetState> = {}): TargetState => ({
@@ -43,6 +43,15 @@ test("the well says how the board stands", () => {
     says: "",
     busy: true,
     why: "",
+  });
+});
+
+test("a board the station hasn't got greys the keys with what is said of it", () => {
+  assert.deepEqual(missingWell("No such board"), {
+    state: "away",
+    says: "Not installed",
+    busy: false,
+    why: "No such board",
   });
 });
 

@@ -48,6 +48,8 @@ class OncePerStep : public NumericBlock {
  public:
   using Fn = std::function<void(std::span<const double> in, std::span<double> out)>;
   explicit OncePerStep(Fn fn) : fn_(std::move(fn)) {}
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 1; }
   void step_into(const Context&, Ports ports) override { fn_(ports.in, ports.out); }
 
  private:

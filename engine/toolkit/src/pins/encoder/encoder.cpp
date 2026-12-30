@@ -13,6 +13,8 @@ namespace {
 
 class Shaft final : public NumericBlock {  // input sim; outputs angle, speed
  public:
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 2; }
   void step_into(const Context& ctx, Ports ports) override {
     const double speed = ports.in[0];
     if (turning_) angle_ += (before_ + speed) / 2 * ctx.dt;

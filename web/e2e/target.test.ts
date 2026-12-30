@@ -167,6 +167,56 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   assert.deepEqual(errors, []);
 });
 
+test("a flow whose board isn't here says so before anything runs, and runs nowhere else", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  // the board's package was removed: the station lists no board at all
+  const w = await windows(t, { ...pairFlow, run: { duration: 0.1, on: "another-package/board" } });
+  const board = await standInBoard(w.a, w.station, []);
+  const { a, errors } = w;
+  const install = { package: "another-package", version: "1.2.0", update: false };
+  const need = { kind: "toolkit", name: "another-package", range: "", have: null, from: null, install };
+  await a.route("**/__paperboat/package/check*", (r) => r.fulfill({ json: [{ ...need, state: "missing" }] }));
+  await a.goto(w.url);
+  await taken(a);
+
+  // as the flow opens: the board, its package and the way to it
+  const said = "The board board is in the package another-package, which isn't installed";
+  const banner = a.locator(".pb-banner").filter({ hasText: said });
+  await banner.getByText("paperboat package install another-package").waitFor();
+  await banner.getByRole("button", { name: "Copy", exact: true }).waitFor();
+
+  // the run controls show the flow's board, missing, and no simulation
+  await a.keyboard.press(shortcut("."));
+  const notch = a.locator(".notch-content");
+  const well = notch.locator(".pb-notch-well");
+  await well.getByText("another-package/board", { exact: true }).waitFor();
+  await well.getByText("Not installed", { exact: true }).waitFor();
+  assert.equal(await notch.getByText("Simulation").count(), 0);
+  const run = notch.getByRole("button", { name: "Run", exact: true });
+  assert.ok(await run.isDisabled());
+  assert.equal(await run.getAttribute("title"), `Run: ${said}`);
+  assert.ok(await notch.getByRole("button", { name: "Upload", exact: true }).isDisabled());
+  await a.keyboard.press(shortcut("r"));
+  await a.waitForTimeout(1500);
+  assert.deepEqual(board.here, [], "nothing ran on this computer");
+  assert.deepEqual(
+    board.asked.filter((m) => m.type === "target.run"),
+    [],
+  );
+
+  // this computer, chosen by the person: the flow runs there
+  await settings(a);
+  await pick(a, "Runs on", "This computer");
+  await a.keyboard.press("Escape");
+  await dialog(a).waitFor({ state: "detached" });
+  await banner.waitFor({ state: "detached" });
+  await a.keyboard.press(shortcut("r"));
+  await waitFor("the flow to run here", () => board.here.length === 1);
+  assert.deepEqual(errors, []);
+});
+
 test("a flow that names a board this station lacks says which, and how to get it", {
   skip: missing,
   timeout: 120_000,

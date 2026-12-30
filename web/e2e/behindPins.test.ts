@@ -172,3 +172,26 @@ test("an emulated board in the run controls: called so, with no real pins and no
   );
   assert.deepEqual(errors, []);
 });
+
+test("a flow with pins whose board isn't here: the run controls name it, and offer the way out", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  // the package names its board otherwise now
+  const w = await windows(t, { ...flow, run: { on: "rover/mk9" } });
+  await standInBoard(w.a, w.station, [ROVER], [LEVEL, RIG], [RIGS]);
+  const { a, errors } = w;
+  await a.goto(w.url);
+  await taken(a);
+  await a.keyboard.press(shortcut("."));
+  await name(a).getByText("rover/mk9 · Model").waitFor();
+  await well(a).getByText("Not installed").waitFor();
+  const run = notch(a).getByRole("button", { name: "Run", exact: true });
+  assert.ok(await run.isDisabled());
+
+  await name(a).click();
+  await choice(a, "Runs on", "This computer").click();
+  await chip(a).getByText("Simulation").waitFor();
+  await waitFor("Run to open", async () => !(await run.isDisabled()));
+  assert.deepEqual(errors, []);
+});
