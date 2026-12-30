@@ -771,10 +771,10 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
   };
   std::uint32_t step_us = 0, late = 0, waited = 0;  // of the board's steps, as it says them
   auto told = line.now();
-  bool gone = false;  // go has been sent
+  bool told_go = false;
   const BoardStep::Exchange exchange = [&](double t, std::span<const double> read, std::span<double> written) {
     if (over()) return false;
-    if (!std::exchange(gone, true)) {
+    if (!std::exchange(told_go, true)) {
       came.reset();  // the answer before go says step 0 too: step 0's values are still to be sent
       link.go(1);
     }
