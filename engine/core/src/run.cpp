@@ -3047,7 +3047,8 @@ RunSettings with_overrides(RunSettings base, const json& settings) {
     base.behind = "real";
   }
   if (settings.contains("emulated")) {
-    if (!settings.at("emulated").is_boolean()) throw std::invalid_argument("run setting emulated must be true or false");
+    if (!settings.at("emulated").is_boolean())
+      throw std::invalid_argument("run setting emulated must be true or false");
     base.emulated = settings.at("emulated").get<bool>();
   }
   if (settings.contains("solver")) {

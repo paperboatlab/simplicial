@@ -288,7 +288,8 @@ void BoardSession::State::publish(const std::string& target_id, const std::strin
   const std::vector<FoundBoard> boards = none ? std::vector<FoundBoard>() : named(host.boards(), targets);
   const FoundBoard* board = chosen(boards, target == targets.end() ? nullptr : &*target, asked_port);
 
-  json message = {{"type", "target.state"}, {"on", target_id}, {"state", "ready"}, {"plugged", none || board != nullptr}};
+  json message = {
+      {"type", "target.state"}, {"on", target_id}, {"state", "ready"}, {"plugged", none || board != nullptr}};
   if (board) message["port"] = board->path;
   json ports = json::array();
   for (const FoundBoard& b : boards)
@@ -588,8 +589,7 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   while (!(hello && (hello->version != sbp::VERSION || hello->program == program.id))) {
     if (stop.stop_requested()) return;
     if (!link.poll(50ms)) throw BoardRefusal("lost", lost);
-    if (line.now() - opened_at > 5s)
-      throw BoardRefusal("send", silent_after(target, emulated));
+    if (line.now() - opened_at > 5s) throw BoardRefusal("send", silent_after(target, emulated));
     if (line.now() - asked > 1s) {
       link.ask();
       asked = line.now();
@@ -670,8 +670,7 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   if (cancelled) return;
   if (!there) throw BoardRefusal("lost", lost);
   if (restarted)
-    throw BoardRefusal("stopped", "the " + called(target, emulated) +
-                                      " started again in the middle of the run" +
+    throw BoardRefusal("stopped", "the " + called(target, emulated) + " started again in the middle of the run" +
                                       (emulated ? "" : ": does what hangs on it take more current than USB gives?"));
   if (by_board && ended->why == sbp::LATE)
     throw BoardRefusal("stopped", "a step started late, and the flow's Late step is Stop: the board stopped");

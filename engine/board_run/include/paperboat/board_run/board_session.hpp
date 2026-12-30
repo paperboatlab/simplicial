@@ -23,7 +23,7 @@ namespace paperboat::core {
 struct BoardHost : BoardsHost {
   std::function<std::vector<FoundBoard>()> boards;  // what is plugged in
   std::function<OpenedPort(const std::string& path, std::uint32_t baud)> open;  // at the line's speed
-  std::function<OpenedLine()> line = open_line;                                  // an emulated board's
+  std::function<OpenedLine()> line = open_line;  // an emulated board's
   std::filesystem::path tools;  // <paperboat home>/tools
   std::filesystem::path remembered;  // where the uploads are kept, a JSON file
   // what stands between the person and a board (boards/board_access.hpp); unset: nothing does

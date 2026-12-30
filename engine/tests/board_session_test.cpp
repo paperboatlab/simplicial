@@ -945,4 +945,3 @@ TEST_CASE("What an emulated board can't do is refused in one sentence") {
   rig.package.emulator = false;
   CHECK(refusal(rig.emulated_job()) == "the Mk2 has no emulator");
 }
-

@@ -179,9 +179,7 @@ TEST_CASE("a target file may name an emulator of its chip") {
   CHECK_FALSE(tk::target_json(without).contains("emulator"));
 
   const std::string send = "send = [\"{rover-send}/bin/rover-send\"";
-  const auto with = [&](const std::string& emulate) {
-    return mk2_with(send, "emulate = " + emulate + "\n" + send);
-  };
+  const auto with = [&](const std::string& emulate) { return mk2_with(send, "emulate = " + emulate + "\n" + send); };
   const tk::Target mk2 =
       tk::read_target(with("[\"{rover-gcc}/bin/rover-emu\", \"{image}\", \"{line}\"]"), "rover", "mk2");
   CHECK(mk2.commands.emulate == std::vector<std::string>{"{rover-gcc}/bin/rover-emu", "{image}", "{line}"});
