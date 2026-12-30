@@ -829,6 +829,42 @@ TEST_CASE(
   CHECK(sketch.find("simplicial_pins[]") == std::string::npos);
 }
 
+TEST_CASE("No answer a board sent before go is taken for step 0's, however late it comes") {
+  std::vector<json> simulated;
+  const core::Emit kept = [&](const json& m) {
+    if (m.value("type", "") == "signal") simulated.push_back(m);
+  };
+  REQUIRE(core::run("sim", rig_flow(), kRigObjects, rig_station(), kept, [] { return tk::KeySet{}; }, {}) == "done");
+
+  ModelRig rig;
+  rig.board->starts_after = 4;
+  SECTION("a board that answers at once when it is up") {}
+  SECTION("a slow board") { rig.board->apart = 40ms; }
+  // what it answers before go is of the zeros it was sent: marked, so that one taken for step 0's answer shows
+  rig.board->program_step = [&board = *rig.board](const std::map<std::string, float>& pins) {
+    fake_board::Board::Step made = p_controller(pins);
+    if (!board.running) std::ranges::fill(made.signals, -1.0f);
+    return made;
+  };
+  for (int run = 1; run <= 2; ++run) {  // the second run in a row starts as the first does
+    INFO("run " << run);
+    const std::size_t before = rig.all("signal").size();
+    rig.session->start(rig.model_job());
+    CHECK_FALSE(rig.done().contains("refused"));
+
+    const std::vector<json> said = rig.all("signal");
+    const auto board = samples({said.begin() + static_cast<std::ptrdiff_t>(before), said.end()}),
+               here = samples(simulated);
+    for (const char* port : {"scope.a", "scope.b", "scope.c"}) {
+      REQUIRE(board.at(port).size() == here.at(port).size());
+      for (std::size_t i = 0; i < here.at(port).size(); ++i) {
+        INFO(port << " " << i);
+        CHECK_THAT(board.at(port)[i], Catch::Matchers::WithinAbs(here.at(port)[i], 1e-4));
+      }
+    }
+  }
+}
+
 TEST_CASE("A library without the lines for a model behind the pins is said to need its package's update") {
   ModelRig rig;
   rig.board->says_pins = false;
