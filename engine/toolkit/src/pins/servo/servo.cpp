@@ -16,6 +16,7 @@ void add_servo(Registry& registry) {
   t.code = [](Code& c) {
     const std::string servo = c.object("Servo", c.pin("pin"));
     c.setup(servo + ".begin();");
+    c.over_line("pin", "u");
     write_once(c, "simplicial::limit(" + c.in("u") + ", 0.0f, 180.0f)",
                [&](const std::string& degrees) { return servo + ".write(" + degrees + ")"; });
   };

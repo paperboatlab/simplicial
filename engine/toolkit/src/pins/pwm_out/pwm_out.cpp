@@ -15,6 +15,7 @@ void add_pwm_out(Registry& registry) {
     const std::string at = c.pin("pin");
     const std::string u = c.in("u");
     c.setup("pwmPin(" + at + ");");
+    c.over_line("pin", "u");
     write_once(c, u + " > 0.0f ? simplicial::smaller(" + u + ", 1.0f) : 0.0f",
                [&](const std::string& duty) { return "pwmOut(" + at + ", " + duty + ")"; });
   };
