@@ -121,6 +121,9 @@ if(MSVC)
   target_compile_options(paperboat_warnings INTERFACE /W4 /permissive-)
 else()
   target_compile_options(paperboat_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+  # Clang's -Wconversion checks signedness and GCC's leaves it out in C++: asked for by name, so that a Mac doesn't
+  # stop on what Linux let through. This build's own code only.
+  target_compile_options(paperboat_warnings INTERFACE $<BUILD_INTERFACE:-Wsign-conversion>)
 endif()
 # Our own code builds with no warning (#306): CI's Linux build makes each one an error. Only this build's, never a
 # station's that links the SDK. No warning is let through here: one that misfires on the standard library's or a bundled

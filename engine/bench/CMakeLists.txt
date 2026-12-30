@@ -18,10 +18,10 @@ target_compile_definitions(paperboat_bench PRIVATE PAPERBOAT_ALLOW_VALUES_BLOCKS
 if(NOT MSVC)
   set_source_files_properties(stations/MotorMSD/domain/motor_msd.cpp PROPERTIES COMPILE_OPTIONS -Wno-shadow)
 endif()
-# Clang's -Wconversion also checks signedness and a double taken as a bool, which GCC's doesn't: the generated fixtures
-# index with int and test a Real parameter as a condition (#369)
+# The generated fixtures index with int (-Wsign-conversion) and test a Real parameter as a condition, which Clang's
+# -Wconversion says and GCC's doesn't (#369)
 set_property(SOURCE stations/MotorMSD/domain/motor_msd.cpp APPEND PROPERTY COMPILE_OPTIONS
-  $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-sign-conversion>)
+  $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wno-sign-conversion>)
 set_property(SOURCE stations/MotorMSDPID/domain/motor_msdpid.cpp APPEND PROPERTY COMPILE_OPTIONS
   $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-float-conversion>)
 
