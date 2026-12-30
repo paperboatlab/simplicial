@@ -115,6 +115,9 @@ TEST_CASE("a target file says what a board is and how its programs are built") {
   CHECK(mk2.signals == 28);
   CHECK(mk2.tools == std::vector<std::string>{"rover-gcc", "rover-send"});
   CHECK(mk2.library.folder == "lib");
+  CHECK(mk2.library.pins.empty());
+  CHECK(tk::read_target(mk2_with("folder = \"lib\"", "folder = \"lib\"\npins = [\"pins.cpp\"]"), "rover", "mk2")
+            .library.pins == std::vector<std::string>{"pins.cpp"});
   CHECK(mk2.commands.send.front() == "{rover-send}/bin/rover-send");
   CHECK(mk2.dir == "/packages/rover");
 
@@ -263,6 +266,7 @@ TEST_CASE("a target file that says something else is refused") {
       {mk2_with("folder = \"lib\"", "folder = \"../lib\""), "library.folder"},
       {mk2_with("folder = \"lib\"", "folder = \"/usr/include\""), "library.folder"},
       {mk2_with("main = \"simplicial_main.cpp\"", "main = \"sub/main.cpp\""), "library.main"},
+      {mk2_with("folder = \"lib\"", "folder = \"lib\"\npins = [\"../pins.cpp\"]"), "library.pins"},
       // a command is one of the package's tools, never a program of the computer's
       {mk2_with("\"{rover-gcc}/bin/rover-size\"", "\"/bin/sh\""), "commands.size"},
       {mk2_with("\"{rover-gcc}/bin/rover-size\"", "\"rover-size\""), "commands.size"},

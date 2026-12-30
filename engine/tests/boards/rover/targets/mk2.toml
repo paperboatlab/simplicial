@@ -38,6 +38,9 @@ why = "A Servo takes the timer that gives D3 and D5 their PWM"
 [library]
 folder = "lib"
 main = "simplicial_main.cpp"
+# the sources that touch the pins: with a model behind them Simplicial builds its own file in their place, so the
+# core has an empty weak form of what it calls in them
+pins = ["simplicial_pins.cpp"]
 
 [optimize]
 small = "-Os"

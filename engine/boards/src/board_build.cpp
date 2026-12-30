@@ -21,12 +21,15 @@ namespace files = paperboat::files;
 namespace paperboat::core {
 
 extern const char* const kBoardProtocol;  // board_protocol.h
+extern const char* const kPinsLine;       // simplicial_pins_line.cpp
 
 namespace {
 
 constexpr std::string_view kProgram = "program.cpp";
 // What every board's library includes for the line, whatever the package brings.
 constexpr std::string_view kProtocol = "simplicial_protocol.h";
+// In the place of the board's pins, for a model behind them.
+constexpr std::string_view kPinsFile = "simplicial_pins_line.cpp";
 
 // The line's header as a program of this board is built with it: what the board's file says of the line comes first.
 std::string protocol_of(const toolkit::Target& target) {
@@ -156,14 +159,20 @@ BoardTools board_tools(const toolkit::Target& target, const fs::path& tools_dir)
 }
 
 void write_board_folder(const toolkit::Target& target, const std::string& sketch, const BoardFiles& own,
-                        const fs::path& folder) {
+                        const fs::path& folder, bool model) {
   const std::vector<fs::path> library = library_of(target);
+  const std::vector<std::string>& pins = target.library.pins;
+  if (model && pins.empty())
+    throw BoardRefusal("package",
+                       "the package of the " + target.short_name + " can't run a model behind its pins: update it");
   std::error_code ec;
   for (const fs::path& file : library) {
+    if (model && std::ranges::find(pins, file.filename().string()) != pins.end()) continue;
     fs::copy_file(file, folder / file.filename(), ec);
     if (ec) throw BoardRefusal("build", "the program couldn't be written: " + ec.message());
   }
-  bool written = write_text(folder / kProgram, sketch) && write_text(folder / kProtocol, protocol_of(target));
+  bool written = write_text(folder / kProgram, sketch) && write_text(folder / kProtocol, protocol_of(target)) &&
+                 (!model || write_text(folder / kPinsFile, kPinsLine));
   for (const auto& [name, text] : own) written = written && write_text(folder / name, text);
   if (!written) throw BoardRefusal("build", "the program couldn't be written: is the disk full?");
 }
@@ -203,7 +212,9 @@ BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, c
     places["object"] = object;
     step(target.commands.compile, {});
     const std::string name = source.filename().string();
-    (name == kProgram || name == target.library.main ? linked : archived).push_back(object);
+    // not from the archive: nothing would take the file that stands for the pins out of it for a core that only asks
+    // whether its functions are there
+    (name == kProgram || name == target.library.main || name == kPinsFile ? linked : archived).push_back(object);
   }
   step(target.commands.archive, archived);
   step(target.commands.link, linked);

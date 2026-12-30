@@ -35,6 +35,8 @@
 //   folder = "lib"                # its headers and sources, inside the package
 //   main = "simplicial_main.cpp"  # optional: a source only this build needs, not a kept sketch
 //   reserved = ["millis"]         # optional: names the library and what it includes define, which no block is given
+//   pins = ["pins.cpp"]           # optional: the sources that touch the pins. A model can then be behind the pins:
+//                                 # Simplicial builds its own file in their place (boards/program)
 //
 //   [picture]                     # optional: the board as the page draws it, in the page's own colours. Five units
 //   size = [343, 266.5]           # to a millimetre keep its words readable; x to the right and y down, from the
@@ -109,6 +111,7 @@ struct Target {
   struct Library {
     std::string folder = {}, main = {};
     std::vector<std::string> reserved = {};  // names the board's C++ defines, which no block of a program is given
+    std::vector<std::string> pins = {};      // the sources that touch the pins; none: no model can be behind them
   } library;
   struct Commands {
     std::vector<std::string> compile = {}, archive = {}, link = {}, image = {}, size = {}, send = {};
