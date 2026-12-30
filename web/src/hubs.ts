@@ -577,13 +577,19 @@ const params = (w: Which) => `?${new URLSearchParams(Object.entries(w).filter((e
 export const findStation = async (w: Which): Promise<Finding> =>
   GUEST ? { missing: { name: w.name ?? "" }, looked: [] } : (await ask(`/__paperboat/station/find${params(w)}`)).json();
 /** The station that runs on `port`, where it is in `root`, looked for as the one of a flow (`path`) or by its name; null
- *  when it isn't there. By name the server answers the newest copy in the hub, which may be another one: then the
- *  others are asked for by their paths (#657). */
+ *  when it isn't there. A new file, looked for by name, is on the window's `own` package or folder while one of its name
+ *  is listed where it was found, whatever else has that name and whatever is there now (exported again, say). Else the
+ *  server answers the newest copy in the hub, which may be another one: then the others are asked for by their paths
+ *  (#657). */
 export async function stationIn(
   root: Root,
   which: { path: string } | { name: string; version?: string },
   port: number,
+  own?: (Place & { at?: Root }) | null,
 ): Promise<Place | null> {
+  if ("name" in which && own?.port === port && sameRoot(own.at, root)) {
+    if ((await listHub(root)).some((row) => row.path === own.path && row.station?.name === own.name)) return own;
+  }
   const place = (f: Finding) => ("found" in f ? f.found : null);
   const here = (p: Place | null) =>
     p && (p.where === "path" || p.where === "workspace") && p.port === port ? p : null;

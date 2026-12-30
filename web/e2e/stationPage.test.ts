@@ -385,20 +385,24 @@ test("a new flow saved in a hub with two packages of its station's name says whi
     const page = await (await sv.open(tmp)).newPage();
     await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
     await switchToPackageFromFiles(page);
-    await station(page, "tiny").getByRole("button", { name: "New flow" }).click();
-    await page.locator(".pg-flow").waitFor();
-    await page.keyboard.press(shortcut("s"));
-    const save = page.getByRole("dialog", { name: "Save the flow as" });
-    await save.getByLabel("File name").fill("fresh.psf");
-    await save.getByRole("button", { name: "Save", exact: true }).click();
-    const file = path.join(hub, "fresh.psf");
-    await waitFor("the saved flow", async () => fs.existsSync(file), 20_000);
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).station, {
-      name: "tiny",
-      version: "0.1.0",
-      sha256: digest,
-      path: "stations/tiny.pst",
-    });
+    /** A new flow from the station page, saved as `name` at the hub's top: the station its header names. */
+    const newFlow = async (name: string) => {
+      await station(page, "tiny").getByRole("button", { name: "New flow" }).click();
+      await page.locator(".pg-flow").waitFor();
+      await page.keyboard.press(shortcut("s"));
+      const save = page.getByRole("dialog", { name: "Save the flow as" });
+      await save.getByLabel("File name").fill(name);
+      await save.getByRole("button", { name: "Save", exact: true }).click();
+      const file = path.join(hub, name);
+      await waitFor("the saved flow", async () => fs.existsSync(file), 20_000);
+      return JSON.parse(fs.readFileSync(file, "utf8")).station;
+    };
+    const mine = { name: "tiny", version: "0.1.0", sha256: digest, path: "stations/tiny.pst" };
+    assert.deepEqual(await newFlow("fresh.psf"), mine);
+    // the package exported again while the window is open: it still runs the first one, and its new file says so
+    packStation(tmp, path.join(hub, "stations/tiny.pst"), sv.env(tmp), 3);
+    await closeToStationPage(page);
+    assert.deepEqual(await newFlow("again.psf"), mine);
   } finally {
     await sv.end(`http://127.0.0.1:${web}`, env, tmp);
     removeTemp(tmp);
