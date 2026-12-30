@@ -32,10 +32,10 @@ struct Board : fake_board::Package {
   std::vector<std::string> said;
   core::BoardLog log = [this](const std::string& line) { said.push_back(line); };
 
-  core::BoardImage build(const std::string& sketch, core::BoardWay way = core::BoardWay::small) {
+  core::BoardImage build(const std::string& sketch, core::BoardWay way = core::BoardWay::small, bool model = false) {
     fs::remove_all(folder);
     fs::create_directories(folder);
-    core::write_board_folder(target, sketch, kOwn, folder);
+    core::write_board_folder(target, sketch, kOwn, folder, model);
     return core::build_board(target, core::board_tools(target, tools), folder, way, log);
   }
 };
@@ -105,6 +105,33 @@ TEST_CASE("The way a program is built is what stands for {optimize} in the targe
     for (std::size_t at; (at = plain.find(cut)) != std::string::npos;) plain.erase(at, cut.size());
   board.target = tk::read_target(plain, "blocks-for-rover", "mk2", board.package);
   CHECK(board.build("", core::BoardWay::fast).flash == 1020);
+}
+
+TEST_CASE("With a model behind the pins, Simplicial's file is built in the place of the library's pins") {
+  Board board;
+  write(board.package / "board" / "simplicial_pins.cpp", "// pins\n");
+  // a file that names no pins' files can't say which to leave out
+  CHECK(std::string(refused([&] { board.build("", core::BoardWay::small, true); }).what()) ==
+        "the package of the Mk2 can't run a model behind its pins: update it");
+
+  std::string named = kRover;
+  const std::string folder = "folder = \"board\"\n";
+  named.insert(named.find(folder) + folder.size(), "pins = [\"simplicial_pins.cpp\"]\n");
+  board.target = tk::read_target(named, "blocks-for-rover", "mk2", board.package);
+  board.build("", core::BoardWay::small, true);
+  CHECK_FALSE(fs::exists(board.folder / "simplicial_pins.cpp"));
+  CHECK_THAT(text_of(board.folder / "simplicial_pins_line.cpp"),
+             ContainsSubstring("sbp::") || ContainsSubstring("namespace sbp"));
+  // linked as it is, not archived: a core only asks whether its functions are there, which takes nothing out of an
+  // archive
+  const std::vector<std::string> calls = board.calls();
+  const std::string object = (board.folder / "simplicial_pins_line.o").string();
+  CHECK_THAT(calls[calls.size() - 3], ContainsSubstring(object));  // the link; then the image and the size
+  CHECK_THAT(calls[calls.size() - 4], !ContainsSubstring(object));  // the archive
+
+  board.build("");  // the real pins: the library as it is
+  CHECK(fs::exists(board.folder / "simplicial_pins.cpp"));
+  CHECK_FALSE(fs::exists(board.folder / "simplicial_pins_line.cpp"));
 }
 
 TEST_CASE("A board's program that can't be built or sent is refused, and says why") {

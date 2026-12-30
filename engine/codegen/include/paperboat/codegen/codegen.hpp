@@ -37,6 +37,12 @@ struct ProgramInput {
   std::shared_ptr<toolkit::Block> block;
 };
 
+// A value that travels over the line when a model is behind the pins: the pin a block reads or writes, and the block's
+// port whose value it is.
+struct ProgramPin {
+  std::string node, port, pin;
+};
+
 struct Program {
   std::string sketch;  // setup(), loop() and what they call
   std::vector<std::pair<std::string, std::string>> signals;  // SIGNALS[i]: what this monitor's input shows (node, port)
@@ -44,6 +50,9 @@ struct Program {
   std::vector<std::pair<std::string, std::string>> values;
   std::vector<float> starts;  // VALUES[i] when the program starts
   std::vector<ProgramInput> inputs;  // those of `values` that a person changes
+  // For a model behind the pins (ProgramBoard::model): what the computer gives each step and what it is told after
+  // it, each in the order the program names their pins.
+  std::vector<ProgramPin> reads, writes;
   std::uint32_t id = 0;  // PROGRAM, which the board says: the same whatever the values are
 
   bool input(std::size_t value) const {
@@ -67,6 +76,9 @@ struct ProgramBoard {
   // An upload's: the value of each of the flow's controls as the person confirmed it, {block: number}. Each is written
   // as a constant; a control with none, at its start. A name that is no control of the flow is refused.
   json confirmed = nullptr;
+  // A run with a model behind the pins: the program names the pins it reads and writes, for the file that takes the
+  // place of the board's pins (boards/program/simplicial_pins_line.cpp).
+  bool model = false;
 };
 
 // The program of `graph`, a flow as graph.run takes it, with `station`'s scene and the flow's `variables`, stepped as

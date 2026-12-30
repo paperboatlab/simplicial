@@ -10,7 +10,10 @@ void add_analog_in(Registry& registry) {
                          R"({"t":"line","p":[[20,45],[30,25],[40,25],[50,40],[60,55],[70,55],[80,35]],"stroke":"ink"})",
                          "{pin}");
   t.make = once_per_step(zero_to_one);
-  t.code = [](Code& c) { read_once(c, "y", "analogIn(" + c.pin("pin") + ")"); };
+  t.code = [](Code& c) {
+    c.over_line("pin", "y");
+    read_once(c, "y", "analogIn(" + c.pin("pin") + ")");
+  };
   registry.add(std::move(t));
 }
 
