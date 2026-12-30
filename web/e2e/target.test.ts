@@ -56,7 +56,7 @@ async function opened(t: TestContext, seed: StationFlow, targets = [ROVER]) {
 test("without a board, Run settings is as it was", { skip: missing, timeout: 120_000 }, async (t) => {
   const { a, board, errors } = await opened(t, pairFlow, []);
   // a window too short for all of it: the dialog opens at its head, with the key that has the focus in sight
-  await a.setViewportSize({ width: 1280, height: 480 });
+  await a.setViewportSize({ width: 1280, height: 360 });
   await settings(a);
   // the middle of the dialog scrolls, between its head and its keys
   const middle = dialog(a).locator(".dialog-body");

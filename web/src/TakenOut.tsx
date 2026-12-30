@@ -8,15 +8,21 @@ import { HELP } from "./docs.ts";
 export function TakenOut({ by, download, onClose }: { by?: string; download?: () => void; onClose: () => void }) {
   return (
     <Dialog
+      type="question"
       title={by === undefined ? "Access ended" : "Taken out of this hub"}
       help={HELP["server-gone"]}
       onClose={onClose}
       actions={
-        download && (
-          <Key kind="primary" onClick={download}>
-            Download draft
+        <>
+          <Key kind={download ? undefined : "primary"} onClick={onClose}>
+            Close
           </Key>
-        )
+          {download && (
+            <Key kind="primary" onClick={download}>
+              Download draft
+            </Key>
+          )}
+        </>
       }
     >
       {by === undefined ? <p>Copy what you need, then sign in again.</p> : <HubGone by={by} />}
