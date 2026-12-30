@@ -2,6 +2,7 @@
 // the program that goes to the board does. They show once the station lists a board, or the flow names one.
 import { CommandLine, Segmented, Select, SettingRow, SettingsSection, Switch } from "@paperboatlab/ui";
 import type { RunSettings, TargetDef } from "./protocol.ts";
+import { runsOn } from "./behindPins.ts";
 import { kilobytes, portChoices, targetOf, type TargetState } from "./target.ts";
 import { inTheWay } from "./targetRun.ts";
 
@@ -37,10 +38,8 @@ export function TargetSection({
         <Select
           label="Runs on"
           value={value.on ?? ""}
-          // another board has other ports, and this computer keeps nothing of a board's
           onChange={(on) => {
-            if (on === (value.on ?? "")) return;
-            set(on ? { on, port: undefined } : { on: undefined, port: undefined, late: undefined, keep: undefined });
+            if (on !== (value.on ?? "")) set(runsOn(on));
           }}
           options={[
             { value: "", label: "This computer" },

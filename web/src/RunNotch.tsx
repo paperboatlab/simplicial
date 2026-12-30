@@ -30,6 +30,8 @@ import { LENGTH_ASKED } from "./runLength.ts";
 import { RunLengthField } from "./RunLengthField.tsx";
 import { aheadOf, failureShown, fidelity, ownerOf, peekOf, stopsIn } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
+import { BehindPins, type PinChoice } from "./BehindPins.tsx";
+import { realPinsNeed, targetSays } from "./behindPins.ts";
 import { TargetWell, type TargetControls } from "./TargetWell.tsx";
 import { HELP } from "./docs.ts";
 
@@ -152,6 +154,8 @@ export type RunNotchProps = Next & {
   handle?: Ref<NotchHandle>;
   /** The flow is for a board: `running` is then a program on its way there too. */
   target?: TargetControls;
+  /** The flow has pins on its station: what is behind them is chosen here. */
+  pins?: PinChoice;
 };
 
 export function RunNotch(p: RunNotchProps) {
@@ -195,6 +199,14 @@ export function RunNotch(p: RunNotchProps) {
   const failure = failureShown(p.run, p.running, p.replay);
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLSpanElement>(null);
+  const [choosing, setChoosing] = useState(false);
+  const targetRef = useRef<HTMLSpanElement>(null);
+  const pins = p.pins && {
+    says: targetSays(p.pins.value, target?.def),
+    real: p.pins.value.behind === "real",
+    open: choosing,
+    onToggle: () => setChoosing((o) => !o),
+  };
   // What the notch avoids (the Flow's canvas tools) moves when the pages slide (Navigator's page, a mode's layout); the
   // kit measures again on the bay's resize, or when told (`pb:avoid`): told when a slide ends, its room is the page's
   // as it now is, not as it was mid-slide (#299)
@@ -310,10 +322,35 @@ export function RunNotch(p: RunNotchProps) {
             />
           )}
           {/* Pause and Step for a run in progress go here once paperboat/0 has run.pause and run.step (simplicial#204) */}
+          {(target || pins) && (
+            <span ref={targetRef} className="run-target">
+              {target ? (
+                <TargetWell {...target} time={time} pins={pins} />
+              ) : (
+                <>
+                  <NotchChip
+                    aria-expanded={choosing}
+                    title="Opens where the flow runs and what is behind its pins"
+                    onClick={pins!.onToggle}
+                  >
+                    {pins!.says}
+                  </NotchChip>
+                  <Key
+                    size="sm"
+                    icon="arrow-up"
+                    aria-label="Upload"
+                    disabled
+                    title={`Upload: needs ${realPinsNeed(p.pins!.targets)} and its real pins`}
+                  >
+                    <span className="run-word">Upload</span>
+                  </Key>
+                </>
+              )}
+              {choosing && p.pins && <BehindPins anchor={targetRef} onClose={() => setChoosing(false)} {...p.pins} />}
+            </span>
+          )}
           {!target && <NotchSep />}
-          {target ? (
-            <TargetWell {...target} time={time} />
-          ) : failure ? (
+          {target ? null : failure ? (
             <>
               {owner && <PersonDisc small {...owner} />}
               <NotchError title={p.failed}>{p.failed ?? "failed"}</NotchError>

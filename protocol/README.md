@@ -356,9 +356,10 @@ program as for the board and starts that emulator in the board's place. Nothing 
 `target.upload` and `behind: "real"` are refused.
 In a flow with a pin block, where the station has inputs or outputs called like pins (`D9`, `A0`), each pin block is
 joined to the one that is called like its pin, and `behind` says what is behind the pins: absent, the station, a
-model of what they are wired to; `real`, a board's own pins, and the station is no part of the program. This computer
-has no real pins and a board doesn't run the model yet: either is refused, in the run's log or in `target.state`.
-Results keep `behind` beside `on`. A flow without a pin block, or a station without such ports, takes no notice of it.
+model of what they are wired to, and a board's program runs with it behind its pins, which stay off; `real`, a board's
+own pins, and the station is no part of the program. This computer has no real pins: `real` is refused there, in the
+run's log. An upload is for the real pins whatever `behind` says. Results keep `behind` beside `on`. A flow without a
+pin block, or a station without such ports, takes no notice of it.
 
 A port that counts only in a simulation says `"stand_in": true`, and a block with one is a block for hardware. Such an
 input takes what stands in for the pin on this computer: on a board it takes nothing, and blocks that only feed it are

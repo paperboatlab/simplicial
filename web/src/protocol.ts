@@ -696,7 +696,7 @@ export type RunSettings = {
   keep?: boolean;
   /** With `on`: the board's emulator runs the program in the board's place, on this computer. Nothing is sent, so there is no upload, and it has no real pins (`behind`). */
   emulated?: boolean;
-  /** What is behind the pins, for a flow with pin blocks on a station whose inputs and outputs are called like pins (D9, A0): absent, the station, a model of what they are wired to; real, a board's own pins. This computer has no real pins and a board doesn't run the model yet: either is refused. A flow without a pin block, or a station without such ports, takes no notice of it. */
+  /** What is behind the pins, for a flow with pin blocks on a station whose inputs and outputs are called like pins (D9, A0): absent, the station, a model of what they are wired to (a board's program then runs with it behind its pins, which stay off); real, a board's own pins. This computer has no real pins: real is refused there. A flow without a pin block, or a station without such ports, takes no notice of it. */
   behind?: "real";
   /** The run's solver options (#196); each left out keeps the station's. */
   solver_options?: {

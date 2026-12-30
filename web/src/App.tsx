@@ -177,7 +177,9 @@ import { useTargetWatch } from "./useTargetWatch.ts";
 import { overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
 import { useLeft } from "./useLeft.ts";
-import { solverOf } from "./runSettings.ts";
+import { changed, solverOf } from "./runSettings.ts";
+import { onPins } from "./behindPins.ts";
+import type { PinChoice } from "./BehindPins.tsx";
 import { SaveResultsDialog, type SaveResultsAsk } from "./SaveResultsDialog.tsx";
 import { savedText, whyNoResults, type ResultsChoice } from "./saveResults.ts";
 import { fidelity, runTakes } from "./runNotch.ts";
@@ -1871,7 +1873,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // Run on a waiting station started it: the flow, now open on it, runs
   // Upload: the board keeps the program and runs it alone
   const followed = boardState?.state === "running";
-  const cantUpload = well?.why || cantRun(underway && !followed);
+  // a flow with pins on its station has a choice of what is behind them, where there is a board to choose or one is named
+  const pinned = useMemo(
+    () => onPins(nodes, state.station, state.objects, state.blocks),
+    [nodes, state.station, state.objects, state.blocks],
+  );
+  const choosable = pinned && (state.targets.length > 0 || !!runSettings.on);
+  // with a model behind the pins every pin of the board stays off: there is nothing to leave on it
+  const model = choosable && runSettings.behind !== "real";
+  const cantUpload = well?.why || (model ? "only with the real pins" : cantRun(underway && !followed));
   const left = useLeft(boardState);
   const sendUpload = (controls?: Record<string, number>) => {
     setConfirming(null);
@@ -2431,11 +2441,20 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       onEnd: () => send({ type: "target.end", on: board.id, ...(runSettings.port ? { port: runSettings.port } : {}) }),
       onSettings: WITHOUT ? undefined : () => open("runSettings"),
     };
+  const pinChoice: PinChoice | undefined = choosable
+    ? {
+        targets: state.targets,
+        value: runSettings,
+        locked: underway ? "Stop the run first" : "",
+        onChange: (change) => setRun(changed({ ...runSettings, ...change }, state.runDefaults)),
+      }
+    : undefined;
   const notch = (
     <RunNotch
       run={going ?? state.run ?? null}
       running={underway}
       target={targetControls}
+      pins={pinChoice}
       person={state.person}
       whyNot={whyNot}
       onRun={run}
@@ -2759,7 +2778,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                               : undefined
                           }
                           locked={lock}
-                          board={targetOf(state.targets, runSettings.on)}
+                          // blocks that only feed stand-ins are no part of a board's program: with a model behind
+                          // its pins they run on this computer
+                          board={model ? undefined : targetOf(state.targets, runSettings.on)}
                           pinBoard={pinBoardOf(state.targets, runSettings.on)}
                           onLibrary={() => open("library")}
                           body={flowBody}
