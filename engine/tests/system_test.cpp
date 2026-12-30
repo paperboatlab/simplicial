@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -1015,4 +1016,82 @@ TEST_CASE(
   // the run's handle is gone with it
   const std::string down = "[]";
   CHECK(pb_page_keys(live_run, down.data(), down.size()) == PB_E_NOT_FOUND);
+}
+
+namespace {
+
+// A host that holds a board behind a page run's pins: at each step it writes twice what the program reads.
+struct BoardHost {
+  std::vector<double> times, read;
+  // > 0: the step it doesn't answer, as a host whose line is lost or whose run is stopped
+  std::size_t answers_until = 0;
+
+  static double step(void* user, int32_t run, int32_t input, double t) {
+    auto& h = *static_cast<BoardHost*>(user);
+    CHECK(input == PB_INPUT_BOARD);
+    double* values = pb_run_board(run);
+    if (!values) return 1;
+    h.times.push_back(t);
+    h.read.push_back(values[0]);
+    if (h.answers_until != 0 && h.times.size() == h.answers_until) return 1;
+    values[1] = 2 * values[0];
+    return 0;
+  }
+};
+
+const json kBehindPins = {{"nodes",
+                           {node("one", "constant", {{"value", 0.7}}),
+                            node("~board", "~board", {{"names", "r0"}, {"gives", "w0"}}), node("scope", "scope")}},
+                          {"edges", {wire("one", "y", "~board", "r0"), wire("~board", "w0", "scope", "a")}}};
+
+}  // namespace
+
+TEST_CASE("a model behind a board's pins: a page run takes each step of the board from its host (input -1)") {
+  Open open;
+  PageHost host;
+  host.install();
+  BoardHost board;
+  pb_set_host_input(&BoardHost::step, &board);
+  const int32_t page = pb_page_new(nullptr, 0, nullptr, 0);
+  REQUIRE(page > 0);
+
+  SECTION("the host is given what the program reads and fills what it writes, and the run isn't paced") {
+    // the step's values are there only while the host is asked for it
+    host.on_poll = [](int32_t run) -> int32_t {
+      CHECK(pb_run_board(run) == nullptr);
+      return 0;
+    };
+    const auto before = std::chrono::steady_clock::now();
+    REQUIRE(page_run(page, "run-b", kBehindPins, kSpring, {{"duration", 30}, {"dt", 1}}, true) == PB_OK);
+    CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(10));
+    REQUIRE(board.times.size() == 31);
+    CHECK(board.times[30] == 30.0);
+    REQUIRE(host.records.size() == 31);
+    for (std::size_t i = 0; i < board.read.size(); ++i) {
+      CHECK(board.read[i] == 0.7);
+      CHECK(host.records[i]["v"] == 2 * 0.7);
+    }
+  }
+  SECTION("a host that doesn't answer a step ends the run there: the line is lost") {
+    board.answers_until = 5;
+    CHECK(page_run(page, "run-b", kBehindPins, kSpring, {{"duration", 1}}) == PB_E_FAILED);
+    CHECK(board.times.size() == 5);
+    CHECK(host.records.size() == 4);
+    REQUIRE_FALSE(host.messages.empty());
+    CHECK(host.messages.back()["type"] == "run.finished");
+    CHECK(host.messages.back()["status"] == "failed");
+  }
+  SECTION("a stop while the module waits for a step ends the run as cancelled") {
+    board.answers_until = 5;
+    host.on_poll = [&](int32_t) -> int32_t { return board.times.size() >= 5 ? 1 : 0; };
+    CHECK(page_run(page, "run-b", kBehindPins, kSpring, {{"duration", 1}}) == PB_CANCELLED);
+    CHECK(board.times.size() == 5);
+    CHECK(host.records.size() == 4);
+    REQUIRE_FALSE(host.messages.empty());
+    CHECK(host.messages.back()["status"] == "cancelled");
+  }
+
+  CHECK(pb_page_free(page) == PB_OK);
+  pb_set_host_input(nullptr, nullptr);
+  pb_set_page_host(nullptr, nullptr, nullptr, nullptr);
 }
