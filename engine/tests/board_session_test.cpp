@@ -945,3 +945,26 @@ TEST_CASE("What an emulated board can't do is refused in one sentence") {
   rig.package.emulator = false;
   CHECK(refusal(rig.emulated_job()) == "the Mk2 has no emulator");
 }
+
+TEST_CASE("A station that is only described runs no model behind a board's pins, and is refused before a build") {
+  // the rig's station as a page that serves it from its module has it: its blocks from its catalog message alone
+  static tk::Registry ours = tk::builtins();
+  static const tk::Catalog described = tk::described_catalog(tk::catalog_message(*rig_station().catalog), ours);
+  static const core::Station spec{.engine = "rigs", .catalog = &described, .run = rig_station().run};
+  const auto refused = [](Rig& rig, core::BoardJob job) {
+    job.spec = &spec;
+    rig.session->start(std::move(job));
+    const json last = rig.done();
+    REQUIRE(last.contains("refused"));
+    CHECK(last["refused"]["why"] == "flow");
+    CHECK(rig.board->program_text().empty());  // nothing was built or sent
+    CHECK(rig.all("run.started").empty());
+    return last["refused"]["text"].get<std::string>();
+  };
+  ModelRig plugged;
+  CHECK(refused(plugged, plugged.model_job()) ==
+        "this station can't run its model behind a board's pins yet: choose Real pins");
+  EmulatedRig emulated;  // which has no real pins to choose
+  CHECK(refused(emulated, emulated.emulated_job()) == "this station can't run its model on an emulated board yet");
+  CHECK(emulated.lines == 0);
+}

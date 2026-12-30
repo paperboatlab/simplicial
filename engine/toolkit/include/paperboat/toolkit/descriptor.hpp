@@ -54,6 +54,8 @@ struct ObjectEntry {
 struct Catalog {
   std::string domain;
   std::filesystem::path dir;  // the descriptor's folder: "file" props are relative to it
+  // Made by described_catalog(): its station objects have no code, so a program can be written of it and no run made.
+  bool described = false;
   std::vector<CatalogEntry> entries;
   std::vector<ObjectEntry> objects;
   // Starters from the descriptor's optional [graph] and [station] tables, as the
