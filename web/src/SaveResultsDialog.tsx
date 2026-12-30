@@ -112,23 +112,23 @@ export function SaveResultsDialog({
   return (
     <>
       <Dialog
+        type="form"
         help={HELP["run-controls"]}
         title="Save results"
         focus='input[aria-label="Name"]'
         className="save-run"
-        wide
         onClose={() => !busy && onClose()}
         foot={why ? <span className="field-error">{why}</span> : undefined}
         actions={
           <>
+            <Key disabled={busy} onClick={onClose}>
+              Cancel
+            </Key>
             <span title={problem || undefined}>
               <Key kind="primary" disabled={!!problem || busy} onClick={() => void save()}>
                 Save
               </Key>
             </span>
-            <Key disabled={busy} onClick={onClose}>
-              Cancel
-            </Key>
           </>
         }
       >

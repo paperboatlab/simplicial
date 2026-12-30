@@ -81,12 +81,12 @@ export function RunSettingsDialog({
   const badStep = board ? stepRefusal(board, dt) : "";
   return (
     <Dialog
+      type="sheet"
       help={HELP["run-settings"]}
       title="Run settings"
       tags={[name]}
       className="run-settings"
       focus={first}
-      wide
       onClose={onClose}
       actions={
         <>
