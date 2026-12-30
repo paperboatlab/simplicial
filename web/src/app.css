@@ -179,23 +179,23 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .selection-dialog .sep { height: 16px; margin: 0 2px; }
 .selection-dialog .key.sm .pb-icon { width: 12px; height: 12px; }
 .selection-dialog .sel-tune[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) var(--tint), var(--surface-raised)); border-color: transparent; color: var(--accent-text); }
-/* Tune (TuneWindow.tsx): a window over the canvas, above the run's notch; the canvas is free around it. Its plots at the
-   left, the sliders and the table at the right; where the Flow is narrow, the sliders first and the plots under them.
-   What is between its head and its foot scrolls when there is no room */
+/* Tune (flow/TuneWindow.tsx), a floating window: what it holds, one under another; its plots at the left, the sliders
+   and the table at the right; where it is narrow, the sliders first and the plots under them. It first stands at the foot
+   of .tune-room, in its middle: over the run's notch, with the top of the Flow free above it. Commander's Flow is too
+   short for that, over the Board: there the room is the two together */
 .page-body:has(> .tune-room) { position: relative; }
-.tune-room { position: absolute; inset: 0; z-index: 6; pointer-events: none; container-type: size; display: flex; align-items: flex-end; justify-content: center; padding: 0 12px 64px; }
-/* Commander's Flow is too short for it, over the Board: its room is the two together */
+.tune-room { position: absolute; inset: 160px 12px 64px; visibility: hidden; pointer-events: none; }
 .win[data-mode="commander"] .commander-board-split:has(.tune-room) { position: relative; }
 .win[data-mode="commander"] .commander-pages :is(.pg, .panel, .page-body):has(.tune-room) { position: static; }
-.dialog.tune { pointer-events: auto; box-sizing: border-box; width: 720px; max-width: 100%; max-height: calc(100cqh - 160px); padding: 16px 18px; gap: 10px; font-size: var(--size-sm); overflow: hidden; }
-.dialog.tune > * { flex: none; }
+.tune .pb-float-body { padding: 12px var(--panel-pad); display: flex; flex-direction: column; gap: 10px; font-size: var(--size-sm); container-type: inline-size; }
+.tune .pb-float-body > * { flex: none; }
 .tune p { margin: 0; color: var(--text-muted); font-size: var(--size-sm); }
 .tune .tune-plant { display: flex; align-items: center; gap: var(--space-2); }
 .tune-plant > span { min-width: 0; overflow-wrap: anywhere; }
 .tune-plant .key { flex: none; }
 .tune-plant b { font: var(--size-xs) var(--font-mono); color: var(--text); }
-.dialog.tune > .tune-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; margin: 0 -18px; padding: 0 18px; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; }
-.dialog.tune.low > .tune-body { grid-template-columns: 220px; }
+.tune-body { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; }
+.tune.low .tune-body { grid-template-columns: 220px; }
 .tune-plots { min-width: 0; min-height: 336px; display: flex; flex-direction: column; gap: 4px; }
 .tune-plot { margin: 0; }
 .tune-plot + .tune-plot { margin-top: -18px; position: relative; } /* its name in the room of the blank labels above */
@@ -217,12 +217,10 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .tune-facts tr + tr > *, .tune-facts tbody:not(:first-child) tr > * { border-top: 1px solid var(--line); }
 .tune-notes { display: grid; gap: 2px; }
 .tune .tune-notes p { font-size: var(--size-2xs); }
-.tune-foot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
 .tune-gains { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 16px; font: var(--size-xs) var(--font-mono); color: var(--text-muted); }
 .tune-gains b { font-weight: 500; color: var(--text); }
 @container (max-width: 620px) {
-  .dialog.tune { max-height: calc(100cqh - 88px); }
-  .dialog.tune > .tune-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .tune-body, .tune.low .tune-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
   .tune-side { display: contents; }
   .tune-body .seg, .tune-side > p, .tune-facts, .tune-plots { grid-column: 1 / -1; }
   .tune-plots { order: 1; }
@@ -299,8 +297,7 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .board-cell > .missing-part { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1; margin: 0; display: flex; align-items: center; gap: var(--space-2); padding: 4px 8px; border-radius: var(--radius-sm); background: var(--surface-raised); border: 1px solid var(--line); font-size: var(--size-2xs); color: var(--text-muted); }
 .board-cell > .missing-part span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Choose a station: the stations found, one of the kit's PickRow each, then an address field */
-.stations-window { width: min(520px, 92vw); }
-.stations-list { min-height: 64px; max-height: 320px; overflow: auto; }
+.stations-list { flex: 1; min-height: 64px; overflow: auto; }
 .stations-note { padding: 8px 10px; font-size: var(--size-xs); color: var(--text-muted); }
 .stations-addr { display: flex; gap: var(--space-2); }
 .stations-addr .well { flex: 1; }
@@ -380,13 +377,14 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 /* The block library (flow/BlockLibrary.tsx, the Flow's Add block): the kit's toolkit list and block cards
    (@paperboatlab/ui/toolkits, as the Launcher's Toolkits page lists toolkits) in a dialog. While a card is dragged out,
    the library fades and lets the pointer through to the canvas. */
-.dialog.block-library { width: min(1080px, calc(100vw / var(--page-zoom, 1) - 32px)); height: min(700px, calc(100vh / var(--page-zoom, 1) - 64px)); padding-bottom: 0; }
+.dialog.finder.block-library > .dialog-body { padding: 14px 16px 0; }
 .lib-body { flex: 1; min-height: 0; display: flex; gap: 18px; }
 .lib-nav { flex: none; width: 232px; margin-bottom: 18px; border-radius: var(--radius-lg); background: var(--surface-sunken); overflow: auto; }
 .lib-nav .tk-list:not(:last-child) { padding-bottom: 2px; }  /* a list a shelf, one after another as one list's groups */
 .lib-nav .tk-list + .tk-list { padding-top: 0; }
 .lib-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .lib-cards { flex: 1; min-height: 0; overflow: auto; padding: 4px 2px 12px; margin-top: 8px; }
+.lib-cards .tk-grid { grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); }  /* three in a row in the window's 1000 px */
 /* a name is read whole: its tag goes under it when both don't fit, and a longer one wraps (mytools/level-controller) */
 .lib-cards .tk-block-name { flex-wrap: wrap; row-gap: 2px; }
 .lib-cards .tk-block-name b { white-space: normal; overflow-wrap: anywhere; }
@@ -401,9 +399,9 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 .dialog.run-settings .run-forever { order: -1; }  /* the wells stay in one column */
 .dialog.run-settings .unit { width: 1.5em; color: var(--text-muted); font: var(--size-2xs) var(--font-mono); }
 
-/* A group's parameters (its mask, #235): the dialog, and the headings and limits on the group's card */
-.dialog.mask-dialog { width: min(920px, 96vw); }
-.mask-grid { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: var(--space-4); min-height: 0; }
+/* A group's parameters (its mask, #235): the window's contents, and the headings and limits on the group's card */
+.mask-grid { display: grid; grid-template-columns: minmax(140px, 180px) minmax(0, 1fr); gap: var(--space-3); min-height: 0; }
+.mask-grid > section:not(.mask-inside) { overflow-x: auto; }
 @media (max-width: 700px) { .mask-grid { grid-template-columns: 1fr; } }
 .mask-inside { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); }
 .mask-inside h4 { margin: var(--space-2) 0 2px; font-size: var(--size-xs); }
