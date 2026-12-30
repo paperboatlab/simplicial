@@ -3,7 +3,7 @@
 // the group's card shows them as its fields. Changes apply as they are made, as on the canvas. Save as .pss writes the
 // group as a subsystem file, or lists what inside comes from outside it (Julix, the flow, a station object) with the
 // two ways out: expose it, or use its value.
-import { type Ask, AskDialog, Dialog, Key, Select } from "@paperboatlab/ui";
+import { type Ask, AskDialog, Dialog, Key, Select, SettingRow, SettingsSection } from "@paperboatlab/ui";
 import { freeName, inlineRef, isRef } from "@paperboatlab/ui/canvas";
 import { useRef, useState } from "react";
 import type { ParamDef, ParamValue, TargetDef, Variable, Variables } from "../protocol.ts";
@@ -197,25 +197,14 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, board, on
       tags={[group.data.kind]}
       className="mask-dialog"
       onClose={onClose}
-      actions={
-        <>
-          <Key onClick={onClose}>Close</Key>
-          {onSave && (
-            <>
-              <input
-                className="mask-path"
-                aria-label=".pss file, beside the flow"
-                value={path}
-                onChange={(e) => setPath(e.target.value)}
-              />
-              <span title={lock || "Write it as a subsystem file"}>
-                <Key kind="primary" disabled={!!lock || saving || !/\.pss$/.test(path)} onClick={() => void save()}>
-                  Save as .pss
-                </Key>
-              </span>
-            </>
-          )}
-        </>
+      mainKey={
+        onSave && (
+          <span title={lock || "Write it as a subsystem file"}>
+            <Key kind="primary" disabled={!!lock || saving || !/\.pss$/.test(path)} onClick={() => void save()}>
+              Save as .pss
+            </Key>
+          </span>
+        )
       }
     >
       {refused && (
@@ -386,6 +375,18 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, board, on
           </p>
         </section>
       </div>
+      {onSave && (
+        <SettingsSection>
+          <SettingRow label="File" hint="Beside the flow">
+            <input
+              className="mask-path"
+              aria-label=".pss file, beside the flow"
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+            />
+          </SettingRow>
+        </SettingsSection>
+      )}
     </Dialog>
   );
   return (
