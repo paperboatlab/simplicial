@@ -259,6 +259,10 @@ Graph prepare_graph(const json& saved, const toolkit::Catalog& catalog, StationO
     node.def = toolkit::in_form(node.entry->def, toolkit::form_of(node.entry->def, given));
     for (const auto& p : node.def.params) {
       if (p.is_number()) {
+        if (const auto it = given.find(p.id);
+            it != given.end() && !it->is_null() && !it->is_number() && !it->is_boolean())
+          throw GraphError(node.id, node.id + ": " + p.id + " takes one number" +
+                                        (type == "gain" ? ": multiply by a matrix with Matrix multiply" : ""));
         params[p.id] = number_param(given, p.id, p.default_value);  // a boolean reads as 1 or 0
       } else {
         text[p.id] = given.value(p.id, p.default_text);

@@ -453,10 +453,12 @@ std::optional<std::string> wire_mismatch(const PortDef& from, const PortDef& to)
   if (step_from != step_to) return "joins " + a_port(from.type) + " to " + a_port(to.type);
   // A broadcast port (an elementwise block's signal port) also takes, or gives, a vector.
   const auto vectorish = [](const PortDef& p) { return is_vector_type(p.type) || p.broadcast; };
-  const bool same_type = from.type == to.type || (vectorish(from) && vectorish(to));
+  // A list is a column where a matrix is asked. A matrix joins a number's input too: whether it is one number is a
+  // matter of its size, which the run sees.
+  const bool column = to.matrix && is_vector_type(from.type);
+  const bool same_type = column || from.type == to.type || (vectorish(from) && vectorish(to));
   if (!step_from && !same_type && from.type != "any" && to.type != "any")
     return "joins " + a_port(from.type) + " to " + a_port(to.type);
-  if (from.matrix && !to.matrix && to.type == "signal") return "joins a matrix to a number's input";
   if (vectorish(from) && vectorish(to)) return shape_mismatch(from, to, false);
   if (from.type == "points" && to.type == "points") return shape_mismatch(from, to, true);
   if (!from.unit.empty() && !to.unit.empty() && from.unit != to.unit)

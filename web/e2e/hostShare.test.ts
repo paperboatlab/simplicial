@@ -825,6 +825,13 @@ test("a share that ends while the host writes a note leaves it open", { skip, ti
   await node(host, "n").dblclick();
   const field = host.getByRole("textbox", { name: "Text of the note" });
   await host.keyboard.type("New");
+  // As on a slow computer: the canvas measures the blocks it is given some frames later, not before the next one.
+  await host.evaluate(() => {
+    const observe = ResizeObserver.prototype.observe;
+    ResizeObserver.prototype.observe = function (target, options) {
+      setTimeout(() => observe.call(this, target, options), 100);
+    };
+  });
   const release = await end();
   release();
   await waitFor("the field to take keys again", () => field.evaluate((f) => f.matches(":read-write")));

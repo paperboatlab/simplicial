@@ -24,7 +24,7 @@ At 0.235 V the display shows 23.5, in °C.
 
 ## Parameters
 
-- `k`: The number to multiply by. `-1` turns the sign, `0` stops the signal.
+- `k`: The number to multiply by. `-1` turns the sign, `0` stops the signal. To multiply by a matrix, take [[multiply]].
 
 ## Tips
 

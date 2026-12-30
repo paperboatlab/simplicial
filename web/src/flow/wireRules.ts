@@ -7,12 +7,17 @@ import { GHOST_IN, GHOST_OUT, splitHandle, STORY_DEF } from "./groups.ts";
 import type { BlockDef, Connectors, PortDef } from "../protocol.ts";
 import { isBlock, portDef, portsOf, portType, wireEnd, type FlowNode, type Wire } from "./flowModel.ts";
 
-/** Why output `from` may not join input `to`, if it may not: by type and unit, and a matrix joins no number's input. */
+/** Why output `from` may not join input `to`, if it may not: by type and unit. A list joins a matrix's input, as its
+ *  column, and a matrix a number's: the run refuses one that is no single number. The engine's wire_mismatch. */
 export function mismatch(from: PortDef, to: PortDef): string | null {
-  const bad = wireMismatch(from, to);
-  if (bad) return bad;
-  return from.matrix && !to.matrix && (to.type ?? "signal") === "signal" ? "joins a matrix to a number's input" : null;
+  if (to.matrix && (from.type === "numbers" || from.type === "vector")) return null;
+  return wireMismatch(from, to);
 }
+
+/** Whether the canvas may join them by itself (a block dropped on a wire or beside a port): where they join at all, and
+ *  no matrix goes to a number's input, since only the run sees whether it is one number. */
+export const joinsUnasked = (from: PortDef, to: PortDef) =>
+  !mismatch(from, to) && !(from.matrix && !to.matrix && (to.type ?? "signal") === "signal");
 
 /** A wire to or from a subsystem's dashed + port (GHOST_IN, GHOST_OUT): it adds a port. */
 export const isGhost = (c: Connection) => c.targetHandle === GHOST_IN || c.sourceHandle === GHOST_OUT;
