@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { onPins, realPinsNeed, runsOn, targetSays } from "../src/behindPins.ts";
+import { emulatorOf, onPins, placeOf, places, realPinsNeed, runsOn, targetSays } from "../src/behindPins.ts";
 import { fromGraph } from "../src/flow/flowGraph.ts";
 import type { FlowNode } from "../src/flow/flowModel.ts";
 import type { BlockDef, GraphNode, ObjectDef, ParamDef, Station, TargetDef } from "../src/protocol.ts";
@@ -69,18 +69,45 @@ test("the run controls say where the flow runs and what is behind its pins", () 
   assert.equal(targetSays({ on: uno.id }, uno), "Uno R3 · Model");
   assert.equal(targetSays({ on: uno.id, behind: "real" }, uno), "Uno R3 · Real pins");
   assert.equal(targetSays({ on: "uno/r3", behind: "real" }, undefined), "uno/r3 · Real pins");
+  assert.equal(targetSays({ on: uno.id, emulated: true }, uno), "Emulated Uno R3 · Model");
   assert.equal(realPinsNeed([uno]), "the Uno R3");
   assert.equal(realPinsNeed([uno, uno]), "a board");
 });
 
 test("another target starts with the model behind its pins and no port of the last one's", () => {
   const before = { on: "a", port: "/dev/x", behind: "real" as const, late: "stop" as const, keep: true, dt: 0.01 };
+  const kept = { late: "stop", keep: true, dt: 0.01, port: undefined, behind: undefined };
+  assert.deepEqual({ ...before, ...runsOn("b") }, { ...kept, on: "b", emulated: undefined });
+  // a board's emulator is its own place, with what a board keeps
+  assert.deepEqual({ ...before, ...runsOn(emulatorOf("b")) }, { ...kept, on: "b", emulated: true });
   assert.deepEqual(
-    { ...before, ...runsOn("b") },
-    { on: "b", port: undefined, behind: undefined, late: "stop", keep: true, dt: 0.01 },
+    { ...before, emulated: true, ...runsOn("") },
+    { ...kept, on: undefined, emulated: undefined, late: undefined, keep: undefined },
   );
-  assert.deepEqual(
-    { ...before, ...runsOn("") },
-    { on: undefined, port: undefined, behind: undefined, late: undefined, keep: undefined, dt: 0.01 },
-  );
+});
+
+test("Runs on has a row for the emulator of a board whose file has one, and keeps the flow's own place", () => {
+  const rover = { id: "rover/mk2", name: "Rover Mk2", emulator: true } as TargetDef;
+  const bare = { id: "rover/mk1", name: "Rover Mk1" } as TargetDef;
+  const named = (value: Parameters<typeof places>[1]) =>
+    places([rover, bare], value, (t) => t.name).map((p) => [p.value, p.label, p.meta]);
+  const rows = [
+    ["rover/mk2", "Rover Mk2", undefined],
+    [emulatorOf("rover/mk2"), "Emulated Rover Mk2", undefined],
+    ["rover/mk1", "Rover Mk1", undefined],
+  ];
+  assert.deepEqual(named({}), rows);
+  assert.deepEqual(named({ on: "rover/mk2", emulated: true }), rows);
+  assert.deepEqual(named({ on: "rover/mk1", emulated: true }), [
+    ...rows,
+    [emulatorOf("rover/mk1"), "Emulated Rover Mk1", "no emulator"],
+  ]);
+  assert.deepEqual(named({ on: "kit/board" }), [...rows, ["kit/board", "kit/board", "not installed"]]);
+  assert.deepEqual(named({ on: "kit/board", emulated: true }), [
+    ...rows,
+    [emulatorOf("kit/board"), "Emulated kit/board", "not installed"],
+  ]);
+  assert.equal(placeOf({}), "");
+  assert.equal(placeOf({ on: "rover/mk2" }), "rover/mk2");
+  assert.equal(placeOf({ on: "rover/mk2", emulated: true }), emulatorOf("rover/mk2"));
 });

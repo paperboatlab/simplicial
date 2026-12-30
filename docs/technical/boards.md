@@ -168,7 +168,7 @@ emulate = ["{rover-emu}/bin/rover-emu", "{image}", "{line}"]
 
 `{image}` is what `image` made. `{line}` is a terminal that stands for the board's serial port: the emulator runs the program with it as that port, and ends when it hangs up. What it prints when it quits goes to the Console.
 
-A run asks for it with `on`, the board, and `emulated`, `true`, in its run settings. Nothing is sent to a board, and there are no real pins. **Run settings** doesn't offer `emulated` yet.
+**Runs on** then lists your board a second time, under it, with **Emulated** before its name. In a flow's run settings that is `on`, the board, and `emulated`, `true`. Nothing is sent to a board, and there are no real pins.
 
 ## Test it
 

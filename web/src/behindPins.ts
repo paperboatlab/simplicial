@@ -32,16 +32,52 @@ export function onPins(nodes: FlowNode[], station: Station | null, objects: Obje
   });
 }
 
-/** What another target of a flow starts from: the model behind its pins and no port of the last one's, and this computer
- *  keeps nothing of a board's. */
-export const runsOn = (on: string): RunSettings =>
-  on
-    ? { on, behind: undefined, port: undefined }
-    : { on: undefined, behind: undefined, port: undefined, late: undefined, keep: undefined };
+/** What a board's emulator is called, after the board's name: "Emulated Uno". */
+export const emulatedName = (name: string) => `Emulated ${name}`;
+
+/** A board's emulator among the places a flow can run: no board's id has a colon. */
+const EMULATOR = "emulator:";
+export const emulatorOf = (on: string) => `${EMULATOR}${on}`;
+
+/** Where a flow runs, as Runs on names it: "" this computer, a board by its id, or that board's emulator. */
+export const placeOf = ({ on, emulated }: RunSettings) => (!on ? "" : emulated ? emulatorOf(on) : on);
+
+/** What a flow that runs somewhere else starts from: the model behind its pins and no port of the last one's, and this
+ *  computer keeps nothing of a board's. */
+export function runsOn(place: string): RunSettings {
+  const emulated = place.startsWith(EMULATOR);
+  const on = emulated ? place.slice(EMULATOR.length) : place;
+  const from = { on: on || undefined, emulated: emulated || undefined, behind: undefined, port: undefined };
+  return on ? from : { ...from, late: undefined, keep: undefined };
+}
+
+/** What Runs on offers after this computer: each board, with its emulator under it where its file has one, and then the
+ *  flow's own place where the station offers no such one, with why. `called`: what a board is called here. */
+export function places(targets: TargetDef[], value: RunSettings, called: (t: TargetDef) => string) {
+  const offered: { value: string; label: string; meta?: string }[] = targets.flatMap((t) => [
+    { value: t.id, label: called(t) },
+    ...(t.emulator ? [{ value: emulatorOf(t.id), label: emulatedName(called(t)) }] : []),
+  ]);
+  const now = placeOf(value);
+  if (now && !offered.some((o) => o.value === now)) {
+    // a board that no package here has, as the flow names it, or one without an emulator
+    const board = targets.find((t) => t.id === value.on);
+    const name = board ? called(board) : value.on!;
+    offered.push({
+      value: now,
+      label: value.emulated ? emulatedName(name) : name,
+      meta: board ? "no emulator" : "not installed",
+    });
+  }
+  return offered;
+}
 
 /** What the run controls call where the flow runs and what is behind its pins. */
-export const targetSays = ({ on, behind }: RunSettings, board: TargetDef | undefined) =>
-  on ? `${board?.short ?? on} · ${behind === "real" ? "Real pins" : "Model"}` : "Simulation";
+export function targetSays({ on, emulated, behind }: RunSettings, board: TargetDef | undefined) {
+  if (!on) return "Simulation";
+  const name = board?.short ?? on;
+  return `${emulated ? emulatedName(name) : name} · ${behind === "real" ? "Real pins" : "Model"}`;
+}
 
 /** What the real pins need, while the flow runs on this computer. */
 export const realPinsNeed = (targets: TargetDef[]) => (targets.length === 1 ? `the ${targets[0].short}` : "a board");

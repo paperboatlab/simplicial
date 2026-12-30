@@ -32,6 +32,7 @@ import { aheadOf, failureShown, fidelity, ownerOf, peekOf, stopsIn } from "./run
 import { changed } from "./runSettings.ts";
 import { BehindPins, type PinChoice } from "./BehindPins.tsx";
 import { realPinsNeed, targetSays } from "./behindPins.ts";
+import { inSentences } from "./target.ts";
 import { TargetWell, type TargetControls } from "./TargetWell.tsx";
 import { HELP } from "./docs.ts";
 
@@ -304,7 +305,7 @@ export function RunNotch(p: RunNotchProps) {
               // on a board it is a picture in a narrow window, beside another: its title says which it is, greyed too
               title={
                 target
-                  ? `Run: ${p.whyNot || `sends the flow to the ${target.def.short}, plots what it measures and takes new values (${describe("Ctrl R")})`}`
+                  ? `Run: ${p.whyNot || `${target.emulated ? "runs the flow on" : "sends the flow to"} the ${inSentences(target.def, target.emulated).short}, plots what it measures and takes new values (${describe("Ctrl R")})`}`
                   : p.whyNot || `Run (${describe("Ctrl R")})`
               }
               onClick={p.onRun}

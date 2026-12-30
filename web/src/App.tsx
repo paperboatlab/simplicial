@@ -172,7 +172,7 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { type Control, controlsOf } from "./uploadControls.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
-import { pinBoardOf, targetOf } from "./target.ts";
+import { emulatedState, pinBoardOf, targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
 import { overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
@@ -411,7 +411,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const station = state.stationView.visible !== false;
   const shownPage: Page = !station && page === "station" ? "flow" : page;
   const [runSettings, setRunSettings] = useState<RunSettings>({});
-  useTargetWatch(send, state.connection === "open", state.targets.length > 0, runSettings.on, runSettings.port);
+  useTargetWatch(
+    send,
+    state.connection === "open",
+    state.targets.length > 0,
+    runSettings.on,
+    runSettings.port,
+    runSettings.emulated,
+  );
   const [booted, setBooted] = useState(WITHOUT); // the splash has handed over (at once without a station)
   const [retrying, setRetrying] = useState(false); // the first try found no station
   useEffect(() => {
@@ -442,8 +449,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the board the flow is for, if its station lists it; a program on its way there is under way as a run is
   const board = targetOf(state.targets, runSettings.on);
   const target = GUEST ? withoutCommand(state.target) : state.target;
-  const boardState = board && target?.on === board.id ? target : null;
-  const well = board && wellOf(board, boardState, GUEST);
+  const emulated = !!board && !!runSettings.emulated;
+  const heard = board && target?.on === board.id ? target : null;
+  const boardState = useMemo(() => (emulated ? emulatedState(heard) : heard), [emulated, heard]);
+  const well = board && wellOf(board, boardState, GUEST, emulated);
   const underway = running || !!well?.busy;
   // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
   // restart ends the run, yours or another person's
@@ -2466,6 +2475,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const targetControls: TargetControls | undefined = board &&
     well && {
       def: board,
+      emulated,
       well,
       port: boardState?.port,
       live: followed,
@@ -2915,6 +2925,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                         state.target,
                         nodes,
                         runSettings.dt ?? state.runDefaults.dt ?? ENGINE.dt,
+                        runSettings.emulated,
                       )}
                       saveResults={{
                         why: resultsWhy,
@@ -3014,7 +3025,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             monitors={Object.keys(monitors)}
             flowPath={file?.path}
             fidelity={fidelity(runSettings, state.runDefaults)}
-            board={targetOf(state.targets, state.run.board ?? "")?.short ?? state.run.board}
+            board={
+              state.run.board &&
+              `${state.run.emulated ? "emulated " : ""}${targetOf(state.targets, state.run.board)?.short ?? state.run.board}`
+            }
             ask={resultsAsk}
             onSave={writeResults}
             onClose={() => setResultsAsk(null)}

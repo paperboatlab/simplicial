@@ -46,6 +46,8 @@ export type RunState = {
   duration?: number;
   /** The board that computed it, by its target's id (Save results… names it); absent: this computer did. */
   board?: string;
+  /** That board was an emulated one. */
+  emulated?: boolean;
   /** The speed the run took during it (run.speed, #219); absent: the one it started with. */
   speed?: number;
   /** Where the run was (wall clock, ms, and its own clock) when it took that speed: pacing goes on from there. */
@@ -626,8 +628,11 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
         startedAt: Date.now(),
         simTime: 0,
         duration: m.duration,
-        // a board's run starts while its program is on its way there; a computer's never does
-        ...(s.target && s.target.state !== "ready" ? { board: s.target.on } : {}),
+        // a board's run starts while its program is on its way there; a computer's never does. An emulated board is
+        // there on no port
+        ...(s.target && s.target.state !== "ready"
+          ? { board: s.target.on, ...(s.target.plugged && !s.target.port ? { emulated: true } : {}) }
+          : {}),
         ...(m.by ? { by: m.by } : {}),
         ...(m.flow === undefined ? {} : { outlives: true }),
       },

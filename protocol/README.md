@@ -353,7 +353,7 @@ flow's blocks at their pins. A flow says where it runs in its run settings: `on`
 absent: this computer), `port` (absent: the board that is found by itself), `late` (`count` or `stop`) and `keep`.
 A target whose file names an emulator of its chip says `emulator`. With `emulated` in the run settings, a run builds the
 program as for the board and starts that emulator in the board's place. Nothing is sent and nothing stays on it, so
-`target.upload` and `behind: "real"` are refused.
+`target.upload` and `behind: "real"` are refused, and the `target.state` of its job says `plugged` and names no `port`.
 In a flow with a pin block, where the station has inputs or outputs called like pins (`D9`, `A0`), each pin block is
 joined to the one that is called like its pin, and `behind` says what is behind the pins: absent, the station, a
 model of what they are wired to, and a board's program runs with it behind its pins, which stay off; `real`, a board's
