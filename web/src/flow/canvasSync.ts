@@ -1,7 +1,7 @@
 // The Flow canvas kept in step with the station: what it loads it with, unless the user changed the canvas
 // since this same station did; linked blocks that follow station objects; and wires that lost a block or a port.
 
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useNodesInitialized } from "@xyflow/react";
 import type { EngineState } from "../engine.ts";
 import { resolveBlocks, syncLinked, withoutLooseWires, type FlowNode, type Wire } from "./flowModel.ts";
@@ -78,10 +78,14 @@ export function useCanvasSync(
     setEdges((es) => withoutLooseWires(nodes, es));
   }, [nodes, setEdges]);
 
+  // What the canvas was last given, as state: it changes in the render that has those blocks on.
+  const [given, setGiven] = useState<{ loaded: EngineState["loaded"]; opened: number }>();
+
   // The station decides what the canvas opens with (graph.load), unless the user changed
   // the canvas since this same station loaded it: then the canvas stays, checked against the
   // (perhaps new) catalog, so a block that's gone shows as missing instead of vanishing.
   useEffect(() => {
+    setGiven({ loaded: state.loaded, opened: state.opened });
     if (live) return; // the live document owns the canvas across station reconnects
     const now = current.current;
     const r = loadCanvas(canvas.current, now, {
@@ -99,4 +103,7 @@ export function useCanvasSync(
     canvas.current = r.canvas;
     unfitted.current = r.nodes.length > 0; // an empty flow has nothing to fit, and the first block added stays put
   }, [state.loaded, state.opened, state.blocks, state.engine, setNodes, setEdges]);
+
+  /** Whether the canvas has what was last read: not in the render that has only just read it. */
+  return given?.loaded === state.loaded && given.opened === state.opened;
 }

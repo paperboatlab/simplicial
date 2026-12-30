@@ -25,6 +25,7 @@ export function UploadDialog({
   const upload = () => onUpload(values);
   return (
     <Dialog
+      type="form"
       help={HELP.upload}
       title="Upload"
       tags={[board]}
@@ -33,11 +34,10 @@ export function UploadDialog({
       onClose={onClose}
       actions={
         <>
-          <span className="grow" />
+          <Key onClick={onClose}>Cancel</Key>
           <Key kind="primary" onClick={upload}>
             Upload
           </Key>
-          <Key onClick={onClose}>Cancel</Key>
         </>
       }
     >

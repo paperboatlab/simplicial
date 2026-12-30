@@ -594,6 +594,11 @@ bool check_smoke(StationCheck& c) {
 
   if (!smoke_res.ok()) return c.fail(step, why_failed(smoke_res, "smoke test"));
   fs::remove(log_path, ec);  // a failed check's stays, to be read
+  std::istringstream printed(smoke_res.stdout_text);
+  for (std::string line; std::getline(printed, line);) {
+    if (line.ends_with('\r')) line.pop_back();
+    if (line.starts_with("warn  ")) c.res.warnings.push_back("starter run: " + line.substr(6));
+  }
 
   step.ok = true;
   step.message = "protocol smoke test passed on port " + std::to_string(smoke_port);

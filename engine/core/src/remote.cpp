@@ -529,7 +529,8 @@ class StartupEvents {
     if (id != runtime_ && !id.starts_with(runtime_ + "@")) return;
     if (name == "runtime.pulling") say("Paperboat is downloading its image", "runtime:" + id);
     else if (name == "runtime.pulled") say(kStarting, "runtime:" + id);
-    else if (name == "runtime.started") say(kStarting, "connecting");
+    // its container runs, and the runtime in it hasn't answered yet: still its start, until its file loads
+    else if (name == "runtime.started") say(kStarting, "runtime:" + id);
   }
 
   void say(const std::string& doing, const std::string& stage) {

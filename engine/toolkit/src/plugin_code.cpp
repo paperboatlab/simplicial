@@ -81,6 +81,7 @@ class Noting final : public Code {
   std::string time() override { return mark('T'); }
   std::string into() override { return mark('I'); }
   std::string sampling() override { return integrates_ ? mark('a') : std::string(); }
+  void over_line(std::string_view param, std::string_view port) override { note({"over_line", param, port}); }
 
  private:
   // Its place among the notes, for a mark that means what the host got for it.
@@ -178,6 +179,7 @@ void write_code(const json& notes, Code& block) {
       if (i >= block.states()) unreadable();
       block.state_starts(i, text(note, 2));
     } else if (what == "setup") block.setup(text(note, 1));
+    else if (what == "over_line") block.over_line(name(note, 1), name(note, 2));
     else unreadable();
     got.push_back(std::move(gave));
   }

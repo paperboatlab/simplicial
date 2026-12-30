@@ -20,9 +20,9 @@ An input without a wire reads 0. A Sum with one of its two wires missing passes 
 
 The ports of a [[guides/write/write-a-step-flow|step flow]] are different: a wire between them carries no value, but says which block has its turn next.
 
-A wire joins two ports of the same kind. Numbers and vectors go together, and the port of a Display takes any value. When both ports have a unit, the units have to match as well. The canvas refuses a wire that doesn't fit and says why, for example *carries N into a port in rad* or *joins a matrix to a number's input*.
+A wire joins two ports of the same kind. Numbers and vectors go together, a list goes into a matrix's input as a column, and the port of a Display takes any value. A matrix of 1 by 1 is its number at an input that takes a number. When both ports have a unit, the units have to match as well. The canvas refuses a wire that doesn't fit and says why, for example *carries N into a port in rad* or *joins a text port to a signal port*.
 
-Some outputs can give any kind of value, so only the run shows what comes. When a text or a matrix reaches an input that takes a number, the run stops and names the block, the input and the value. The text `7` is a text too: [[reference/blocks/base/to_number|To number]] makes a number of it.
+Some outputs can give any kind of value, so only the run shows what comes. When a text, or a matrix larger than 1 by 1, reaches an input that takes a number, the run stops and names the block, the input and what reached it. The text `7` is a text too: [[reference/blocks/base/to_number|To number]] makes a number of it.
 
 ## Several signals on one wire
 

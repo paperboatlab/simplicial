@@ -549,7 +549,8 @@ std::unique_ptr<Executor> default_executor(const Graph& graph, const RunSettings
 class SteppedRun {
  public:
   SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit,
-             const json& settings = nullptr, const json& variables = nullptr, Records records = nullptr);
+             const json& settings = nullptr, const json& variables = nullptr, Records records = nullptr,
+             KeysNow keys = nullptr, VariablesNow tune = nullptr);
   ~SteppedRun();
   SteppedRun(const SteppedRun&) = delete;
   SteppedRun& operator=(const SteppedRun&) = delete;

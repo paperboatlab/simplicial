@@ -99,6 +99,9 @@ class Code {
   // The flag that is true once a step and false where the solver asks in between, for a block that samples: it moves
   // on only then. Empty in a program that integrates nothing, where every line runs once a step.
   virtual std::string sampling() = 0;
+  // A block for hardware says what travels over the line when a model is behind the pins: its value at `port` is what
+  // the program reads or writes on the pin that setting `param` names. One that says nothing can't run with a model.
+  virtual void over_line(std::string_view param, std::string_view port) = 0;
 };
 
 // `x` as a float literal of C++: 1.0f, 1e-07f, INFINITY.
