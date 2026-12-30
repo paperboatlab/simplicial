@@ -4,8 +4,9 @@
 // install one), a search over names, descriptions, ports, params and packages' words. A card says the block's name, kind, what it does
 // and its ports. Click or Enter adds it to the Flow (as quick add does), or drag it onto the canvas (cardDrop.ts plans
 // the drop). Arrows move between cards; Esc closes. Quick add (/) stays the fast way at the cursor. The Subsystems
-// shelf has the .pss files packages installed (paperboat#259, #282), a card each under the package's name
-// (mytools/tank): click or Enter places a copy of it, or drag it onto the canvas.
+// shelf has the .pss files of the open hub or folder (#243), a card each by its path (lib/tank), placed as a link to
+// the file, and those packages installed (paperboat#259, #282), a card each under the package's name (mytools/tank),
+// placed as a copy. Click or Enter places one, or drag it onto the canvas.
 import { composing, Dialog, DialogList, DialogWork, Icon, Key, Panel, Tag } from "@paperboatlab/ui";
 import {
   BlockCard,
@@ -63,14 +64,14 @@ export function BlockLibrary({
   /** The palette: the catalog's blocks, linked ones left out. */
   blocks: BlockDef[];
   toolkits: ToolkitStatus[];
-  /** The Subsystems shelf: the .pss files packages installed. */
+  /** The Subsystems shelf: the .pss files of the open hub or folder, and those packages installed. */
   subsystems?: SubsystemCard[];
   /** What packages are called and found by. */
   names: PackageNames;
   /** How many of each type the Flow has. */
   used: Record<string, number>;
   onAdd: (def: BlockDef) => void;
-  /** A package's subsystem picked: placed as a copy. */
+  /** A subsystem picked. */
   onPlace?: (card: SubsystemCard) => void;
   onClose: () => void;
   /** Run › Toolkits…, from a toolkit not installed. */
@@ -149,16 +150,17 @@ export function BlockLibrary({
   });
   const pssCard = (c: SubsystemCard, i: number) => (
     <BlockCard
-      key={c.id}
+      key={c.path ?? `package ${c.id}`} // a folder mytools and a package mytools may both have a tank
       name={c.id}
       kind={c.pss.kind}
       description={c.note}
       ports={c.ports}
       portsTitle={`Inputs → outputs: ${c.ports}`}
+      note={c.needs ? `needs ${c.needs}` : undefined}
       plate={<Icon name="a-flow" />}
       selected={i === at}
       data-i={i}
-      title={`${c.id}: click to place a copy of it, or drag onto the canvas`}
+      title={`${c.path ?? c.id}: click to place ${c.path === undefined ? "a copy of it" : "it"}, or drag onto the canvas`}
       onMouseMove={() => i !== at && setSel(i)}
       onClick={() => pick(c)}
       {...drag(c, c.id)}
