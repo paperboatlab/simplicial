@@ -83,6 +83,7 @@ void claim(StartingStation start, int pid) {
   start.started_at_ms = 0;
   start.error.clear();
   start.missing.clear();
+  start.port_taken = false;
   StationManager::claim_start_record(start);
 }
 

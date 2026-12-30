@@ -30,14 +30,13 @@
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/write_failure.hpp"
 #include "rig.hpp"
+#include "test_port.hpp"
 
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 namespace {
-
-int test_port() { return 22000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900); }
 
 // The status line the server answers a GET of `path` with, asked as `host` ("" when nothing answers).
 std::string status_of(int port, const std::string& path, const std::string& host) {

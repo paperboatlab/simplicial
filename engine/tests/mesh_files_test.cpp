@@ -23,6 +23,7 @@
 #include "paperboat/toolkit/registry.hpp"
 #include "paperboat/toolkit/scene.hpp"
 #include "paperboat/toolkit/station.hpp"
+#include "test_port.hpp"
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
@@ -51,7 +52,7 @@ json station_with(const std::string& file) {
 // A station in a folder of its own, served, whose part is `meshes/arm.stl`.
 struct Served {
   fs::path dir = fs::temp_directory_path() / ("pb_mesh_files_" + std::to_string(::getpid()));
-  int port = 23000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  int port = test_port();
   tk::Registry registry = tk::builtins();  // the catalog points at its templates
   tk::Catalog catalog;
   core::Station station;

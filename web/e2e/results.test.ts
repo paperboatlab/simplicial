@@ -1,7 +1,7 @@
 // End to end: Save results (simplicial#466, the results format's stage 11). A flow on the scratchpad with a Scope and
 // a Display, its Board layout saved before stage 11 with the Scope's settings in it (a 2 s window, no grid, input b
 // hidden): the Scope keeps them; its cursors, zoom tool and trigger work on the Board; Run › Save results (Ctrl Alt S)
-// writes every monitor's results into the folder; the Scope's ⋯ › Export › Save results… writes its own monitor's,
+// writes every monitor's results into the folder; the Scope's More › Export › Save results… writes its own monitor's,
 // over the time it shows, without the flow's variables and the station's props. Each file is read back by the kit's
 // reader (web/scripts/results-read.ts --json).
 import assert from "node:assert/strict";
@@ -60,6 +60,9 @@ function readBack(file: string): Read {
 }
 
 const SCOPE = `document.querySelector(".pg-board figure.scope")`;
+/** The Scope's More, and the trigger's settings: popovers, out of the figure in the page. */
+const MORE = `document.querySelector('.pb-plot-pop[aria-label="More"]')`;
+const TRIGGER = `document.querySelector('.pb-plot-pop[aria-label="Trigger"]')`;
 /** The Scope's plot with the run drawn to its end (`end` s): a run says done before the plot is there, and the plot is
  *  made before the samples are in it. */
 const drawn = (end: number) =>
@@ -107,20 +110,22 @@ test("Save results: the run's results saved and read back; the Scope's settings,
     await until("the Scope's plot of the run", drawn(FLOW.run.duration));
 
     // the layout's Scope settings, read as they were saved: input b hidden, no grid, a 2 s window
-    await until("the Scope's legend", `${SCOPE}.querySelector(".scope-legend .scope-entry")`);
-    assert.equal(await run<number>(`${SCOPE}.querySelectorAll(".scope-legend .scope-entry.off").length`), 1);
-    await click(".pg-board .scope-keys button", "⋯");
-    await until("the Scope's ⋯", `document.querySelector(".scope-pop")`);
-    assert.equal(await run<string>(`document.querySelector('.scope-pop input[type="number"]').value`), "2");
+    await until("the Scope's signals", `${SCOPE}.querySelector(".pb-plot-signals .pb-plot-signal")`);
     assert.equal(
-      await run<boolean>(
-        `[...document.querySelectorAll(".scope-pop label")].find((l) => l.textContent.trim() === "grid").querySelector("input").checked`,
-      ),
-      false,
+      await run<number>(`${SCOPE}.querySelectorAll('.pb-plot-signals .pb-plot-signal[aria-pressed="false"]').length`),
+      1,
+    );
+    assert.equal(await run<string>(`${SCOPE}.querySelector(".pb-plot-span").textContent.trim()`), "Last 2 s");
+    await click(".pg-board .pb-plot-morekey");
+    await until("the Scope's More", MORE);
+    assert.equal(
+      await run<string>(`${MORE}.querySelector('[role="switch"][aria-label="Grid"]').getAttribute("aria-checked")`),
+      "false",
     );
     // its Export is the kit's, with Save results… in place of the plot's Results items
     const items = await run<string[]>(
-      `[...document.querySelectorAll(".scope-pop .opt")].map((b) => b.textContent.trim())`,
+      `[...${MORE}.querySelectorAll('[aria-label="Export"] .menu-item')].map((b) =>
+        [b.querySelector("span").textContent.trim(), b.querySelector("kbd")?.textContent].filter(Boolean).join(" "))`,
     );
     const mac = shortcutModifier().key === "Meta";
     for (const item of [
@@ -135,8 +140,8 @@ test("Save results: the run's results saved and read back; the Scope's settings,
       items.some((i) => i.startsWith("Results")),
       false,
     );
-    await click(".pg-board .scope-keys button", "⋯");
-    await until("the Scope's ⋯ closed", `!document.querySelector(".scope-pop")`);
+    await click(".pg-board .pb-plot-morekey");
+    await until("the Scope's More closed", `!${MORE}`);
 
     // the Scope on the Board: C its cursors and readout, Z the zoom tool (Esc back), T its trigger
     const press = async (key: string, code: string, vk: number) => {
@@ -151,29 +156,17 @@ test("Save results: the run's results saved and read back; the Scope's settings,
     await until("the zoom tool", `${SCOPE}.querySelector(".scope-plot.tool-zoom")`);
     await press("Escape", "Escape", 27);
     await until("back to pan", `!${SCOPE}.querySelector(".scope-plot.tool-zoom")`);
-    // the trigger key, or (a narrow caption folds it) ⋯'s trigger: on or not
-    const triggerKey = `[...${SCOPE}.querySelectorAll(".scope-keys button")].find((b) => b.textContent.trim() === "trigger")`;
-    const triggerOn = async () => {
-      if (await run<boolean>(`!!${triggerKey}`))
-        return run<boolean>(`${triggerKey}.getAttribute("aria-pressed") === "true"`);
-      await click(".pg-board .scope-keys button", "⋯");
-      await until("the Scope's ⋯", `document.querySelector(".scope-pop")`);
-      const on = await run<boolean>(
-        `[...document.querySelectorAll(".scope-pop .opt")].find((b) => b.textContent.trim() === "trigger").classList.contains("on")`,
-      );
-      await click(".pg-board .scope-keys button", "⋯");
-      await until("the Scope's ⋯ closed", `!document.querySelector(".scope-pop")`);
-      return on;
-    };
+    // the bar's chip says the trigger is on (a narrow bar hides the chip and keeps it in the page)
+    const triggerOn = () => run<boolean>(`!!${SCOPE}.querySelector(".pb-plot-trigger")`);
     const triggerMenu = async () => {
       await press("t", "KeyT", 84);
-      await until("the trigger's menu", `document.querySelector('.scope-pop[aria-label="Trigger"]')`);
+      await until("the trigger's menu", TRIGGER);
     };
     await triggerMenu();
-    await click(".scope-pop .opt", "rising");
+    await click('.pb-plot-pop[aria-label="Trigger"] [role="radio"]', "Rising");
     await waitFor("the trigger on", () => triggerOn());
-    if (!(await run<boolean>(`!!document.querySelector('.scope-pop[aria-label="Trigger"]')`))) await triggerMenu();
-    await click(".scope-pop .opt", "No trigger");
+    if (!(await run<boolean>(`!!${TRIGGER}`))) await triggerMenu();
+    await click('.pb-plot-pop[aria-label="Trigger"] [role="radio"]', "Off");
     await waitFor("the trigger off", async () => !(await triggerOn()));
 
     // Run › Save results (Ctrl Alt S): every monitor, the whole run, into the folder
@@ -201,7 +194,7 @@ test("Save results: the run's results saved and read back; the Scope's settings,
     );
     assert.ok(all.rows > 10, `every sample (${all.rows} rows)`);
 
-    // the Scope's ⋯ › Export › Save results…, zoomed in: its monitor, the time it shows, no variables or props
+    // the Scope's More › Export › Save results…, zoomed in: its monitor, the time it shows, no variables or props
     const box = await run<{ x: number; y: number; w: number; h: number }>(
       `(() => { const r = ${SCOPE}.querySelector(".u-over").getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`,
     );
@@ -213,9 +206,9 @@ test("Save results: the run's results saved and read back; the Scope's settings,
       deltaY: -200,
       modifiers: CTRL,
     });
-    await click(".pg-board .scope-keys button", "⋯");
-    await until("the Scope's ⋯", `document.querySelector(".scope-pop")`);
-    await click(".scope-pop .opt", "Save results…");
+    await click(".pg-board .pb-plot-morekey");
+    await until("the Scope's More", MORE);
+    await click(".pb-plot-pop .menu-item", "Save results…");
     await until("Save results", `document.querySelector(".save-run")`);
     assert.equal(await checked(page, "Every monitor"), false);
     assert.deepEqual(
@@ -492,9 +485,9 @@ test("Save results: a range with no sample and a read-only folder are said, and 
         modifiers: CTRL,
       });
       await page.settled();
-      await click(".pg-board .scope-keys button", "⋯");
-      await until("the Scope's ⋯", `document.querySelector(".scope-pop")`);
-      await click(".scope-pop .opt", "Save results…");
+      await click(".pg-board .pb-plot-morekey");
+      await until("the Scope's More", MORE);
+      await click(".pb-plot-pop .menu-item", "Save results…");
       await until("Save results", DIALOG);
       const [from, to] = (await run<string>(`${rangeRow}.textContent`)).split(/ – | s/).map(Number);
       between = Math.ceil(from) > to;

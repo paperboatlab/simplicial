@@ -8,16 +8,16 @@ import path from "node:path";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
 import { missing, removeTemp, STATION, tempDir } from "./harness.ts";
-import { hubCli, Services, waitFor } from "./stationFixture.ts";
+import { hubCli, listening, portTaker, Services, waitFor } from "./stationFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
 const HUB = "Furuta Lab";
 
-/** The station's folder at `dir`, and a hub when `hub` is its name. */
-function stationFolder(dir: string, hub?: string) {
+/** The station's folder at `dir`, run by `run`, and a hub when `hub` is its name. */
+function stationFolder(dir: string, hub?: string, run = STATION) {
   const files = {
     "CMakeLists.txt": "",
-    "station.toml": `[station]\nformat = 0\nname = "scratchpad"\nversion = "0.1.0"\nlanguage = "cpp"\nrun = ${JSON.stringify(STATION)}\n`,
+    "station.toml": `[station]\nformat = 0\nname = "scratchpad"\nversion = "0.1.0"\nlanguage = "cpp"\nrun = ${JSON.stringify(run)}\n`,
     ...(hub ? { ".paperboat/hub.toml": `schema = 3\nid = "furuta"\nname = "${hub}"\n` } : {}),
   };
   for (const [name, text] of Object.entries(files)) {
@@ -81,6 +81,43 @@ for (const kind of ["folder", "hub"] as const)
       removeTemp(tmp);
     }
   });
+
+// Another program takes the port as the station they started gets there: the start the window makes again is theirs too,
+// so a station that is never started by itself starts, with no second key.
+test("a person's start whose port was taken is made again as theirs", {
+  skip: missing,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("station-port-taken");
+  const sv = new Services();
+  const dir = path.join(tmp, "scratchpad");
+  const { host, lost, end } = portTaker(tmp, STATION);
+  stationFolder(dir, undefined, host);
+  const env = sv.env(tmp, hubCli(tmp, []));
+  let web = 0;
+  try {
+    web = await sv.server(dir, env);
+    const page = await (await sv.open(tmp)).newPage();
+    const asked = starts(page);
+    await page.goto(`http://127.0.0.1:${web}/`);
+    const note = page.locator(".toast").filter({ hasText: "scratchpad waits for you to start it" });
+    await note.getByRole("button", { name: "Start station" }).click();
+    await page.getByRole("region", { name: /the station$/ }).waitFor({ timeout: 60_000 });
+    const port = Number(new URL(stationOf(page)).port);
+    sv.hostPorts.add(port); // named scratchpad, which the end leaves running
+    assert.notEqual(port, lost(), "on another port than the one taken");
+    assert.deepEqual(
+      asked.map((url) => /asked=1/.test(url)),
+      [false, true, true],
+      "looked at, started by them, and started again as theirs",
+    );
+    assert.ok(await listening(lost()), "the program that took the port stays");
+  } finally {
+    end();
+    await sv.end(`http://127.0.0.1:${web}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
 
 test("Open folder… on a station's folder says that it waits; a station deeper in the folder is only one of its files", {
   skip: missing,
