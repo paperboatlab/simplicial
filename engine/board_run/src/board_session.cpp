@@ -356,6 +356,9 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
 
   Program program;
   const bool model = behind_model(job);
+  // where a station is only described, nothing would stand behind the pins: its objects compute nothing
+  if (model && job.spec->catalog->described)
+    throw BoardRefusal("flow", "this station can't run its model behind a board's pins yet: choose Real pins");
   std::string kept;  // the sketch that is kept beside the flow: the one with the real pins behind it
   if (job.kind == BoardJob::Kind::end) {
     program.sketch = kept = kNothing;
