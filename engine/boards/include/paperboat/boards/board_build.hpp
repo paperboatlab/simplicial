@@ -60,6 +60,11 @@ void send_board(const toolkit::Target& target, const BoardTools& tools, const st
                 const std::string& port, const BoardLog& log, std::stop_token stop = {},
                 const std::function<void(double)>& sent = {});
 
+// Runs the target's emulator with the program at `image` and the line at `line` (open_line) until `stop`, or until the
+// line hangs up. What it said is for the Console if it ends by itself.
+void emulate_board(const toolkit::Target& target, const BoardTools& tools, const std::filesystem::path& image,
+                   const std::string& line, const BoardLog& log, std::stop_token stop);
+
 // Keep the sketch: writes <beside>/<name>/<name>.ino with the library and `own`, `name` made from the flow's, and
 // returns the .ino's path. It writes into no folder but one it wrote, and over no sketch a person has changed since:
 // refuses "flow".

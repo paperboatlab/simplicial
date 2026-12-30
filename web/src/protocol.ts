@@ -247,6 +247,8 @@ export type TargetDef = {
     })[];
   };
   picture?: TargetPicture;
+  /** The board's file names an emulator of its chip: a run may have it in the board's place (RunSettings.emulated). */
+  emulator?: boolean;
 };
 
 /** A board as the page draws it (targets/<name>.toml [picture]), in the page's own colours: x to the right and y down, from the board's top left corner. Absent from a target: it has no picture. */
@@ -692,6 +694,8 @@ export type RunSettings = {
   late?: "count" | "stop";
   /** On a board, the program that is written is also kept beside the flow file. */
   keep?: boolean;
+  /** With `on`: the board's emulator runs the program in the board's place, on this computer. Nothing is sent, so there is no upload, and it has no real pins (`behind`). */
+  emulated?: boolean;
   /** What is behind the pins, for a flow with pin blocks on a station whose inputs and outputs are called like pins (D9, A0): absent, the station, a model of what they are wired to; real, a board's own pins. This computer has no real pins and a board doesn't run the model yet: either is refused. A flow without a pin block, or a station without such ports, takes no notice of it. */
   behind?: "real";
   /** The run's solver options (#196); each left out keeps the station's. */

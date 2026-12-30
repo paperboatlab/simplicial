@@ -14,7 +14,8 @@ const SEL = {
   slot: ".pg-board .board-grid > .board-slot",
   grid: ".pg-board .board-grid",
   arrangeBar: ".pg-board .board-arrange",
-  name: "figcaption b",
+  // a tall Scope writes its name in the plot's row, not in the card's caption
+  name: "figcaption b, .pb-plot-name",
 };
 const CTRL = 2;
 const KEY = "paperboat.board:scratchpad";

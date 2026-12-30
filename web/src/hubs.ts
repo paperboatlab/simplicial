@@ -137,27 +137,29 @@ export const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).repl
 // Shared servers may be temporarily unreachable. Keep the kit's server ID guard, but
 // use a logical key so a network outage doesn't trigger the local port shutdown probe.
 export const PAGE_SERVER = GUEST ? `hub:${APP_BASE}` : "/";
-// Somebody the host takes out of the shared hub is told by Paperboat's answer to every request of theirs from then on:
-// 401, {gone: {by}} (paperboat-ui#822). A guest's page asks every second (presence.ts), so it hears at once; from then
-// on the window answers for the host's computer, which is asked nothing more.
-let takenBy: string | undefined;
-const waiting = new Set<(by: string) => void>();
-/** Who took this guest out of the hub, once somebody has. */
-export const takenOutBy = () => takenBy;
-/** Calls `on` with who took this guest out of the hub, once somebody has. */
-export function onTakenOut(on: (by: string) => void) {
-  if (takenBy !== undefined) on(takenBy);
+// A guest's page whose sign-in is over is answered 401 by Paperboat to every request from then on, with {gone: {by}} where
+// the host took them out (paperboat-ui#822). A guest's page asks every second (presence.ts), so it hears at once; from
+// then on the window answers for the host's computer, which is asked nothing more.
+/** Why a guest is out of the hub. `by`: who took them out; none where the sign-in only ended. */
+export type Out = { by?: string };
+let out: Out | undefined;
+const waiting = new Set<(out: Out) => void>();
+/** Whether this guest is out of the hub. */
+export const isOut = () => out !== undefined;
+/** Calls `on` once this guest is out of the hub. */
+export function onOut(on: (out: Out) => void) {
+  if (out) on(out);
   waiting.add(on);
   return () => void waiting.delete(on);
 }
 async function served(url: string, init?: RequestInit): Promise<Response> {
-  if (takenBy !== undefined) return new Response(hubGoneWords(takenBy).join(" "), { status: 401 });
+  if (out) return new Response(out.by === undefined ? "Access ended" : hubGoneWords(out.by).join(" "), { status: 401 });
   return heardOut(await serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER));
 }
 
-/** An answer as it came, after what it says of a guest who was taken out. */
+/** An answer as it came, after what it says of a guest who is out of the hub. */
 async function heardOut(r: Response): Promise<Response> {
-  if (GUEST && r.status === 401 && takenBy === undefined) {
+  if (GUEST && r.status === 401 && !out) {
     const by = goneBy(
       r.status,
       await r
@@ -165,9 +167,9 @@ async function heardOut(r: Response): Promise<Response> {
         .json()
         .catch(() => null),
     );
-    if (by !== undefined && takenBy === undefined) {
-      takenBy = by;
-      for (const on of waiting) on(by);
+    if (!out) {
+      out = { by };
+      for (const on of waiting) on(out);
     }
   }
   return r;
@@ -211,9 +213,13 @@ const PART = 2 * 1024 * 1024;
 export async function addDropped(r: Root, path: string, file: File | null, job: Parameters<DropWrite>[2]) {
   const url = `/__paperboat/hub/add${q(r, path)}`;
   if (serverReplaced(PAGE_SERVER)) throw new Error("another server answers here now");
-  const answer = file
-    ? await heardOut(await sendInParts(appUrl(url), file, { ...job, part: PART, headers: { "X-Paperboat-Page": "1" } }))
-    : await served(`${url}&dir=1`, page());
+  // a guest who is out of the hub sends no file: served() answers for the host's computer
+  const answer =
+    file && !out
+      ? await heardOut(
+          await sendInParts(appUrl(url), file, { ...job, part: PART, headers: { "X-Paperboat-Page": "1" } }),
+        )
+      : await served(file ? url : `${url}&dir=1`, page());
   if (!answer.ok) throw Object.assign(await refusal(answer), { reason: answer.status === 412 ? "taken" : "refused" });
   return (await answer.json()) as { path: string; expect?: Stamp };
 }
@@ -672,6 +678,8 @@ export type Status = {
   waits?: boolean;
   /** Failed for these optional toolkits, not installed: the wait screen offers to install them. */
   missing?: string[];
+  /** "failed" because another program had the port by the time the station wanted it: it is started again. */
+  port_taken?: boolean;
 };
 /** A running station. Shared guests get only active hub stations and the scratchpad, with package identities;
  *  desktop keeps the existing local list. */
