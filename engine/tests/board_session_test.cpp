@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -14,11 +16,14 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <paperboat/pbr/results.hpp>
 
 #include "fake_board.hpp"
 #include "flow_run.hpp"
+#include "motor_rig.hpp"
+#include "paperboat/core/run.hpp"
 #include "paperboat/board_run/board_session.hpp"
 #include "paperboat/core/results.hpp"
 
@@ -700,4 +705,145 @@ TEST_CASE("What ends a run on the board is said") {
     CHECK(last["refused"]["why"] == "lost");
     CHECK(rig.all("run.finished").back()["status"] == "failed");
   }
+}
+
+namespace {
+
+const core::Station& rig_station() {
+  static const tk::Registry registry = [] {
+    tk::Registry r = tk::builtins();
+    motor_rig::add(r);
+    return r;
+  }();
+  static const tk::Catalog catalog = tk::load_descriptor(
+      "domain = \"rigs\"\nimport = [\"base\", \"math\", \"signal\", \"board\", \"pins\"]\n", registry);
+  static const core::Station s{
+      .engine = "rigs", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.2, .real_time = false}};
+  return s;
+}
+
+const json kRigObjects = {{"objects", {{{"id", "rig"}, {"type", "motor_rig"}}}}};
+
+// A P controller of the shaft's speed, all on pins, with a Scope on what it reads.
+json rig_flow() {
+  return {{"nodes",
+           {node("want", "constant", {{"value", 40}}), node("sum", "sum", {{"signs", "+-"}}),
+            node("gain", "gain", {{"k", 0.01}}), node("pwm", "pwm_out", {{"pin", "D9"}}),
+            node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}}), node("dial", "analog_in", {{"pin", "A0"}}),
+            node("scope", "scope", {{"inputs", 3}})}},
+          {"edges",
+           {wire("want.y", "sum.a"), wire("shaft.speed", "sum.b"), wire("sum.y", "gain.u"), wire("gain.y", "pwm.u"),
+            wire("shaft.speed", "scope.a"), wire("dial.y", "scope.b"), wire("shaft.angle", "scope.c")}},
+          {"flow", "signal"}};
+}
+
+// What rig_flow()'s program does, on the stand-in board: the duty from the speed at the encoder's B, and its Scope.
+fake_board::Board::Step p_controller(const std::map<std::string, float>& pins) {
+  const float speed = pins.at("D3");
+  return {.written = {std::clamp(0.01f * (40.0f - speed), 0.0f, 1.0f)},
+          .signals = {speed, pins.at("A0"), pins.at("D2")}};
+}
+
+// The samples of each signal: "scope.a".
+std::map<std::string, std::vector<double>> samples(const std::vector<json>& messages) {
+  std::map<std::string, std::vector<double>> out;
+  for (const json& m : messages)
+    out[m.at("node").get<std::string>() + "." + m.value("port", "in")].push_back(m.at("v").get<double>());
+  return out;
+}
+
+struct ModelRig : Rig {
+  ModelRig() {
+    package.rig_pins = true;
+    board->program_step = p_controller;
+  }
+  core::BoardJob model_job() {
+    core::BoardJob out = job(core::BoardJob::Kind::run, rig_flow());
+    out.station = kRigObjects;
+    out.spec = &rig_station();
+    out.settings = rig_station().run;
+    return out;
+  }
+};
+
+}  // namespace
+
+TEST_CASE(
+    "A run with a model behind the pins steps the model and the board in turn, and shows what a simulation does") {
+  std::vector<json> simulated;
+  const core::Emit kept = [&](const json& m) {
+    if (m.value("type", "") == "signal") simulated.push_back(m);
+  };
+  REQUIRE(core::run("sim", rig_flow(), kRigObjects, rig_station(), kept, [] { return tk::KeySet{}; }, {}) == "done");
+
+  ModelRig rig;
+  json recorded;  // the settings its results keep
+  rig.written = [&](const std::string&, json settings) { recorded = std::move(settings); };
+  core::BoardJob job = rig.model_job();
+  job.settings.solver = "rk45";  // the model is computed here, with the flow's own solver
+  job.settings.keep = true;
+  job.beside = rig.package.flows;
+  job.name = "rig";
+  rig.session->start(job);
+  const json last = rig.done();
+  CHECK_FALSE(last.contains("refused"));
+  CHECK(recorded["solver"] == "rk45");
+  CHECK(recorded["on"] == job.on);
+  CHECK_FALSE(recorded.contains("behind"));
+  const std::vector<json> finished = rig.all("run.finished"), started = rig.all("run.started");
+  REQUIRE(started.size() == 1);
+  CHECK(started[0]["run"] == "run-7");
+  CHECK(started[0]["duration"] == 0.2);
+  REQUIRE(finished.size() == 1);
+  CHECK(finished[0]["status"] == "done");
+
+  const auto board = samples(rig.all("signal")), here = samples(simulated);
+  for (const char* port : {"scope.a", "scope.b", "scope.c"}) {
+    REQUIRE(board.at(port).size() == here.at(port).size());
+    for (std::size_t i = 0; i < here.at(port).size(); ++i) {
+      INFO(port << " " << i);
+      CHECK_THAT(board.at(port)[i], Catch::Matchers::WithinAbs(here.at(port)[i], 1e-4));
+    }
+  }
+  CHECK(board.at("scope.a").back() > 10);  // the loop closes: the shaft turns
+
+  std::lock_guard lock(rig.board->mutex);
+  // before go, one that waits for the board, twenty that time the line and one that says how the steps go; then a set
+  // of values a step
+  const std::vector<std::uint32_t>& steps = rig.board->pin_steps;
+  REQUIRE(steps.size() >= 43);
+  CHECK(std::ranges::count(steps, 0u) >= 23);
+  for (std::uint32_t k = 1; k <= 20; ++k) CHECK(std::ranges::find(steps, k) != steps.end());
+  CHECK(rig.board->goes == 1);
+  CHECK(rig.board->stops == 1);
+  CHECK(rig.board->program_text().find("simplicial_pins[] = {3, ") != std::string::npos);
+  // the sketch kept beside the flow is the one that runs by itself, with the real pins behind it
+  std::ifstream beside(rig.package.flows / "rig" / "rig.ino");
+  const std::string sketch(std::istreambuf_iterator<char>(beside), {});
+  CHECK(sketch.find("void loop()") != std::string::npos);
+  CHECK(sketch.find("simplicial_pins[]") == std::string::npos);
+}
+
+TEST_CASE("A library without the lines for a model behind the pins is said to need its package's update") {
+  ModelRig rig;
+  rig.board->says_pins = false;
+  rig.session->start(rig.model_job());
+  const json last = rig.done();
+  REQUIRE(last.contains("refused"));
+  CHECK(last["refused"]["why"] == "package");
+  CHECK(last["refused"]["text"] ==
+        "the library of blocks-for-rover/mk2 can't run a model behind its pins: update the package");
+  CHECK(rig.all("run.started").empty());
+}
+
+TEST_CASE("A board that stops in the middle of a run with a model ends it, and says why") {
+  ModelRig rig;
+  rig.board->ends_at = 5;
+  rig.session->start(rig.model_job());
+  const json last = rig.done();
+  REQUIRE(last.contains("refused"));
+  CHECK(last["refused"]["why"] == "stopped");
+  const std::vector<json> finished = rig.all("run.finished");
+  REQUIRE(finished.size() == 1);
+  CHECK(finished[0]["status"] == "failed");
 }

@@ -5,10 +5,12 @@
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -16,6 +18,10 @@
 #include <paperboat/trash/trash.hpp>
 
 #include "http.hpp"
+
+namespace paperboat::pbr {
+class ServiceAnswer;
+}
 
 namespace paperboat::core::web {
 
@@ -63,6 +69,8 @@ struct Ask {
   std::string cli;
   fs::path root;
   GatewayContext gateway;
+  // Set when a page's socket asks for the results service's events: the service's answer goes here
+  std::shared_ptr<paperboat::pbr::ServiceAnswer>* events = nullptr;
 };
 enum class Match { exact, prefix };  // the path itself, or any path that starts with it
 // What a request must be before its route sees it, beyond this computer's own (every request is): page, nothing more;
@@ -79,10 +87,24 @@ struct Route {
 
 // The answer of the first route in `table` that takes `path`, after its guard; nullptr when none takes it.
 ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& path, const ix::HttpRequestPtr& request,
-                           const std::string& remote, const GatewayContext& gateway = {});
+                           const std::string& remote, const GatewayContext& gateway = {},
+                           std::shared_ptr<paperboat::pbr::ServiceAnswer>* events = nullptr);
 
 // The results service for the page (pbr_routes.cpp), of the server that listens on `port`.
 Route pbr_route(int port);
+// Its event stream, which a page reads over a socket: held as a request, it would keep one of the six connections a
+// browser has to this address.
+inline constexpr std::string_view kPbrEvents = "/__paperboat/pbr/events";
+// The events on a page's socket, as the service writes them, until either end.
+class EventRelay {
+ public:
+  EventRelay(std::shared_ptr<paperboat::pbr::ServiceAnswer> events, std::shared_ptr<ix::WebSocket> page);
+  ~EventRelay();
+
+ private:
+  std::shared_ptr<paperboat::pbr::ServiceAnswer> events_;
+  std::thread reader_;
+};
 
 // The routes for hubs, folders, examples, packages and stations (hub_routes.cpp), and the subjects some of them hand
 // on to, each with routes of its own under its path.

@@ -117,10 +117,63 @@ TEST_CASE("pin blocks find the station's ports of their names, as if they were w
   REQUIRE(wired.status == "done");
   CHECK(joined.warnings.empty());
   CHECK(joined.seen.at("scope.a").back() > 10);  // the loop closes through the rig: the shaft turns
+  CHECK(wired.warnings.empty());  // a wire that comes from the station itself stays, and nothing is said of it
   for (const char* port : {"scope.a", "scope.b", "scope.c"}) CHECK(joined.seen.at(port) == wired.seen.at(port));
 }
 
-TEST_CASE("a flow with the station's block on the canvas is joined the same, and a wire of the flow's own wins") {
+TEST_CASE("the station takes the place of what a flow wired to a stand-in, and one line says which pins") {
+  // the flow as it runs alone: a motor of its own behind D9 and D2, and a constant behind A0
+  json alone = controller();
+  alone["nodes"].push_back(node("motor", "gain", {{"k", 3}}));
+  alone["nodes"].push_back(node("reading", "constant", {{"value", 0.7}}));
+  for (const auto& [from, to] : Wires{{"want.y", "motor.u"}, {"motor.y", "shaft.sim"}, {"reading.y", "dial.sim"}})
+    alone["edges"].push_back(flow({}, {{from, to}})["edges"][0]);
+  const Ran own = run(alone, station_of({}));
+  REQUIRE(own.status == "done");
+  CHECK(own.seen.at("scope.b").back() == 0.7);
+
+  const Ran joined = run(alone), plain = run(controller());
+  REQUIRE(joined.status == "done");
+  CHECK(joined.warnings ==
+        std::vector<std::string>{"D2, A0 come from the station, not from the inputs of shaft, dial"});
+  for (const char* port : {"scope.a", "scope.b", "scope.c"}) CHECK(joined.seen.at(port) == plain.seen.at(port));
+
+  // one pin, one block
+  json one = controller();
+  one["nodes"].push_back(node("reading", "constant", {{"value", 0.7}}));
+  one["edges"].push_back(flow({}, {{"reading.y", "dial.sim"}})["edges"][0]);
+  CHECK(run(one).warnings == std::vector<std::string>{"A0 comes from the station, not from dial's input"});
+
+  // a pin the station lacks keeps what the flow wired to it, with nothing said
+  const json other = flow({node("dial", "analog_in", {{"pin", "A5"}}), node("reading", "constant", {{"value", 0.7}}),
+                           node("pwm", "pwm_out", {{"pin", "D9"}}), kScope},
+                          {{"reading.y", "dial.sim"}, {"reading.y", "pwm.u"}, {"dial.y", "scope.a"}});
+  const Ran kept = run(other);
+  REQUIRE(kept.status == "done");
+  CHECK(kept.warnings.empty());
+  CHECK(kept.seen.at("scope.a").back() == 0.7);
+}
+
+TEST_CASE("a wire into a stand-in that brings the station's own signal stays, through the flow's blocks too") {
+  json graph = controller();
+  graph["nodes"].push_back(node("rig", "motor_rig"));
+  graph["nodes"].push_back(node("twice", "gain", {{"k", 2}}));
+  for (const auto& [from, to] : Wires{{"rig.A0", "twice.u"}, {"twice.y", "dial.sim"}})
+    graph["edges"].push_back(flow({}, {{from, to}})["edges"][0]);
+  const Ran ran = run(graph), plain = run(controller());
+  REQUIRE(ran.status == "done");
+  CHECK(ran.warnings.empty());
+  CHECK(ran.seen.at("scope.b").back() == 2 * plain.seen.at("scope.b").back());
+
+  // but what a pin block gives is its pin's: a motor of the flow's own behind the drive makes way, although the drive
+  // is given the station's signal
+  const json behind = flow({node("rig", "motor_rig"), node("pwm", "pwm_out", {{"pin", "D9"}}),
+                            node("motor", "gain", {{"k", 3}}), node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}})},
+                           {{"rig.pushed", "pwm.u"}, {"pwm.sim", "motor.u"}, {"motor.y", "shaft.sim"}});
+  CHECK(run(behind).warnings == std::vector<std::string>{"D2 comes from the station, not from shaft's input"});
+}
+
+TEST_CASE("a flow with the station's block on the canvas is joined the same, and a wire of the flow's into it wins") {
   // the block is there and nothing is wired to it
   json placed = controller();
   placed["nodes"].push_back(node("rig", "motor_rig"));

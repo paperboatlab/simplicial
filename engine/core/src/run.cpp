@@ -1,5 +1,7 @@
 #include "paperboat/core/run.hpp"
 
+#include "paperboat/core/board_step.hpp"
+
 #include "paperboat/core/executor.hpp"
 
 #include "measuring.hpp"
@@ -301,7 +303,7 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     objects_ = make_station(station_json, *spec_.catalog);
     // A program has the board's pins behind it and a run here the station: the other way round can't be had (yet).
     if ((settings_.behind == "real") != real_pins_ && has_pin_ports(graph_json, *spec_.catalog, objects_)) {
-      fail("", real_pins_ ? "the model behind the pins can't run on a board yet: choose Real pins"
+      fail("", real_pins_ ? "a program that runs by itself has the real pins behind it: choose Real pins"
                           : "this computer has no real pins: run the flow on a board, or choose Model");
       finish("failed");
       return false;
@@ -396,6 +398,15 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
             (std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
              (text == n.text.end() || text->second.empty() || text->second == "auto")));
   });
+  // A step of the board takes what it reads and gives what it writes once: no loop through it can be solved.
+  for (const auto& [first, loop] : g_.loops)
+    if (std::ranges::find(loop.blocks, kBoardType) != loop.blocks.end()) {
+      fail("",
+           "the model passes what the flow writes on a pin straight to what it reads on one, with no step between: "
+           "put a state there (a Transfer function, an Integrator or a Delay)");
+      finish("failed");
+      return false;
+    }
   try {
     sample_times();
   } catch (const GraphError& err) {
@@ -3154,7 +3165,7 @@ struct SolverDefaults {
 }  // namespace
 
 SteppedRun::SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit,
-                       const json& settings, const json& variables, Records records) {
+                       const json& settings, const json& variables, Records records, KeysNow keys, VariablesNow tune) {
   try {
     settings_ = with_overrides(spec.run, settings);
   } catch (const std::invalid_argument& err) {  // as core::run reports it
@@ -3167,8 +3178,8 @@ SteppedRun::SteppedRun(std::string id, const json& graph, const json& station, c
   settings_.real_time = false;  // the host keeps real time
   settings_.speed = 0;
   const SolverDefaults defaults(settings_);
-  run_ = std::make_unique<Run>(std::move(id), spec, settings_, std::move(emit), nullptr, std::stop_token{}, nullptr,
-                               nullptr, nullptr, std::move(records));
+  run_ = std::make_unique<Run>(std::move(id), spec, settings_, std::move(emit), std::move(keys), std::stop_token{},
+                               std::move(tune), nullptr, nullptr, std::move(records));
   if (!run_->start(graph, station, variables)) {
     status_ = "failed";
     return;
