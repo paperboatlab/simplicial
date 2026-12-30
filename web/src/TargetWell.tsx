@@ -31,14 +31,23 @@ const art = (
   </svg>
 );
 
-export function TargetWell({ time, ...p }: TargetControls & { /** The run's time, s. */ time: number }) {
+/** A flow with pins on its station: the board's name says what is behind them too, and opens the two choices. */
+export type PinsName = { says: string; real: boolean; open: boolean; onToggle: () => void };
+
+export function TargetWell({
+  time,
+  pins,
+  ...p
+}: TargetControls & { /** The run's time, s. */ time: number; pins?: PinsName }) {
   const { def, well } = p;
   return (
     <NotchWell
       art={art}
-      name={def.short}
-      title={`${def.name}${p.port ? ` on ${p.port}` : ""}. Opens the target in Run settings`}
-      onOpen={p.onSettings}
+      name={pins?.says ?? def.short}
+      title={`${def.name}${p.port ? ` on ${p.port}` : ""}. Opens ${pins ? "where the flow runs and what is behind its pins" : "the target in Run settings"}`}
+      onOpen={pins?.onToggle ?? p.onSettings}
+      expanded={pins?.open}
+      className={pins?.real ? "is-real-pins" : undefined}
       state={well.state}
       says={<span className="target-says">{p.live ? <NotchTime value={time.toFixed(1)} unit="s" /> : well.says}</span>}
       progress={well.progress}
