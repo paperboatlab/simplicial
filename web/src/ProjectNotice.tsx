@@ -12,7 +12,8 @@ export function ProjectNotice({ notice: n, onClose }: { notice: Notice; onClose:
   };
   return (
     <Dialog
-      type={n.looked ? "sheet" : "question"}
+      // a list wants a sheet's width, and four keys don't fit a question's on one row
+      type={n.looked ? "sheet" : n.actions.length > 3 ? "form" : "question"}
       help={HELP["flow-station"]}
       title={n.title}
       wait
