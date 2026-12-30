@@ -951,8 +951,15 @@ TEST_CASE("A station that is only described runs no model behind a board's pins,
   static tk::Registry ours = tk::builtins();
   static const tk::Catalog described = tk::described_catalog(tk::catalog_message(*rig_station().catalog), ours);
   static const core::Station spec{.engine = "rigs", .catalog = &described, .run = rig_station().run};
-  const auto refused = [](Rig& rig, core::BoardJob job) {
-    job.spec = &spec;
+  // ... and as a host has it whose module was built before it could run the model
+  static const tk::Catalog old = [] {
+    tk::Catalog out = tk::described_catalog(tk::catalog_message(*rig_station().catalog), ours);
+    out.behind_pins = tk::BehindPins::export_again;
+    return out;
+  }();
+  static const core::Station exported_before{.engine = "rigs", .catalog = &old, .run = rig_station().run};
+  const auto refused = [](Rig& rig, core::BoardJob job, const core::Station& of) {
+    job.spec = &of;
     rig.session->start(std::move(job));
     const json last = rig.done();
     REQUIRE(last.contains("refused"));
@@ -962,9 +969,16 @@ TEST_CASE("A station that is only described runs no model behind a board's pins,
     return last["refused"]["text"].get<std::string>();
   };
   ModelRig plugged;
-  CHECK(refused(plugged, plugged.model_job()) ==
+  CHECK(refused(plugged, plugged.model_job(), spec) ==
         "this station can't run its model behind a board's pins yet: choose Real pins");
   EmulatedRig emulated;  // which has no real pins to choose
-  CHECK(refused(emulated, emulated.emulated_job()) == "this station can't run its model on an emulated board yet");
+  CHECK(refused(emulated, emulated.emulated_job(), spec) ==
+        "this station can't run its model on an emulated board yet");
   CHECK(emulated.lines == 0);
+  ModelRig again;
+  CHECK(refused(again, again.model_job(), exported_before) ==
+        "export this station again to run its model behind a board's pins, or choose Real pins");
+  EmulatedRig emulated_again;
+  CHECK(refused(emulated_again, emulated_again.emulated_job(), exported_before) ==
+        "export this station again to run its model on an emulated board");
 }

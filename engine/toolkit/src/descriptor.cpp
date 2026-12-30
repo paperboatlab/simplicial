@@ -1450,7 +1450,7 @@ const Template* template_of(const Registry& registry, const std::string& package
 
 Catalog described_catalog(std::string_view message, Registry& registry) {
   Catalog out;
-  out.described = true;
+  out.behind_pins = BehindPins::none;
   try {
     const json said = json::parse(message);
     // what the registry lacks first: adding one moves the templates it has
