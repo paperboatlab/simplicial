@@ -635,6 +635,7 @@ test("a rename reaches the station objects, Ctrl Z takes it back, and what one u
       source: `window.__refused = []; window.WebSocket = class extends WebSocket {
         constructor(...a) {
           super(...a);
+          if (!this.url.includes("localhost:${app.station}")) return; // the page's other sockets aren't JSON
           this.addEventListener("message", (e) => {
             if (typeof e.data !== "string") return;
             const m = JSON.parse(e.data);
