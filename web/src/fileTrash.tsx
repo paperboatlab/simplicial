@@ -3,12 +3,19 @@
 // Restore, Delete forever and Empty trash. The page's server does each (hubs.ts trashIn). The open flow is saved before it
 // goes, and closes; a run of it goes on. Undo opens it again.
 import { HelpScope, type MenuEntry, type useToasts } from "@paperboatlab/ui";
-import { editUndoLabels, fileStepMenu, TrashDialog, trashMenuItem, useFileHistory } from "@paperboatlab/ui/files";
+import {
+  editUndoLabels,
+  fileStepMenu,
+  TrashDialog,
+  type TreeDrops,
+  trashMenuItem,
+  useFileHistory,
+} from "@paperboatlab/ui/files";
 import { baseName, tilde, under, type Workspace } from "@paperboatlab/ui/workspace";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { HELP } from "./docs.ts";
-import { rootOf, trashIn, type TrashList } from "./hubs.ts";
+import { addDropped, rootOf, trashIn, type TrashList } from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
 import { usePage } from "./state/page.tsx";
 
@@ -148,6 +155,14 @@ export function useFileTrash({
   return {
     /** Another number: the files are to be listed again. */
     version,
+    /** Files and folders dropped on the tree from outside are copied in; an example takes none. */
+    drops:
+      root &&
+      ({
+        history: steps,
+        write: (path, file, job) => addDropped(root, path, file, job),
+        added: again,
+      } satisfies TreeDrops),
     /** What Files' tree does. */
     actions: bin && {
       onDelete: (e: { path: string }) => void remove(e.path),

@@ -6,6 +6,7 @@ import "./app.css";
 import { ReactFlowProvider } from "@xyflow/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { keepPage } from "@paperboatlab/ui/files";
 import { loadSettings } from "@paperboatlab/ui/workspace";
 import { App } from "./App.tsx";
 import { installedParts } from "./board/toolkits.ts";
@@ -13,6 +14,7 @@ import { settingsIO } from "./hubs.ts";
 import { PageProvider } from "./state/page.tsx";
 
 document.documentElement.dataset.app = "simplicial";
+keepPage(); // a file dropped where nothing takes it never leaves the page for that file
 // the settings first (theme, size: the first frame has them), and the installed toolkits' parts (the Board draws
 // with what they register, #400), then the app
 void Promise.all([loadSettings(settingsIO), installedParts]).then(([settings]) =>

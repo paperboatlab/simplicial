@@ -200,6 +200,7 @@ export function useHubFiles({
         onOpen={openHubFile}
         menu={filesMenu}
         actions={trash.actions}
+        drops={trash.drops}
         more={trash.more}
         version={trash.version}
         onSelect={(c) => setChosenFiles(c.filter((e) => e.kind === "file").map((e) => e.path))}
