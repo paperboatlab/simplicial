@@ -117,6 +117,10 @@ test("Tune opens three ways on the present gains; Apply writes them and one Ctrl
   // from the bar: nothing has moved, so there is nothing to apply
   await fromBar(a);
   await slider(a, "Speed").waitFor();
+  await waitFor("the block and its bar stand over the window", async () => {
+    const [over, window] = await Promise.all([a.locator(".selection-dialog").boundingBox(), tune(a).boundingBox()]);
+    return !!over && !!window && over.y + over.height <= window.y;
+  });
   assert.equal(await gains(a), "kp 0.4\nki 0.8");
   assert.equal(await tuned(a, "Phase margin"), "43°");
   assert.ok(await apply(a).isDisabled());
@@ -604,7 +608,7 @@ test("an example's PID can be tuned, and there is no Apply", { skip: missing, ti
   assert.match(await tune(a).locator(".tune-notes").innerText(), /read-only/);
 });
 
-test("in a narrow window it fits the Flow, with a plant of many terms", {
+test("in a narrow window it fits the window, with a plant of many terms", {
   skip: missing,
   timeout: 120_000,
 }, async (t) => {
@@ -625,13 +629,13 @@ test("in a narrow window it fits the Flow, with a plant of many terms", {
     await a.waitForTimeout(400);
     const box = await tune(a).evaluate((e) => {
       const own = e.getBoundingClientRect(),
-        room = e.closest(".page-body")!.getBoundingClientRect();
+        room = new DOMRect(0, 0, innerWidth, innerHeight);
       const line = e.querySelector(".tune-plant > span")!;
       return {
         inside: own.left >= room.left && own.right <= room.right && own.top >= room.top && own.bottom <= room.bottom,
         spill: [e, line].map((x) => x.scrollWidth - x.clientWidth),
         // what a person sets and presses is in sight at once
-        shown: [...e.querySelectorAll(".pb-slider, .tune-foot .key")].map((x) => {
+        shown: [...e.querySelectorAll(".pb-slider, .dialog-actions .key")].map((x) => {
           const at = x.getBoundingClientRect(),
             hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
           return !!hit && e.contains(hit) && at.bottom <= own.bottom;
@@ -664,7 +668,7 @@ test("in Commander, where the Flow is short, both plots are seen whole", {
     await slider(a, "Speed").waitFor();
     await a.waitForTimeout(400);
     const seen = await tune(a).evaluate((e) => {
-      const body = e.querySelector(".tune-body")!.getBoundingClientRect();
+      const body = e.querySelector(".pb-float-body")!.getBoundingClientRect();
       return [...e.querySelectorAll(".tune-plot")].map((x) => {
         const at = x.getBoundingClientRect();
         // a few pixels of the lower one's blank foot may be under the fold

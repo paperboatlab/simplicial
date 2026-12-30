@@ -171,7 +171,7 @@ test("kalman offers the control package, installs it and adds the block", {
     await inBoth(app, "search-kalman-offer");
     assert.match(await js<string>(`document.querySelector(".dialog p").textContent`), /control 0\.3\.1/);
     const [before] = told;
-    await js(`document.querySelector(".dialog-actions button").click()`);
+    await js(`document.querySelector(".dialog-actions button.primary").click()`);
     await waitFor("the install", () => s.asked().includes("package install control@0.3.1"));
     await until("the block on the flow", `${NODES}.some((id) => id.startsWith("kalman"))`, 60_000);
     assert.equal((await js<string[]>(NODES)).length, 3, "one of it, and the flow's own blocks");
