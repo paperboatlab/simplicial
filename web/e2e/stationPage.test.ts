@@ -209,7 +209,7 @@ test("with a hub, the page lists the package's flows newest first, and Choose a 
     // in a hub, Open .pst… is the hub's picker over its stations
     const picker = page.getByRole("dialog", { name: "Open a station" });
     await picker.locator(".file-row, [role=treeitem]").filter({ hasText: "tiny.pst" }).first().waitFor();
-    await picker.getByRole("button", { name: "Cancel" }).click();
+    await picker.getByRole("button", { name: "Close", exact: true }).click();
     await choose.getByRole("button", { name: "Cancel" }).click();
     // and the page's own Open .pst… is the same function
     await region.getByRole("button", { name: "Open .pst…" }).click();
@@ -555,14 +555,14 @@ test("Save as in a hub never replaces a flow that came in while its picker was o
     await listed();
     await dialog.getByLabel("File name").fill("rotor-check.psf");
     await key("Replace").waitFor();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
 
     // a picker that has no list yet says Save: not a word about the flow, so it is not replaced either
     await page.reload();
     await page.locator(".pg-flow").waitFor();
     await page.keyboard.press(shortcut("s"));
     await listed();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     let answer = () => {};
     const held = new Promise<void>((done) => (answer = done));
     await page.route("**/__paperboat/hub/files*", async (route) => {

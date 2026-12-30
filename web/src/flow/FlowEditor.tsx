@@ -11,6 +11,7 @@ import {
   useCanvasWires,
   WireEdge,
 } from "@paperboatlab/ui/canvas";
+import { pageZoom } from "@paperboatlab/ui";
 import {
   Background,
   BackgroundVariant,
@@ -500,7 +501,11 @@ export function FlowEditor({
     remove: (edge) => void deleteElements({ edges: [{ id: edge.id }] }),
   });
   const box = wrap.current?.getBoundingClientRect();
-  const rel = (x: number, y: number) => ({ x: x - (box?.left ?? 0), y: y - (box?.top ?? 0) });
+  // a point of the window as a place in the canvas's box, which stands in the page's own px (kit theme/scale.ts)
+  const rel = (x: number, y: number) => ({
+    x: (x - (box?.left ?? 0)) / pageZoom(),
+    y: (y - (box?.top ?? 0)) / pageZoom(),
+  });
   const editable = !lock;
   // React Flow hands these to every block: one that is new at a render draws them all again, at each move of a drag. So
   // they stay the same from one render to the next, and new overview colours come only with what a run said

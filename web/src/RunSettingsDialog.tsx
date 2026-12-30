@@ -88,16 +88,12 @@ export function RunSettingsDialog({
       className="run-settings"
       focus={first}
       onClose={onClose}
-      actions={
-        <>
-          <span title={own ? "Back to the station's defaults" : "Nothing differs from the station's"}>
-            <Key kind="quiet" disabled={!own} onClick={() => onChange({})}>
-              Reset to the station's
-            </Key>
-          </span>
-          <span className="grow" />
-          <Key onClick={onClose}>Close</Key>
-        </>
+      quietKey={
+        <span title={own ? "Back to the station's defaults" : "Nothing differs from the station's"}>
+          <Key size="sm" kind="quiet" disabled={!own} onClick={() => onChange({})}>
+            Reset to the station's
+          </Key>
+        </span>
       }
     >
       <p className="settings-note">For the next run; the flow keeps what differs from its station in its file.</p>
@@ -106,6 +102,7 @@ export function RunSettingsDialog({
         <SettingsSection title="Time">
           <SettingRow
             label="Length"
+            changed={value.duration === undefined ? undefined : `Set here; the station's: ${defaults.duration} s`}
             hint={
               refused ? (
                 <span className="field-error" role="alert">
@@ -160,6 +157,7 @@ export function RunSettingsDialog({
           </SettingRow>
           <SettingRow
             label="Clock step"
+            changed={value.dt === undefined ? undefined : `Set here; the station's: ${defaults.dt} s`}
             hint={
               badStep ? (
                 <span className="field-error" role="alert">

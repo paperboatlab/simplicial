@@ -6,7 +6,7 @@
 // the drop). Arrows move between cards; Esc closes. Quick add (/) stays the fast way at the cursor. The Subsystems
 // shelf has the .pss files packages installed (paperboat#259, #282), a card each under the package's name
 // (mytools/tank): click or Enter places a copy of it, or drag it onto the canvas.
-import { composing, Dialog, Icon, Key, Tag } from "@paperboatlab/ui";
+import { composing, Dialog, DialogList, DialogWork, Icon, Key, Panel, Tag } from "@paperboatlab/ui";
 import {
   BlockCard,
   BlockSearch,
@@ -187,6 +187,8 @@ export function BlockLibrary({
     );
 
   let i = 0;
+  // the focus stays in the search field, over the cards: both say the chosen card's page, so F1 opens that, not the library's
+  const help = chosen && !isPss(chosen) ? page(chosen) : undefined;
   return (
     <Dialog
       type="finder"
@@ -195,9 +197,10 @@ export function BlockLibrary({
       tags={[`${blocks.length} blocks`]}
       className="block-library"
       onClose={onClose}
+      foot="A click or ↵ adds a block to the Flow; so does dragging it onto the canvas."
     >
-      <div className="lib-body" onKeyDown={onKey}>
-        <nav className="lib-nav" aria-label="Toolkits">
+      <DialogList name="Toolkits" width={220}>
+        <nav className="lib-nav" aria-label="Toolkits" onKeyDown={onKey}>
           {/* a list for each shelf: a package may bring a toolkit and subsystems under one name, and a list tells its
               rows apart by their names */}
           {(shelves.length > 0 ? toolkitGroups(shelves) : [{ group: undefined, toolkits: [] }]).map((shelf, k) => (
@@ -227,16 +230,25 @@ export function BlockLibrary({
             />
           ))}
         </nav>
-        {/* the focus stays in the search field: F1 opens the chosen card's page, not the library's */}
-        <div className="lib-main" data-help={chosen && !isPss(chosen) ? page(chosen) : undefined}>
-          <BlockSearch
-            autoFocus
-            value={query}
-            onChange={setQuery}
-            count={flat.length}
-            placeholder="Search names, descriptions, ports and params"
-          />
-          <div ref={grid} className="lib-cards" role="listbox" aria-label="Blocks">
+      </DialogList>
+      <DialogWork>
+        <Panel
+          name="Blocks"
+          showName={false}
+          fill
+          help={help}
+          head={
+            <BlockSearch
+              autoFocus
+              value={query}
+              onChange={setQuery}
+              count={flat.length}
+              placeholder="Search names, descriptions, ports and params"
+              onKeyDown={onKey}
+            />
+          }
+        >
+          <div ref={grid} className="lib-cards" role="listbox" aria-label="Blocks" onKeyDown={onKey}>
             {missing ? (
               <div className="lib-absent">
                 <ToolkitHead
@@ -281,20 +293,8 @@ export function BlockLibrary({
               )
             )}
           </div>
-          <div className="lib-foot">
-            <span>
-              <kbd className="kbd">↑↓←→</kbd>choose
-            </span>
-            <span>
-              <kbd className="kbd">↵</kbd>add to the Flow
-            </span>
-            <span>or drag onto the canvas</span>
-            <span>
-              <kbd className="kbd">esc</kbd>close
-            </span>
-          </div>
-        </div>
-      </div>
+        </Panel>
+      </DialogWork>
     </Dialog>
   );
 }

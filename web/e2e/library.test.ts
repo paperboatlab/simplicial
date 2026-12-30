@@ -49,6 +49,36 @@ test("the block library: toolkits on their shelves, search and Enter, a row's En
       "All",
     );
 
+    // While a card is over the canvas, the outline of where it goes is under the pointer, at any interface scale: a
+    // browser tab takes CSS zoom on the page (the kit's applyScale), and an event's point is in the screen's pixels.
+    // The canvas is still empty, so there is no port or wire to join instead
+    const zoom = (scale: number) =>
+      `document.documentElement.style.zoom = "${scale}"; document.documentElement.style.setProperty("--page-zoom", "${scale}");`;
+    for (const scale of [0.75, 1.25, 1]) {
+      await run(`(() => {
+        ${zoom(scale)}
+        const card = document.querySelector(".tk-block"), canvas = document.querySelector(".flow-canvas");
+        const r = canvas.getBoundingClientRect(), at = { clientX: r.left + r.width / 3, clientY: r.top + r.height / 3 };
+        const dt = new DataTransfer();
+        card.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt }));
+        canvas.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt, ...at }));
+      })()`);
+      await until("the drop's outline", `document.querySelector(".drop-outline")`);
+      const off = await run<number>(`(() => {
+        const canvas = document.querySelector(".flow-canvas"), r = canvas.getBoundingClientRect();
+        const o = document.querySelector(".drop-outline").getBoundingClientRect();
+        return o.left + o.width / 2 - (r.left + r.width / 3);
+      })()`);
+      assert.ok(Math.abs(off) <= 2, `at ${scale} the outline is ${off}px beside the pointer`);
+      // the drag leaves the canvas and ends
+      await run(`(() => {
+        const card = document.querySelector(".tk-block"), canvas = document.querySelector(".flow-canvas");
+        canvas.dispatchEvent(new DragEvent("dragleave", { bubbles: true }));
+        card.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: new DataTransfer() }));
+      })()`);
+      await until("the outline gone", `!document.querySelector(".drop-outline")`);
+    }
+
     // a search, then Enter adds the chosen card: the best match, first
     await until("the search focused", `document.activeElement?.getAttribute("aria-label") === "Search blocks"`);
     await cmd("Input.insertText", { text: "sine" });
