@@ -1,5 +1,5 @@
-// The installed suite test runs with SIMPLICIAL_SHARE_GATEWAY set to the
-// gateway bundle and the matching apps in the sandbox's Paperboat home.
+// The installed suite test runs with SIMPLICIAL_SHARE_GATEWAY set to the gateway bundle and the Malachite that goes
+// with it in the sandbox's Paperboat home; its Simplicial is this checkout's build (installThisBuild).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -8,18 +8,19 @@ import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
-import { browser, endsWithUs, port, tempDir, removeTemp, waitFor } from "./harness.ts";
+import { browser, endsWithUs, installThisBuild, missing, port, tempDir, removeTemp, waitFor } from "./harness.ts";
 import { shortcut } from "./shortcuts.ts";
 
 if (process.env.SIMPLICIAL_E2E_TMP) process.env.TMPDIR = process.env.SIMPLICIAL_E2E_TMP;
 const gateway = process.env.SIMPLICIAL_SHARE_GATEWAY;
 test("a shared scratchpad joins the saved flow, shows peers and saves the Board", {
-  skip: !gateway || !browser(),
+  skip: !gateway || missing,
   timeout: 100000,
 }, async (t) => {
   const root = tempDir("shared-flow"),
     id = crypto.randomUUID();
   const home = process.env.PAPERBOAT_HOME!;
+  installThisBuild();
   const codes = await import(pathToFileURL(path.join(home, "apps/malachite/server/shareCode.ts")).href);
   fs.mkdirSync(path.join(root, ".paperboat"));
   fs.writeFileSync(path.join(root, ".paperboat/hub.toml"), `schema = 3\nid = "${id}"\nname = "Lab"\n`);

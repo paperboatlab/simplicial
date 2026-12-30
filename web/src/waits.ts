@@ -1,5 +1,6 @@
 // A station that waits for a person's first run (the engine's by_itself.cpp): what the window says of it, in the words
 // Julix uses of Julia, and what it keeps across the reload that shows the flow and the one that starts the station.
+import type { Which } from "./hubs.ts";
 import type { Opening } from "./stationLink.ts";
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -33,6 +34,29 @@ export function askRun(store: Store, open: Open) {
 }
 
 export const forgetRun = (store: Store) => store.removeItem(RUN);
+
+const ASKED = "pb.asked-start";
+const askedFor = (port: number, { hub, folder, path, name, version }: Which) =>
+  JSON.stringify([port, hub, folder, path, name, version]);
+/** A start a person asked for, on `port`. Made again for a port another program took, it is theirs too (`wasAsked`): a
+ *  station that is never started by itself would wait for them again. Kept by the window, so no address can say it. */
+export const keepAsked = (store: Store, port: number, start: Which) => store.setItem(ASKED, askedFor(port, start));
+export const wasAsked = (store: Store, port: number, start: Which) => store.getItem(ASKED) === askedFor(port, start);
+
+const TAKEN = "pb.port-taken";
+const TAKEN_MOST = 3;
+const TAKEN_WITHIN = 60_000;
+/** Whether a start whose port another program took goes again by itself, on another port: three times in a minute, then
+ *  the wait screen says why, with its Retry. Counted in `store`, which the window keeps as it loads again. */
+export function againForPort(store: Store, now = Date.now()): boolean {
+  const kept = (store.getItem(TAKEN) ?? "")
+    .split(" ")
+    .map(Number)
+    .filter((at) => at && now - at < TAKEN_WITHIN);
+  if (kept.length >= TAKEN_MOST) return false;
+  store.setItem(TAKEN, [...kept, now].join(" "));
+  return true;
+}
 
 export function takeRun(store: Store, open: Open | undefined): boolean {
   const kept = store.getItem(RUN);

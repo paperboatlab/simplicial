@@ -1,7 +1,18 @@
 // What the window keeps of a station that waits for a person's first run (src/waits.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askRun, changedFiles, forgetRun, keepWhy, takeRun, waitsShort, whyFor } from "../src/waits.ts";
+import {
+  againForPort,
+  askRun,
+  changedFiles,
+  forgetRun,
+  keepAsked,
+  keepWhy,
+  takeRun,
+  waitsShort,
+  wasAsked,
+  whyFor,
+} from "../src/waits.ts";
 
 const store = () => {
   const kept = new Map<string, string>();
@@ -43,4 +54,25 @@ test("a link that leads out of the station's folder is named", () => {
   keepWhy(s, flow, { changed: [], out: "domain/model.hpp" });
   assert.deepEqual(whyFor(s, flow), { changed: [], out: "domain/model.hpp" });
   assert.equal(waitsShort(whyFor(s, flow)), "domain/model.hpp leads out of the station's folder");
+});
+
+test("a start whose port was taken goes again by itself, three times in a minute at most", () => {
+  const s = store();
+  assert.equal(againForPort(s, 1_000), true);
+  assert.equal(againForPort(s, 2_000), true);
+  assert.equal(againForPort(s, 3_000), true);
+  assert.equal(againForPort(s, 4_000), false); // the wait screen says why, with its Retry
+  assert.equal(againForPort(s, 61_500), true); // a minute after the first, one more
+  assert.equal(againForPort(s, 61_600), false);
+  assert.equal(againForPort(store(), 4_000), true); // another window counts its own
+});
+
+test("a start made again is a person's only when theirs was that station on that port", () => {
+  const s = store();
+  const start = { folder: "/work/lab", path: "." };
+  assert.equal(wasAsked(s, 51301, start), false);
+  keepAsked(s, 51301, start);
+  assert.equal(wasAsked(s, 51301, { path: ".", folder: "/work/lab" }), true);
+  assert.equal(wasAsked(s, 51302, start), false);
+  assert.equal(wasAsked(s, 51301, { folder: "/work/other", path: "." }), false);
 });

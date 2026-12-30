@@ -27,7 +27,7 @@ press = "Alt+3"
 sleep = 1
 
 [[step]]
-click = { text = "xy" }
+click = { text = "X–Y" }
 
 [[step]]
 sleep = 2
