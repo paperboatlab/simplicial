@@ -7,6 +7,9 @@
 Timer timer;
 Computer computer;
 
+// the pins' half's, or this: with a model behind the pins that half isn't built, and nothing is to switch off
+__attribute__((weak)) void outputs_off() {}
+
 namespace {
 
 uint32_t period_ms = 0, started_ms = 0, step = 0;

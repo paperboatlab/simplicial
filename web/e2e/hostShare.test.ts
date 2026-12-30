@@ -694,6 +694,39 @@ test("a share that ends over a change of a block a guest deleted keeps the block
   assert.equal(w.disk().flow.edges.length, 1);
 });
 
+// A press records a flow that is still being opened as saved. One that comes before the canvas has what was read must
+// not: the flow before was then the saved one, the read flow a change to it, and the switch, which waits for a flow
+// with no change, left the canvas locked and the host's own change off it.
+test("a key pressed as a share ends records nothing the canvas doesn't have yet", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const { end, host, ada } = await together(w);
+  const release = await holding(host, (route) => route === "steps");
+  await setValue(host, "a", "101");
+  await drop(ada, "a");
+  await waitFor("the block gone from the file", () => !w.disk().flow.nodes.some((n) => n.id === "a"));
+  // a key after each thing the window draws
+  await host.evaluate(() =>
+    new MutationObserver(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }))).observe(
+      document.body,
+      { subtree: true, childList: true, characterData: true, attributes: true },
+    ),
+  );
+  await end("SIGTERM");
+  release();
+  await own(host);
+  // the block and its wire are there, unsaved, and the canvas takes their hand
+  await shows(host, "a", 101);
+  assert.equal(await wires(host).count(), 1);
+  await host.locator(".pg-flow .dirty").waitFor();
+  await type(host, "c", "303");
+  await host.keyboard.press(shortcut("s"));
+  await inFile(() => w.values(), { a: 101, b: 2, c: 303 });
+  assert.equal(w.disk().flow.edges.length, 1);
+});
+
 test("a share that ends over changes it had written already finds nothing to clash", {
   skip,
   timeout: 120_000,
@@ -792,6 +825,13 @@ test("a share that ends while the host writes a note leaves it open", { skip, ti
   await node(host, "n").dblclick();
   const field = host.getByRole("textbox", { name: "Text of the note" });
   await host.keyboard.type("New");
+  // As on a slow computer: the canvas measures the blocks it is given some frames later, not before the next one.
+  await host.evaluate(() => {
+    const observe = ResizeObserver.prototype.observe;
+    ResizeObserver.prototype.observe = function (target, options) {
+      setTimeout(() => observe.call(this, target, options), 100);
+    };
+  });
   const release = await end();
   release();
   await waitFor("the field to take keys again", () => field.evaluate((f) => f.matches(":read-write")));

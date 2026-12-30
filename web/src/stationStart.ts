@@ -12,6 +12,8 @@ export function useStationStart(port: number, watch: boolean) {
   const [install, setInstall] = useState<Status | null>(null);
   // the current stage of a station start
   const [starting, setStarting] = useState<Status | null>(null);
+  // a start was seen, and the window hasn't connected to its station yet
+  const [coming, setComing] = useState(false);
   // when the station's file began to load, by this computer's clock
   const [loadingSince, setLoadingSince] = useState<number | null>(null);
   useEffect(() => {
@@ -20,6 +22,7 @@ export function useStationStart(port: number, watch: boolean) {
       setAsked(null);
       setInstall(null);
       setStarting(null);
+      setComing(false);
       setLoadingSince(null);
       return;
     }
@@ -31,7 +34,10 @@ export function useStationStart(port: number, watch: boolean) {
           const s = all.find((x) => x.port === port);
           setFailed(s?.state === "failed" ? s : null);
           setInstall(s?.state === "installing" ? s : null);
-          setStarting(s?.state === "starting" ? s : null);
+          const under = s?.state === "starting" || s?.state === "building";
+          setStarting(under ? s : null);
+          // a station that has started is "running" a moment before the window is connected to it
+          if (s?.state !== "running") setComing(under);
           const began =
             s?.state === "starting" && s.stage?.startsWith("loading:")
               ? Date.now() - (s.stage_elapsed ?? 0) * 1000
@@ -44,6 +50,7 @@ export function useStationStart(port: number, watch: boolean) {
           setFailed(null);
           setInstall(null);
           setStarting(null);
+          setComing(false);
         },
       );
     check();
@@ -59,7 +66,7 @@ export function useStationStart(port: number, watch: boolean) {
     failed,
     /** The toolkits being installed, if any; and the install's stage. */
     installing: install?.missing ?? asked,
-    stage: starting?.stage ?? install?.stage,
+    stage: starting?.stage ?? install?.stage ?? (coming ? "connecting" : undefined),
     loadingSince,
     /** The optional toolkits the start failed for, not installed: Install offers them. */
     needs,

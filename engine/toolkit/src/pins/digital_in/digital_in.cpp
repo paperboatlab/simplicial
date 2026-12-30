@@ -16,6 +16,7 @@ void add_digital_in(Registry& registry) {
     const std::string at = c.pin("pin");
     const bool pull_up = get_or(c.params(), "pull_up", 1) != 0;
     c.setup("inputPin(" + at + (pull_up ? ", true);" : ", false);"));
+    c.over_line("pin", "y");
     // with the pull-up a closed switch holds the pin low
     read_once(c, "y", "digitalIn(" + at + (pull_up ? ") ? 0.0f : 1.0f" : ") ? 1.0f : 0.0f"));
   };

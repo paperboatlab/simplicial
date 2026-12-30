@@ -23,7 +23,7 @@ float f32(const std::uint8_t* p) {
 }  // namespace
 
 void BoardLink::send(const std::uint8_t* body, std::uint16_t n) {
-  std::uint8_t out[32];
+  std::uint8_t out[1 + 4 + 1 + 4 * sbp::MAX_PINS + 8];  // the longest the computer sends: PINS, framed
   const std::uint16_t length = sbp::frame(body, n, out);
   if (!port_.write(out, length)) broken_ = true;
 }
@@ -67,6 +67,19 @@ void BoardLink::stop() {
   stop_sent_ = port_.now();
 }
 
+void BoardLink::pins(std::uint32_t step, bool clockless, std::span<const float> values) {
+  std::uint8_t body[6 + 4 * sbp::MAX_PINS] = {sbp::PINS};
+  const std::size_t count = std::min<std::size_t>(values.size(), sbp::MAX_PINS);
+  for (int i = 0; i < 4; ++i) body[1 + i] = static_cast<std::uint8_t>(step >> (8 * i));
+  body[5] = clockless ? sbp::PINS_CLOCKLESS : 0;
+  for (std::size_t k = 0; k < count; ++k) {
+    std::uint32_t bits;
+    std::memcpy(&bits, &values[k], 4);
+    for (int i = 0; i < 4; ++i) body[6 + 4 * k + i] = static_cast<std::uint8_t>(bits >> (8 * i));
+  }
+  send(body, static_cast<std::uint16_t>(6 + 4 * count));
+}
+
 void BoardLink::take(const std::uint8_t* body, std::uint16_t n) {
   const std::uint8_t* p = body + 1;
   switch (body[0]) {
@@ -82,6 +95,7 @@ void BoardLink::take(const std::uint8_t* body, std::uint16_t n) {
       h.ran_before_ms = u32(p + 9);
       h.alone = p[13] & sbp::FLAG_ALONE;
       h.stepping = p[13] & sbp::FLAG_STEPPING;
+      h.pins = p[13] & sbp::FLAG_PINS;
       h.why = p[14];
       h.values = p[15];
       h.signals = p[16];
@@ -110,6 +124,18 @@ void BoardLink::take(const std::uint8_t* body, std::uint16_t n) {
       s.step_us = u16(p + 6);
       for (int i = 8; i + 4 <= n - 1; i += 4) s.values.push_back(f32(p + i));
       if (on_signals) on_signals(s);
+      break;
+    }
+    case sbp::OUTS: {
+      if (n < 11 || (n - 11) % 4 != 0) return;
+      BoardOuts o;
+      o.step = u32(p);
+      o.late = u16(p + 4);
+      o.step_us = u16(p + 6);
+      o.waited = u16(p + 8);
+      for (int i = 10; i + 4 <= n - 1; i += 4) o.values.push_back(f32(p + i));
+      if (o.step > 0) heard_going_ = true;  // before go the board answers too, and says step 0
+      if (on_outs) on_outs(o);
       break;
     }
     case sbp::STOPPED: {

@@ -9,6 +9,8 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -80,6 +82,8 @@ struct Package {
   fs::path root = paperboat::platform::new_temp_dir("pb-fake-board-");
   fs::path package = root / "package", tools = root / "tools", folder = root / "build", flows = root / "flows";
   std::string more;  // lines of the board's file that stand before kRover's
+  // The board has the pins of the tests' rig, and its library a file that touches them: a run can have a model behind.
+  bool rig_pins = false;
 
   Package() {
     fs::create_directories(folder);
@@ -125,7 +129,14 @@ exit 0
   Package& operator=(const Package&) = delete;
 
   paperboat::toolkit::Target target() const {
-    return paperboat::toolkit::read_target(more + kRover, "blocks-for-rover", "mk2", package);
+    std::string text = more + kRover;
+    if (rig_pins) {
+      const std::string main = "main = \"simplicial_main.cpp\"\n";
+      text.insert(text.find(main) + main.size(), "pins = [\"simplicial_pins.cpp\"]\n");
+      text += "[pins]\nanalog = [\"A0\"]\ndigital = [\"D2\", \"D3\", \"D9\"]\npwm = [\"D9\"]\ninterrupt = [\"D2\"]\n";
+      write(package / "board" / "simplicial_pins.cpp", "// the pins\n");
+    }
+    return paperboat::toolkit::read_target(text, "blocks-for-rover", "mk2", package);
   }
   void tool(const std::string& path, const std::string& script) {
     write(tools / path, script);
@@ -154,10 +165,20 @@ struct Board {
   bool running = false, gone = false;
   std::uint16_t late = 0;
   std::uint8_t stops_by_itself = sbp::RUNNING;  // not RUNNING: at the third signals, why
-  std::uint8_t line = sbp::VERSION;             // the version of the line its library was written for
+  std::uint8_t line = sbp::VERSION;  // the version of the line its library was written for
   std::vector<std::pair<int, float>> sets;
   std::set<std::uint32_t> lost;  // the steps whose signals the line had no room for
   int signals_sent = 0, stops = 0;
+  // A program with a model behind its pins: what it makes of what they read, by their names.
+  struct Step {
+    std::vector<float> written, signals;
+  };
+  std::function<Step(const std::map<std::string, float>&)> program_step;
+  bool says_pins = true;  // its library has the lines for a model behind the pins
+  std::vector<std::uint32_t> pin_steps;  // the step of each set of values that came
+  std::vector<std::uint8_t> pin_flags;  // and its flags
+  std::map<std::string, float> pins_came;  // the last values
+  std::uint32_t ends_at = 0;  // not 0: the board stops by itself in place of answering this step
 
   std::string program_text() const { return text_of(sketch); }
   std::uint32_t program() const {
@@ -165,6 +186,24 @@ struct Board {
     const auto at = s.find("PROGRAM = 0x");
     return at == std::string::npos ? 0 : static_cast<std::uint32_t>(std::stoul(s.substr(at + 12, 8), nullptr, 16));
   }
+  // The pins a program with a model behind them reads, and those it writes, from its table:
+  // simplicial_pins[] = {n, reads…, m, writes…}. Both empty: a program of the real pins.
+  std::pair<std::vector<std::string>, std::vector<std::string>> table() const {
+    const std::string s = program_text();
+    const std::string head = "simplicial_pins[] = {";
+    auto at = s.find(head);
+    if (at == std::string::npos) return {};
+    at += head.size();
+    std::istringstream list(s.substr(at, s.find('}', at) - at));
+    std::vector<std::string> words;
+    for (std::string word; std::getline(list, word, ',');) words.push_back(word.substr(word.find_first_not_of(' ')));
+    std::pair<std::vector<std::string>, std::vector<std::string>> pins;
+    std::size_t i = 0;
+    for (auto* side : {&pins.first, &pins.second})
+      for (std::size_t n = std::stoul(words.at(i++)); n; --n) side->push_back(words.at(i++));
+    return pins;
+  }
+  bool model() const { return program_text().find("simplicial_pins[] = {") != std::string::npos; }
   int signals() const {  // computer.begin(PROGRAM, VALUES, n, SIGNALS, m…
     const std::string s = program_text();
     const auto at = s.find("computer.begin(PROGRAM, ");
@@ -184,8 +223,9 @@ struct Board {
     put32(body, program());
     put32(body, 0);
     put32(body, 0);
-    for (const std::uint8_t b : {static_cast<std::uint8_t>(running ? sbp::FLAG_STEPPING : 0),
-                                 std::uint8_t{sbp::RUNNING}, std::uint8_t{0}, std::uint8_t{0}})
+    for (const std::uint8_t b :
+         {static_cast<std::uint8_t>((running ? sbp::FLAG_STEPPING : 0) | (says_pins && model() ? sbp::FLAG_PINS : 0)),
+          std::uint8_t{sbp::RUNNING}, std::uint8_t{0}, static_cast<std::uint8_t>(signals())})
       body.push_back(b);
     say(body);
   }
@@ -216,7 +256,34 @@ struct Board {
       say(stopped);
     }
   }
+  void take_pins(const std::uint8_t* body) {
+    std::uint32_t k = 0;
+    std::memcpy(&k, body + 1, 4);
+    pin_steps.push_back(k);
+    pin_flags.push_back(body[5]);
+    const auto [reads, writes] = table();
+    for (std::size_t i = 0; i < reads.size(); ++i) std::memcpy(&pins_came[reads[i]], body + 6 + 4 * i, 4);
+    if (ends_at && k >= ends_at) {
+      running = false;
+      std::vector<std::uint8_t> stopped = {sbp::STOPPED, sbp::LATE};
+      put32(stopped, k);
+      say(stopped);
+      return;
+    }
+    const Step made = program_step(pins_came);
+    std::vector<std::uint8_t> answer = {sbp::OUTS};
+    put32(answer, k);
+    answer.insert(answer.end(), {0, 0, 200, 0, 0, 0});  // late, µs, waited
+    for (const auto* side : {&made.written, &made.signals})
+      for (const float v : *side) {
+        std::uint32_t bits;
+        std::memcpy(&bits, &v, 4);
+        put32(answer, bits);
+      }
+    say(answer);
+  }
   void take(const std::uint8_t* body) {
+    if (body[0] == sbp::PINS) take_pins(body);
     if (body[0] == sbp::ASK) hello();
     if (body[0] == sbp::GO) {
       ++goes;
@@ -242,7 +309,7 @@ struct Board {
 
 struct Port final : core::BoardPort {
   std::shared_ptr<Board> board;
-  sbp::Reader<64> reader;
+  sbp::Reader<256> reader;
   explicit Port(std::shared_ptr<Board> b) : board(std::move(b)) {
     std::lock_guard lock(board->mutex);
     ++board->opens;
@@ -254,7 +321,7 @@ struct Port final : core::BoardPort {
     std::this_thread::sleep_for(std::min(wait, std::chrono::milliseconds(2)));
     std::lock_guard lock(board->mutex);
     if (board->gone) return -1;
-    if (board->running && board->out.empty()) board->frame();
+    if (board->running && board->out.empty() && !board->model()) board->frame();
     int got = 0;
     while (got < n && !board->out.empty()) {
       to[got++] = board->out.front();

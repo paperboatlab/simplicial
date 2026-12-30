@@ -197,7 +197,7 @@ struct Graph {
   std::map<std::string, std::string> story_of;  // block id → its story's id
   std::deque<toolkit::CatalogEntry> own;  // definitions the graph makes (a story's node)
   std::map<std::string, Loop, std::less<>> loops;  // algebraic loops, by their first block's id
-  std::vector<std::pair<std::string, std::string>> notes = {};  // (block, line): a pin the station lacks
+  std::vector<std::pair<std::string, std::string>> notes = {};  // (block, line): what the join of the pins says
 };
 
 // A pin block of the flow's: one with a stand-in port, which counts in a simulation alone (toolkit::PortDef::stand_in).
@@ -212,11 +212,13 @@ std::optional<PinBlock> pin_block_of(const json& node, const toolkit::Catalog& c
 
 // `graph` with its pin blocks joined by name to the station: an input or output of a station object that is called
 // like a block's pin is wired to the block's stand-in, with the object's block added where the flow has none. A wire
-// of the flow's own wins. An input of the station that is called like a pin and that nothing drives is open: it reads
-// -1, or -2 where a block reads that pin with its pull-up on, and such a block is given the station's output turned
-// round, as it turns round what it reads on a board. Two blocks on one pin of the station's are refused (GraphError);
-// a block whose pin the station lacks gets a line. None: there is nothing to join and nothing to say, as for a flow
-// without a pin block that runs, whatever the station's ports are called, or a station without pins.
+// of the flow's own into an input of the station wins. One into a stand-in does so only where the station has no such
+// pin, or where it brings the station's own signal; else the station takes its place, and one line names the pins. An
+// input of the station that is called like a pin and that nothing drives is open: it reads -1, or -2 where a block
+// reads that pin with its pull-up on, and such a block is given the station's output turned round, as it turns round
+// what it reads on a board. Two blocks on one pin of the station's are refused (GraphError); a block whose pin the
+// station lacks gets a line. None: there is nothing to join and nothing to say, as for a flow without a pin block that
+// runs, whatever the station's ports are called, or a station without pins.
 struct Joined {
   json graph;
   std::vector<std::pair<std::string, std::string>> notes;
@@ -229,7 +231,7 @@ bool has_pin_ports(const json& graph, const toolkit::Catalog& catalog, const Sta
 // The types of the blocks join_pins adds, in no catalog: a Constant for the station's open inputs, at -1 (kOpenPins)
 // and at -2 (kHeldPins), each its own id too, and one that turns a held pin's reading round (kTurned).
 inline constexpr std::string_view kOpenPins = "~open", kHeldPins = "~held", kTurned = "~turned";
-const toolkit::CatalogEntry* joined_entry(std::string_view type);  // null: no block of join_pins'
+const toolkit::CatalogEntry* joined_entry(std::string_view type);  // null: none of these, nor the board's (~board)
 
 // Check `graph` against the catalog and the station; make its blocks. `groups` (optional):
 // a "visual" group only tidies the canvas and changes nothing here; a "story" group

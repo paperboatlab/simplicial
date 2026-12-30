@@ -264,10 +264,13 @@ test("an install with a hub open passes the hub to paperboat, from 0.19.1", {
     // the page's Install (Ctrl K's, an example's offer's and a needs row's are this one request)
     for (const [i, is] of ["0.19.1", "0.20.0-dev", "0.19.0"].entries()) {
       fs.writeFileSync(version, `paperboat ${is}\n`);
-      await page.run(
-        `fetch("/__paperboat/package/install?package=control&version=0.3.1", { method: "POST", headers: { "X-Paperboat-Page": "1" } }).then((r) => r.status)`,
+      const id = await page.run<number>(
+        `fetch("/__paperboat/package/install?package=control&version=0.3.1", { method: "POST", headers: { "X-Paperboat-Page": "1" } }).then((r) => r.json()).then((j) => j.id)`,
       );
       await waitFor(`install ${i + 1}`, () => asked().length > i, 20000);
+      // the server counts it as running a moment after the CLI has said it, and a next one asked then only joins it
+      const state = `fetch("/__paperboat/package/install?id=${id}").then((r) => r.json()).then((j) => j.state)`;
+      await waitFor(`install ${i + 1} to end`, async () => (await page.run<string>(state)) === "done", 20000);
     }
     const plain = "package install control@0.3.1",
       listed = `${plain} --hub ${fs.realpathSync(hub)}`;

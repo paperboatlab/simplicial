@@ -13,6 +13,7 @@ void add_digital_out(Registry& registry) {
   t.code = [](Code& c) {
     const std::string at = c.pin("pin");
     c.setup("outputPin(" + at + ");");
+    c.over_line("pin", "u");
     write_once(c, c.in("u") + " > 0.5f ? 1.0f : 0.0f",
                [&](const std::string& on) { return "digitalOut(" + at + ", " + on + " != 0.0f)"; });
   };

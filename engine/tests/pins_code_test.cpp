@@ -186,16 +186,22 @@ std::filesystem::path temporary() {
 
 // The program built as gnu++11 and as C++17, warnings as errors and no C++ library, then run with `table` for `steps`
 // steps.
+// `model`: a program written for a model behind its pins, built with Simplicial's file for the pins and run by the
+// board that stands for a library's core (line_board.cpp), its table's lines the values in the program's order.
 Ran build_and_run(const std::string& sketch, const Numbers& pins,
-                  const std::map<std::string, std::vector<double>>& table, long steps) {
+                  const std::vector<std::pair<std::string, std::vector<double>>>& table, long steps,
+                  bool model = false) {
   const std::filesystem::path dir = temporary(), tests = PINS_TESTS_DIR;
   std::ofstream(dir / "sketch.cpp") << sketch;
   std::ofstream(dir / "pin_names.h") << pins.header;
+  const std::filesystem::path boards = tests.parent_path() / "boards";
+  std::ofstream(dir / "simplicial_protocol.h")
+      << read(boards / "include" / "paperboat" / "boards" / "board_protocol.h");
   {
     std::ofstream out(dir / "table");
     out.precision(9);
     for (const auto& [input, values] : table) {
-      out << input;
+      out << (model ? std::string("v") : input);
       for (const double v : values) out << ' ' << static_cast<float>(v);
       out << '\n';
     }
@@ -207,8 +213,11 @@ Ran build_and_run(const std::string& sketch, const Numbers& pins,
     shell(cxx + " -std=" + standard + " -Wall -Wextra -Werror -Wno-unused-variable -Wdouble-promotion -nostdinc++ -I" +
               quoted(PAPERBOAT_PROGRAM_DIR) + " -c " + quoted(dir / "sketch.cpp") + " -o " + quoted(dir / "sketch.o"),
           dir / "log");
-  shell(cxx + " -std=c++17 " + quoted(dir / "sketch.o") + " " + quoted(tests / "boards" / "host_board.cpp") + " -o " +
-            quoted(dir / "program"),
+  const std::string board = model ? quoted(tests / "boards" / "line_board.cpp") + " " +
+                                        quoted(boards / "program" / "simplicial_pins_line.cpp")
+                                  : quoted(tests / "boards" / "host_board.cpp");
+  shell(cxx + " -std=c++17" + (model ? " -Wall -Wextra -Werror " : " ") + quoted(dir / "sketch.o") + " " + board +
+            " -o " + quoted(dir / "program"),
         dir / "log");
   shell(quoted(dir / "program") + " " + quoted(dir / "table") + " " + std::to_string(steps), dir / "out");
   Ran ran;
@@ -236,10 +245,10 @@ struct Input {
   bool low = false;
 };
 
-core::Program write(const json& graph, const std::string& solver, const tk::Target& board) {
+core::Program write(const json& graph, const std::string& solver, const tk::Target& board, bool model = false) {
   static const tk::Catalog catalog = rig::catalog_of(rig::compiled_in());
   const auto spec = station(catalog, solver);
-  const core::ProgramBoard on{board};
+  const core::ProgramBoard on{.target = board, .model = model};
   return core::write_program(spec, graph, spec.run, nullptr, nullptr, "the pin blocks' test", &on);
 }
 
@@ -251,6 +260,53 @@ struct Bench {
   std::set<std::string> setup;              // what is asked of the board before the first step
 };
 
+// The scope of `graph` that shows `port` of `node`.
+std::string shows(const json& graph, const std::string& node, const std::string& port) {
+  for (const auto& edge : graph.at("edges"))
+    if (edge.at("from")[0] == node && edge.at("from")[1] == port &&
+        edge.at("to")[0].get<std::string>().starts_with("s_"))
+      return edge.at("to")[0];
+  FAIL("no scope shows " << node << "." << port);
+  return {};
+}
+
+// The same flow with a model behind its pins: the program reads what the computer sends, which is what the pin blocks
+// give, and what it writes is what the output blocks' stand-ins show.
+void compare_model(const Bench& bench, const std::string& solver, const tk::Target& board) {
+  const json& graph = bench.graph;
+  const auto catalog = rig::catalog_of(rig::compiled_in());
+  const auto spec = station(catalog, solver);
+  const auto program = write(graph, solver, board, true);
+  const Shown shown = simulate(graph, spec);
+  const auto steps = std::lround(spec.run.duration / kStep);
+  CHECK(program.reads.size() == bench.inputs.size());
+  CHECK(program.writes.size() == bench.pins.size());
+
+  std::vector<std::pair<std::string, std::vector<double>>> table;
+  for (const auto& read : program.reads) table.emplace_back(read.pin, shown.at(shows(graph, read.node, read.port)));
+  const Ran ran = build_and_run(program.sketch, Numbers(board), table, steps, true);
+  INFO(program.sketch);
+  REQUIRE(ran.setup == std::vector<std::string>{"computer", "every 0.00999999978"});
+
+  REQUIRE(ran.steps.size() == static_cast<std::size_t>(steps) + 1);
+  const auto near = [](double a, double b) { return std::abs(a - b) <= 1e-4 * std::max(1.0, std::abs(a)); };
+  for (std::size_t k = 0; k < ran.steps.size(); ++k) {
+    const auto& step = ran.steps[k];
+    INFO("at " << static_cast<double>(k) * kStep << " s");
+    for (std::size_t i = 0; i < program.signals.size(); ++i) {
+      INFO("what " << program.signals[i].first << " shows");
+      const double simulated = shown.at(program.signals[i].first).at(k), got = step.at("sig" + std::to_string(i));
+      if (!near(simulated, got)) FAIL("simulated " << simulated << ", the program " << got);
+    }
+    for (std::size_t i = 0; i < program.writes.size(); ++i) {
+      const auto& write = program.writes[i];
+      INFO("on " << write.pin);
+      const double simulated = shown.at(shows(graph, write.node, "sim")).at(k), got = step.at("w" + std::to_string(i));
+      if (!near(simulated, got)) FAIL("simulated " << simulated << ", written " << got);
+    }
+  }
+}
+
 // The flow simulated, written, built and run with the board's inputs given what the simulation's blocks gave, and its
 // outputs held against the simulation.
 void compare(const Bench& bench, const std::string& solver, const tk::Target& board) {
@@ -261,14 +317,14 @@ void compare(const Bench& bench, const std::string& solver, const tk::Target& bo
   const Shown shown = simulate(graph, spec);
   const auto steps = std::lround(spec.run.duration / kStep);
 
-  std::map<std::string, std::vector<double>> table;
+  std::map<std::string, std::vector<double>> named;
   for (const auto& in : inputs) {
     auto values = shown.at(in.scope);
     if (in.low)
       for (double& v : values) v = 1 - v;
-    table[in.name] = std::move(values);
+    named[in.name] = std::move(values);
   }
-  const Ran ran = build_and_run(program.sketch, Numbers(board), table, steps);
+  const Ran ran = build_and_run(program.sketch, Numbers(board), {named.begin(), named.end()}, steps);
   INFO(program.sketch);
 
   // the pins are set up before the computer is listened to and the steps start
@@ -486,6 +542,7 @@ TEST_CASE("Each pin block's program does what the simulation does, its pins fed 
   for (const tk::Target& board : boards())
     for (const auto& [block, bench] : each_block(board)) {
       DYNAMIC_SECTION(board.id << " " << block) { compare(bench, "rk4", board); }
+      DYNAMIC_SECTION(board.id << " " << block << " with a model") { compare_model(bench, "rk4", board); }
     }
 }
 
@@ -510,6 +567,7 @@ TEST_CASE("A program that integrates reads and writes its pins once a step") {
 TEST_CASE("A control loop closes through the encoder and the PWM pin") {
   for (const tk::Target& board : boards()) {
     DYNAMIC_SECTION(board.id) { compare(motor_loop(board), "rk4", board); }
+    DYNAMIC_SECTION(board.id << " with a model") { compare_model(motor_loop(board), "rk4", board); }
   }
 }
 
@@ -630,23 +688,25 @@ TEST_CASE("The target's commands build each block's program with the board's lib
     std::map<std::string, json> flows = {{"a control loop", motor_loop(board).graph},
                                          {"every block", pins_of_a_board(board)}};
     for (const auto& [block, bench] : each_block(board)) flows[block] = bench.graph;
-    for (const auto& [name, graph] : flows) {
-      DYNAMIC_SECTION(board.id << " " << name) {
-        const auto program = write(graph, "rk4", board);
-        const std::filesystem::path dir = temporary(),
-                                    math = std::filesystem::path(PAPERBOAT_PROGRAM_DIR) / "simplicial_math.h";
-        core::write_board_folder(board, program.sketch, {{"simplicial_math.h", read(math)}}, dir);
-        std::string said;  // what the board's tools printed: a function the library lacks is named there
-        try {
-          const auto image = core::build_board(board, *tools, dir, core::BoardWay::small,
-                                               [&](const std::string& line) { said += line + "\n"; });
-          CHECK(std::filesystem::file_size(image.image) > 0);
-        } catch (const core::BoardRefusal& why) {
-          FAIL(why.what() << "\n" << said);
+    for (const auto& [name, graph] : flows)
+      for (const bool model : {false, true}) {
+        if (model && board.library.pins.empty()) continue;
+        DYNAMIC_SECTION(board.id << " " << name << (model ? " with a model" : "")) {
+          const auto program = write(graph, "rk4", board, model);
+          const std::filesystem::path dir = temporary(),
+                                      math = std::filesystem::path(PAPERBOAT_PROGRAM_DIR) / "simplicial_math.h";
+          core::write_board_folder(board, program.sketch, {{"simplicial_math.h", read(math)}}, dir, model);
+          std::string said;  // what the board's tools printed: a function the library lacks is named there
+          try {
+            const auto image = core::build_board(board, *tools, dir, core::BoardWay::small,
+                                                 [&](const std::string& line) { said += line + "\n"; });
+            CHECK(std::filesystem::file_size(image.image) > 0);
+          } catch (const core::BoardRefusal& why) {
+            FAIL(why.what() << "\n" << said);
+          }
+          std::filesystem::remove_all(dir);
         }
-        std::filesystem::remove_all(dir);
       }
-    }
   }
 }
 

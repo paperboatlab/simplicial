@@ -330,7 +330,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   if (doc.contains("picture")) t.picture = picture_of(table_of(doc, "picture"), t.pins);
 
   const auto& library = table_of(doc, "library");
-  only(library, {"folder", "main", "reserved"}, "library.");
+  only(library, {"folder", "main", "reserved", "pins"}, "library.");
   t.library.reserved = texts_of(library, "reserved", "library.");
   t.library.folder = text_of(library, "folder", "library.");
   if (!inside(t.library.folder)) refuse("library.folder must be a folder inside the package");
@@ -339,6 +339,10 @@ Target read_target(std::string_view toml_text, const std::string& package, const
     if (!inside(t.library.main) || std::filesystem::path(t.library.main).has_parent_path())
       refuse("library.main must be a file of library.folder");
   }
+  t.library.pins = texts_of(library, "pins", "library.");
+  for (const std::string& file : t.library.pins)
+    if (!inside(file) || std::filesystem::path(file).has_parent_path())
+      refuse("library.pins must be files of library.folder");
 
   std::vector<std::string_view> compile = {"source", "object", "library"}, link = {"objects", "archive", "elf"};
   if (doc.contains("optimize")) {
