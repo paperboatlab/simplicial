@@ -1661,9 +1661,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (GUEST && !WITHOUT) place = await sharedPlaceIn(root);
       else if (PORT) {
         // none found: by name
-        place = await stationIn(root, sameFile ? { path } : { name: state.engine, version: ref.version }, PORT).catch(
-          () => null,
-        );
+        const which = sameFile ? { path } : { name: state.engine, version: ref.version };
+        place = await stationIn(root, which, PORT, home).catch(() => null);
       }
       if (!ticket.current()) return false;
       const before = sameFile && original && !taken.current ? original : undefined;
