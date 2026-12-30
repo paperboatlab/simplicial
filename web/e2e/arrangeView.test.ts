@@ -1,10 +1,14 @@
-// End to end: Arrange and the view. A drawing that was all in view and no longer is after a press is fitted again, else
-// the view stays.
+// End to end: Arrange, the view and the file. A drawing that was all in view and no longer is after a press is fitted
+// again, else the view stays. Only the drawing changes: the saved flow runs as before.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
 import type { StationFlow } from "../src/protocol.ts";
-import { missing, waitFor } from "./harness.ts";
+import { missing, removeTemp, STATION, testEnv, waitFor } from "./harness.ts";
 import { node, ordinary, pairFlow } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -81,4 +85,49 @@ test("Arrange fits the drawing again only where it was all in view and isn't any
   const near = await view(a);
   await press(a);
   assert.equal(await view(a), near, "a view of a part of the drawing is the user's: it stays");
+});
+
+/** The chain with something to read at its end. */
+const read: StationFlow = {
+  ...stacked,
+  flow: {
+    nodes: [
+      ...stacked.flow.nodes,
+      { id: "i", type: "integrator", pos: [104, 0] },
+      { id: "out", type: "graph", pos: [112, 0] },
+    ],
+    edges: [...stacked.flow.edges, { from: ["g11", "y"], to: ["i", "u"] }, { from: ["i", "y"], to: ["out", "in"] }],
+  },
+};
+
+/** The flow without how it is drawn: where each block stands, and the side each of its ports is on. */
+const undrawn = (d: StationFlow) => ({
+  ...d,
+  flow: { ...d.flow, nodes: d.flow.nodes.map(({ pos, ports, mirror, ...n }) => n) },
+});
+
+test("Arrange changes the drawing alone: the saved flow runs as before", { skip: missing }, async (t) => {
+  const { a, disk, file } = await ordinary(t, read);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "arrange-run-"));
+  t.after(() => removeTemp(tmp));
+  /** A headless run of the file as it is: every sample and message, but how far it is. */
+  const ran = () => {
+    const copy = path.join(tmp, "flow.psf");
+    fs.copyFileSync(file, copy);
+    const r = spawnSync(STATION, ["--run", "--psf", copy, "--duration", "1"], {
+      env: testEnv(tmp),
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.split("\n").filter((line) => line && !line.includes('"run.progress"'));
+  };
+  const before = disk();
+  const said = ran();
+  assert.ok(said.some((line) => line.includes('"type":"signal"')));
+  await press(a);
+  await a.keyboard.press(shortcut("s"));
+  await waitFor("the file is written", () => JSON.stringify(disk()) !== JSON.stringify(before));
+  assert.deepEqual(undrawn(disk()), undrawn(before));
+  assert.deepEqual(ran(), said);
 });
