@@ -59,13 +59,14 @@ struct RunSettings {
   std::string port = {};        // the board's serial port; empty: the board that is plugged in (Automatic)
   bool stop_when_late = false;  // run.late "stop", else "count"
   bool keep = false;            // keep the written program beside the flow
+  bool emulated = false;        // on's emulator at the end of the line, and no board
   // What is behind the pins of a station whose inputs and outputs are called like pins (core::join_pins): empty, the
   // station, the model of what they are wired to; "real", a board's own pins.
   std::string behind = {};
 };
 
-// `base` with a graph.run's `settings` on top (duration, dt, speed, solver, solver_options, on, port, late, keep, behind:
-// the ones given, over base's; never mode). Throws std::invalid_argument for a value out of range.
+// `base` with a graph.run's `settings` on top (duration, dt, speed, solver, solver_options, on, port, late, keep, behind,
+// emulated: the ones given, over base's; never mode). Throws std::invalid_argument for a value out of range.
 RunSettings with_overrides(RunSettings base, const json& settings);
 // As hello.run announces them: mode, duration, dt, speed, solver, solver_options.
 json settings_json(const RunSettings& settings);

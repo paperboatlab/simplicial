@@ -162,6 +162,7 @@ function start(o: Options, original: StationFlow, render: () => void, calls: Cal
   let previous = asView(initial, o.variables, o.board);
   let alive = true,
     joined = "",
+    server: string | null = null, // the one that gave `joined`
     failure = "",
     why = "",
     windows = 0,
@@ -269,9 +270,18 @@ function start(o: Options, original: StationFlow, render: () => void, calls: Cal
           keepalive,
           route === "leave" ? undefined : controller.signal,
         );
+      const [sent, from] = [joined, server];
       let answer = await post();
       if (answer.status === 409 && typeof answer.body?.moved === "string") {
         follow(answer.body.moved);
+        answer = await post();
+      }
+      // A shared hub's share started again (after an update, say) is another server, with no session of this window's:
+      // the window joins there as it did the first time, and what it hasn't sent goes on (#976). To the session, 409 is
+      // "not in there any more".
+      if (answer.status === 412 && sent && answer.server !== from) {
+        if (joined === sent) joined = "";
+        if (route !== "join") return { status: 409, body: null };
         answer = await post();
       }
       if (moving) return { status: 503, body: null };
@@ -301,6 +311,7 @@ function start(o: Options, original: StationFlow, render: () => void, calls: Cal
         }
         if (route === "join") {
           joined = b.session;
+          server = answer.server;
           const state = JSON.parse(b.text) as LiveDocument;
           const graph = state.flow;
           try {

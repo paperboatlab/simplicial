@@ -10,7 +10,9 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
+#include <mutex>
 
 #ifdef __APPLE__
 #include <IOKit/serial/ioss.h>
@@ -20,7 +22,7 @@ namespace paperboat::core {
 
 namespace {
 
-class Serial final : public BoardPort {
+class Serial : public BoardPort {
  public:
   explicit Serial(int fd) : fd_(fd) {}
   Serial(const Serial&) = delete;
@@ -55,6 +57,19 @@ class Serial final : public BoardPort {
 
  private:
   int fd_;
+};
+
+// This computer's end of a terminal, and a hold on the other, which stays raw and so reads nothing as gone before the
+// program has opened it. Both close with it, and the program's end hangs up.
+class Terminal final : public Serial {
+ public:
+  Terminal(int fd, int other) : Serial(fd), other_(other) {}
+  Terminal(const Terminal&) = delete;
+  Terminal& operator=(const Terminal&) = delete;
+  ~Terminal() override { ::close(other_); }
+
+ private:
+  int other_;
 };
 
 OpenedPort failed(PortError error, int system) { return {nullptr, error, std::strerror(system)}; }
@@ -117,6 +132,34 @@ OpenedPort open_serial(const std::string& path, std::uint32_t baud) {
   return {std::make_unique<Serial>(fd), PortError::none, {}};
 }
 
+OpenedLine open_line() {
+  int fd = -1, other = -1;
+  const auto give_up = [&] {
+    const std::string why = std::strerror(errno);
+    if (fd >= 0) ::close(fd);
+    if (other >= 0) ::close(other);
+    return OpenedLine{nullptr, {}, why};
+  };
+  // no program that this one starts may hold these: the other end would never hang up
+  fd = ::posix_openpt(O_RDWR | O_NOCTTY);
+  if (fd < 0 || ::fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 || ::fcntl(fd, F_SETFL, O_NONBLOCK) != 0 || ::grantpt(fd) != 0 ||
+      ::unlockpt(fd) != 0)
+    return give_up();
+  std::string path;
+  {
+    static std::mutex one;  // ptsname says it in one buffer of the process's
+    const std::lock_guard lock(one);
+    if (const char* name = ::ptsname(fd)) path = name;
+  }
+  if (path.empty()) return give_up();
+  other = ::open(path.c_str(), O_RDWR | O_NOCTTY | O_CLOEXEC);
+  termios t{};
+  if (other < 0 || ::tcgetattr(other, &t) != 0) return give_up();
+  ::cfmakeraw(&t);
+  if (::tcsetattr(other, TCSANOW, &t) != 0) return give_up();
+  return {std::make_unique<Terminal>(fd, other), path, {}};
+}
+
 }  // namespace paperboat::core
 
 #else
@@ -126,6 +169,8 @@ namespace paperboat::core {
 OpenedPort open_serial(const std::string&, std::uint32_t) {
   return {nullptr, PortError::missing, "Simplicial reaches no board on Windows yet"};
 }
+
+OpenedLine open_line() { return {nullptr, {}, "Simplicial reaches no board on Windows yet"}; }
 
 }  // namespace paperboat::core
 

@@ -3057,6 +3057,11 @@ RunSettings with_overrides(RunSettings base, const json& settings) {
     if (settings.at("behind") != "real") throw std::invalid_argument("run setting behind must be \"real\"");
     base.behind = "real";
   }
+  if (settings.contains("emulated")) {
+    if (!settings.at("emulated").is_boolean())
+      throw std::invalid_argument("run setting emulated must be true or false");
+    base.emulated = settings.at("emulated").get<bool>();
+  }
   if (settings.contains("solver")) {
     if (!settings.at("solver").is_string()) throw std::invalid_argument("run setting solver must be a string");
     const std::string s = settings.at("solver").get<std::string>();
@@ -3112,6 +3117,7 @@ json settings_json(const RunSettings& s) {
     j["solver"] = s.solver;
   }
   if (!s.behind.empty()) j["behind"] = s.behind;
+  if (s.emulated) j["emulated"] = true;
   j["solvers"] = toolkit::solve::names();
   const auto& o = s.solver_options;
   j["solver_options"] = {{"rtol", o.rtol},         {"atol", o.atol},           {"min_step", o.min_step},

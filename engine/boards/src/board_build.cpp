@@ -274,6 +274,14 @@ void send_board(const toolkit::Target& target, const BoardTools& tools, const fs
                      "the program couldn't be sent to the " + target.short_name + " at " + port + ": see the Console");
 }
 
+void emulate_board(const toolkit::Target& target, const BoardTools& tools, const fs::path& image,
+                   const std::string& line, const BoardLog& log, std::stop_token stop) {
+  std::map<std::string, std::string> places = {{"image", image.string()}, {"line", line}};
+  for (const auto& [name, at] : tools) places[name] = at.string();
+  const Ran ran = run(target.commands.emulate, places, {}, image.parent_path(), stop);
+  if (!stop.stop_requested()) say(ran, log);
+}
+
 fs::path keep_sketch(const toolkit::Target& target, const std::string& sketch, const BoardFiles& own,
                      const fs::path& beside, const std::string& flow_name) {
   const std::vector<fs::path> library = library_of(target);
