@@ -584,6 +584,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     }
   };
   const finding = useRef<{ doc: StationFlow | StationFlow0; at: OpenedFile; asked?: string } | null>(null); // what Find the station… is for
+  const picks = useRef(0); // the files picked to open (openIn): one picked before the last, still on its way, is dropped
   useEffect(() => {
     getWorkspace().then(
       (r) => {
@@ -1090,6 +1091,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     started = false,
     usePlace?: Place,
     asked?: string,
+    dropped: () => boolean = () => false,
   ) => {
     const disk = doc;
     const reference = stationOf(doc);
@@ -1099,6 +1101,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     // this window has no station for the flow its address names, not for one opened later
     if (requested.nostation && !auto && !started) return guard((a) => afresh(at, () => drop(a)), undefined, asked);
     if (root) doc = { ...doc, flow: await openLinks(doc.flow, root, at.path) };
+    if (dropped()) return;
     if (WITHOUT) {
       load(doc, at);
       if (root) read.current = disk;
@@ -1198,9 +1201,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       } catch {
         /* The desktop path must resolve the exact running station before taking this flow. */
       }
+    if (dropped()) return;
     if (!mine) {
       if (!f || !("found" in f)) {
-        if (made.name === "scratchpad" && (await scratchpadTaken()))
+        const taken = made.name === "scratchpad" && (await scratchpadTaken());
+        if (dropped()) return;
+        if (taken)
           return project.tell(otherScratchpadNotice(name, SCRATCHPAD_PORT, () => without(at, () => drop(asked))));
         if (unpackaged)
           return project.tell(hostStationNotice(made, unpackaged.command, () => without(at, () => drop(asked))));
@@ -1253,7 +1259,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     started = false,
     usePlace?: Place,
     asked?: string,
-  ) => duringOpeningFlow(() => takeLoaded(doc, at, use, auto, started, usePlace, asked));
+    dropped?: () => boolean,
+  ) => duringOpeningFlow(() => takeLoaded(doc, at, use, auto, started, usePlace, asked, dropped));
   // E1: no station found anywhere it looked.
   const cantFind = (doc: StationFlow | StationFlow0, at: OpenedFile, f: Finding | null, asked?: string) => {
     const made = stationOf(doc),
@@ -1436,6 +1443,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   /** Picking a .pst opens its station and shows its page (the window already on it: the page comes over the open flow); a .psf opens on its station. */
   const openIn = async (root: Root, path: string, asked?: string) => {
     setFilePick(null);
+    const pick = ++picks.current;
+    const dropped = () => pick !== picks.current;
     if (path.endsWith(".pst")) {
       close("picker"); // Choose a station…'s Open .pst… leaves its dialog under the picker
       // no station yet (Choose a station's Open .pst…): straight to it, and picking it there asks for its start
@@ -1467,6 +1476,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           /* A same-named host is not proof that this package is running. */
         }
       }
+      if (dropped()) return;
       if (alreadyHere) return void (file || untitled ? setStationPageOver(true) : undefined); // its page is the window's already, or comes over the flow
       const go = () =>
         guard(
@@ -1485,7 +1495,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     }
     try {
       await duringOpeningFlow(async () =>
-        take(await readFlow(root, path), { ...root, path }, false, false, false, undefined, asked),
+        take(await readFlow(root, path), { ...root, path }, false, false, false, undefined, asked, dropped),
       );
     } catch (e) {
       failed("simplicial.msg.not-opened", e, { name: path });
