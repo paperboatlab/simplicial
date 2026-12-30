@@ -42,7 +42,7 @@ At 0.235 V the display shows 23.5, in °C.
 
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
-| `k` | number | `1` | The number to multiply by. `-1` turns the sign, `0` stops the signal. |
+| `k` | number | `1` | The number to multiply by. `-1` turns the sign, `0` stops the signal. To multiply by a matrix, take [[reference/blocks/math/multiply\|Matrix multiply]]. |
 
 ## Block characteristics
 

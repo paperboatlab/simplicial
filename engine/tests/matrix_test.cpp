@@ -9,6 +9,8 @@
 
 #include "paperboat/toolkit/registry.hpp"
 
+#include "flow_run.hpp"
+
 using namespace paperboat::toolkit;
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinAbs;
@@ -77,7 +79,8 @@ TEST_CASE("matrix ports travel on signal wires; values must be rectangular table
   CHECK(matrix.type == "signal");
   CHECK(matrix.matrix);
   CHECK_FALSE(wire_mismatch(matrix, matrix_port("b")).has_value());
-  CHECK(wire_mismatch(matrix, {.id = "u"}).value() == "joins a matrix to a number's input");
+  CHECK_FALSE(wire_mismatch(matrix, {.id = "u"}).has_value());  // the run sees whether it is one number
+  CHECK_FALSE(wire_mismatch(numbers_port("x"), matrix).has_value());  // a list is its column
   CHECK(wire_mismatch(matrix, points_port("p")).value() == "joins a signal port to a points port");
   CHECK_FALSE(vector_value_mismatch(matrix, Value{Table{{1, 2}, {3, 4}}}));
   CHECK(vector_value_mismatch(matrix, Value{Table{{1, 2}, {3}}}).value() == "has row 2 of 1 column, expected 2");
@@ -96,4 +99,28 @@ TEST_CASE("matrix block errors name what is wrong") {
   CHECK_THROWS_WITH(make("math/multiply")->step(Context{}, {{"a", matrix("1 2 3")}, {"b", matrix("1 2 3")}}),
                     ContainsSubstring("a's columns must equal b's rows"));
   CHECK_THROWS_WITH(make("math/identity", {{"n", 0}}), ContainsSubstring("n must be a whole number"));
+}
+
+TEST_CASE("a state feedback u = -Kx: State space's x into Matrix multiply, and its 1 by 1 product wired on") {
+  using flow_run::node;
+  using flow_run::wire;
+  const flow_run::json plant = {{"A", "0 1; -1 -0.5"}, {"B", "0; 1"}, {"C", "1 0"}, {"x0", "1 0"}};
+  const flow_run::json settings = {{"duration", 2}, {"solver", "rk4"}};
+  // K = [4 2] by a matrix, and the same loop with a gain for each state
+  const auto run = flow_run::run(
+      {node("p", "state_space", plant), node("k", "constant", {{"form", "matrix"}, {"value", "4 2"}}),
+       node("kx", "multiply"), node("u", "gain", {{"k", -1}}), node("y", "display"),  //
+       node("q", "state_space", plant), node("x", "demux", {{"names", "a b"}}), node("a", "gain", {{"k", -4}}),
+       node("b", "gain", {{"k", -2}}), node("v", "sum", {{"signs", "++"}}), node("z", "display")},
+      {wire("k.y", "kx.a"), wire("p.x", "kx.b"), wire("kx.y", "u.u"), wire("u.y", "p.u"), wire("p.y", "y.in"),
+       wire("q.x", "x.u"), wire("x.a", "a.u"), wire("x.b", "b.u"), wire("a.y", "v.a"), wire("b.y", "v.b"),
+       wire("v.y", "q.u"), wire("q.y", "z.in")},
+      "signal", nullptr, settings);
+  INFO(run.said("error"));
+  REQUIRE(run.status == "done");
+  const auto matrices = run.all("y"), gains = run.all("z");
+  REQUIRE(matrices.size() > 1);
+  REQUIRE(matrices.size() == gains.size());
+  CHECK_THAT(matrices.back().get<double>(), WithinAbs(gains.back().get<double>(), 1e-12));
+  CHECK(matrices.back().get<double>() < 0.5);  // it moved: the feedback reached the plant
 }
