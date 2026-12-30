@@ -88,6 +88,7 @@ struct Rig {
   std::atomic<int> counted{0}, ran_out{0};  // jobs counted now, and how often the last one stopped being
   std::atomic<int> sending{0};              // programs being sent now
   std::atomic<std::uint32_t> speed{0};     // the speed its port was last opened at
+  std::function<core::OpenedLine()> terminal;  // the line an emulated board is given
   std::unique_ptr<core::BoardSession> session;
 
   Rig() {
@@ -116,6 +117,7 @@ struct Rig {
       if (open_as == core::PortError::none) opened.port = std::make_unique<fake_board::Port>(board);
       return opened;
     };
+    host.line = [this] { return terminal ? terminal() : core::OpenedLine{nullptr, {}, "none here"}; };
     host.counted = [this] {
       ++counted;
       return std::shared_ptr<void>(nullptr, [this](void*) {
@@ -864,4 +866,100 @@ TEST_CASE("A board that stops in the middle of a run with a model ends it, and s
   const std::vector<json> finished = rig.all("run.finished");
   REQUIRE(finished.size() == 1);
   CHECK(finished[0]["status"] == "failed");
+}
+
+namespace {
+
+// The stand-in board on an emulated board's line: there once the emulator has started.
+struct Emulated final : core::BoardPort {
+  fake_board::Port port;
+  fs::path log;
+  Emulated(std::shared_ptr<fake_board::Board> board, fs::path said) : port(std::move(board)), log(std::move(said)) {}
+  int read(std::uint8_t* to, int n, std::chrono::milliseconds wait) override {
+    if (fake_board::text_of(log).find("rover-emu ") != std::string::npos) return port.read(to, n, wait);
+    std::this_thread::sleep_for(std::min(wait, 2ms));
+    return 0;
+  }
+  bool write(const std::uint8_t* data, int n) override { return port.write(data, n); }
+};
+
+// A line on which nothing is ever said.
+struct DeadAir final : core::BoardPort {
+  int read(std::uint8_t*, int, std::chrono::milliseconds wait) override {
+    std::this_thread::sleep_for(std::min(wait, 2ms));
+    return 0;
+  }
+  bool write(const std::uint8_t*, int) override { return true; }
+};
+
+// A rig whose board has an emulator, and the stand-in board at the end of its line.
+struct EmulatedRig : ModelRig {
+  std::atomic<int> lines{0};
+  EmulatedRig() {
+    package.emulator = true;
+    plugged.clear();
+    open_as = core::PortError::no_right;  // no port of this computer's is opened
+    terminal = [this] {
+      ++lines;
+      return core::OpenedLine{std::make_unique<Emulated>(board, package.tools / "log"), "/dev/pts/9", {}};
+    };
+  }
+  core::BoardJob emulated_job() {
+    core::BoardJob out = model_job();
+    out.settings.emulated = true;
+    return out;
+  }
+  std::string log_of_tools() const { return fake_board::text_of(package.tools / "log"); }
+};
+
+}  // namespace
+
+TEST_CASE("A run on an emulated board starts the emulator at the end of the line, and ends it") {
+  EmulatedRig rig;
+  rig.session->start(rig.emulated_job());
+  const json last = rig.done();
+  INFO(last.dump());
+  CHECK_FALSE(last.contains("refused"));
+  CHECK(last["plugged"] == true);  // nothing to plug in
+  CHECK_FALSE(last.contains("port"));
+  REQUIRE(rig.all("run.finished").size() == 1);
+  CHECK(rig.all("run.finished")[0]["status"] == "done");
+  CHECK(rig.lines == 1);
+  const std::string log = rig.log_of_tools();
+  CHECK(log.find("rover-emu ") != std::string::npos);
+  CHECK(log.find(".hex /dev/pts/9\n") != std::string::npos);
+  CHECK(log.find("rover-emu ended") != std::string::npos);
+  CHECK(log.find("rover-send") == std::string::npos);  // nothing is sent
+  CHECK_FALSE(fs::exists(rig.package.root / "boards.json"));  // and nothing is kept as on a board
+}
+
+TEST_CASE("An emulator that ends by itself ends the run, and its words are in the Console") {
+  EmulatedRig rig;
+  fake_board::write(rig.package.tools / "broken", "");
+  rig.terminal = [] { return core::OpenedLine{std::make_unique<DeadAir>(), "/dev/pts/9", {}}; };
+  rig.session->start(rig.emulated_job());
+  const json last = rig.done();
+  REQUIRE(last.contains("refused"));
+  CHECK(last["refused"]["why"] == "lost");
+  CHECK(last["refused"]["text"] == "the emulated Mk2 stopped: see the Console");
+  std::lock_guard lock(rig.mutex);
+  CHECK(std::ranges::find(rig.console, "rover-emu: no such chip") != rig.console.end());
+}
+
+TEST_CASE("What an emulated board can't do is refused in one sentence") {
+  EmulatedRig rig;
+  const auto refusal = [&](core::BoardJob job) {
+    rig.session->start(std::move(job));
+    const json last = rig.done();
+    REQUIRE(last.contains("refused"));
+    return last["refused"]["text"].get<std::string>();
+  };
+  core::BoardJob upload = rig.emulated_job();
+  upload.kind = core::BoardJob::Kind::upload;
+  CHECK(refusal(upload) == "an emulated board keeps no program: Upload is for a real one");
+  core::BoardJob real = rig.emulated_job();
+  real.settings.behind = "real";
+  CHECK(refusal(real) == "an emulated board has no real pins: choose Model");
+  rig.package.emulator = false;
+  CHECK(refusal(rig.emulated_job()) == "the Mk2 has no emulator");
 }

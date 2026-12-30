@@ -1,6 +1,7 @@
 #include "paperboat/board_run/board_session.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -151,6 +152,37 @@ json tuned(json list, const json& sent) {
   return list;
 }
 
+// The line to an emulator. Its other end is held here too, so the terminal says nothing when the emulator ends: this
+// does, once nothing is left to read.
+class EmulatorLine final : public BoardPort {
+ public:
+  EmulatorLine(BoardPort& line, const std::atomic<bool>& ended) : line_(line), ended_(ended) {}
+  int read(std::uint8_t* to, int n, std::chrono::milliseconds wait) override {
+    const bool ended = ended_;  // asked before the read, so that what it said last is read first
+    const int got = line_.read(to, n, wait);
+    return got == 0 && ended ? -1 : got;
+  }
+  bool write(const std::uint8_t* data, int n) override { return !ended_ && line_.write(data, n); }
+  std::chrono::steady_clock::time_point now() override { return line_.now(); }
+
+ private:
+  BoardPort& line_;
+  const std::atomic<bool>& ended_;
+};
+
+// What a run calls its board, and what it says when the line to it is gone or nothing comes on it.
+std::string called(const toolkit::Target& target, bool emulated) {
+  return emulated ? "emulated " + target.short_name : target.short_name;
+}
+std::string gone(const toolkit::Target& target, bool emulated) {
+  return emulated ? "the " + called(target, true) + " stopped: see the Console"
+                  : "the line to the " + target.short_name + " went: is the cable in?";
+}
+std::string silent_after(const toolkit::Target& target, bool emulated) {
+  return "the " + called(target, emulated) + " doesn't answer" +
+         (emulated ? ": see the Console" : " after the program was sent");
+}
+
 // What the results of a run on a board keep as its settings: those its program is written with, and the board. A board
 // keeps real time and has nothing between its steps. With a model behind the pins they are the model's, computed here.
 json results_settings(const RunSettings& used, const std::string& on, bool model) {
@@ -175,7 +207,8 @@ struct BoardSession::State {
   std::string watched, watched_port;
   // the job under way and what it says
   bool working = false;
-  std::string on, port;  // the job's
+  std::string on, port;   // the job's
+  bool on_emulator = false;  // it runs an emulated board: what is plugged in is nothing to it
   std::string phase = "ready";
   std::map<std::string, std::pair<std::size_t, std::size_t>> sizes;  // by target: the last program's flash and ram
   std::optional<std::pair<std::uint32_t, std::uint32_t>> stats;      // the longest step, µs, and the late ones
@@ -218,8 +251,10 @@ struct BoardSession::State {
   void publish(const std::string& target_id, const std::string& asked_port, const json& refused, bool anyway);
   void work(BoardJob job, std::stop_token stop);
   void job_of(const BoardJob& job, std::stop_token stop);
-  void follow(const BoardJob& job, const toolkit::Target& target, Program program, const std::string& path, bool model,
+  void follow(const BoardJob& job, const toolkit::Target& target, Program program, BoardPort& line, bool model,
               std::stop_token stop);
+  void follow_emulated(const BoardJob& job, const toolkit::Target& target, const BoardTools& tools,
+                       const fs::path& image, Program program, bool model, std::stop_token stop);
   void follow_model(const BoardJob& job, const toolkit::Target& target, Program program, BoardPort& line,
                     BoardLink& link, std::stop_token stop);
   // The program's run has started: the board takes its controls and keys from now on.
@@ -245,10 +280,16 @@ void BoardSession::State::publish(const std::string& target_id, const std::strin
   std::lock_guard one(say_mutex);
   const std::vector<toolkit::Target> targets = host.targets();
   const auto target = std::ranges::find(targets, target_id, &toolkit::Target::id);
-  const std::vector<FoundBoard> boards = named(host.boards(), targets);
+  bool none = false;  // the board is an emulated one
+  {
+    std::lock_guard lock(mutex);
+    none = on_emulator && on == target_id;
+  }
+  const std::vector<FoundBoard> boards = none ? std::vector<FoundBoard>() : named(host.boards(), targets);
   const FoundBoard* board = chosen(boards, target == targets.end() ? nullptr : &*target, asked_port);
 
-  json message = {{"type", "target.state"}, {"on", target_id}, {"state", "ready"}, {"plugged", board != nullptr}};
+  json message = {
+      {"type", "target.state"}, {"on", target_id}, {"state", "ready"}, {"plugged", none || board != nullptr}};
   if (board) message["port"] = board->path;
   json ports = json::array();
   for (const FoundBoard& b : boards)
@@ -265,7 +306,7 @@ void BoardSession::State::publish(const std::string& target_id, const std::strin
     std::lock_guard lock(mutex);
     idle = !working;
   }
-  if (idle && target != targets.end()) {
+  if (idle && target != targets.end() && !none) {
     if (board) {
       if (const auto h = host.in_the_way ? host.in_the_way(*board) : std::nullopt) standing = refusal(*h);
     } else {
@@ -353,6 +394,14 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
     throw BoardRefusal("package",
                        job.on + " isn't on this computer: install the package " + job.on.substr(0, job.on.find('/')));
   const toolkit::Target& target = *found;
+  // An emulated board is the board with its emulator at the end of the line: nothing is sent to it, and it keeps nothing.
+  const bool emulated = job.settings.emulated;
+  if (emulated) {
+    if (target.commands.emulate.empty()) throw BoardRefusal("flow", "the " + target.short_name + " has no emulator");
+    if (job.kind == BoardJob::Kind::upload)
+      throw BoardRefusal("flow", "an emulated board keeps no program: Upload is for a real one");
+    if (job.settings.behind == "real") throw BoardRefusal("flow", "an emulated board has no real pins: choose Model");
+  }
 
   Program program;
   const bool model = behind_model(job);
@@ -383,10 +432,13 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
       host.written(job.id, results_settings(model ? job.settings : settings, job.on, model));
   }
 
-  const std::vector<FoundBoard> boards = named(host.boards(), targets);
-  const FoundBoard* board = chosen(boards, &target, job.port);
-  if (!board) throw BoardRefusal("unplugged", no_board(target, boards, job.port).text);
-  const std::string path = board->path;
+  std::string path;  // the board's port
+  if (!emulated) {
+    const std::vector<FoundBoard> boards = named(host.boards(), targets);
+    const FoundBoard* board = chosen(boards, &target, job.port);
+    if (!board) throw BoardRefusal("unplugged", no_board(target, boards, job.port).text);
+    path = board->path;
+  }
   const BoardTools tools = board_tools(target, host.tools);
   if (job.kind != BoardJob::Kind::end && job.settings.keep && !job.beside.empty())
     keep_sketch(target, kept, own_files(), job.beside, job.name);
@@ -401,6 +453,7 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
     if (job.kind != BoardJob::Kind::end) sizes[job.on] = {image.flash, image.ram};
   }
   if (stop.stop_requested()) return;
+  if (emulated) return follow_emulated(job, target, tools, image.image, std::move(program), model, stop);
 
   // A program that has the port open would mix its reading with ours, and a system doesn't always keep a second one out.
   if (const std::string other = host.holder ? host.holder(path) : std::string(); !other.empty())
@@ -437,8 +490,31 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
   fs::create_directories(host.remembered.parent_path(), ec);
   std::ofstream(host.remembered) << remember.dump(1) << '\n';
 
-  if (job.kind == BoardJob::Kind::run && !stop.stop_requested())
-    follow(job, target, std::move(program), path, model, stop);
+  if (job.kind == BoardJob::Kind::run && !stop.stop_requested()) {
+    const OpenedPort opened = host.open(path, target.baud.value_or(sbp::BAUD));
+    if (opened.error != PortError::none) throw BoardRefusal("lost", path + " didn't open again: " + opened.why);
+    follow(job, target, std::move(program), *opened.port, model, stop);
+  }
+}
+
+void BoardSession::State::follow_emulated(const BoardJob& job, const toolkit::Target& target, const BoardTools& tools,
+                                          const fs::path& image, Program program, bool model, std::stop_token stop) {
+  const OpenedLine line = host.line();
+  if (!line.port)
+    throw BoardRefusal("send", "the emulated " + target.short_name + " has no line to this computer: " + line.why);
+  std::atomic<bool> ended = false;
+  EmulatorLine to(*line.port, ended);
+  // ends with this run, before the folder it runs in goes
+  const std::jthread emulator([&](std::stop_token ends) {
+    try {
+      emulate_board(
+          target, tools, image, line.path, [this](const std::string& text) { host.log("error", text); }, ends);
+    } catch (const std::exception& e) {
+      host.log("error", e.what());
+    }
+    ended = true;
+  });
+  follow(job, target, std::move(program), to, model, stop);
 }
 
 void BoardSession::State::started_running(const BoardJob& job, const toolkit::Target& target, Program program,
@@ -502,13 +578,11 @@ void BoardSession::State::say_controls(double t) {
   for (const auto& [node, value] : worked) host.emit({{"type", "signal"}, {"node", node}, {"t", t}, {"v", value}});
 }
 
-void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& target, Program program,
-                                 const std::string& path, bool model, std::stop_token stop) {
-  OpenedPort opened = host.open(path, target.baud.value_or(sbp::BAUD));
-  if (opened.error != PortError::none) throw BoardRefusal("lost", path + " didn't open again: " + opened.why);
-  BoardPort& line = *opened.port;
+void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& target, Program program, BoardPort& line,
+                                 bool model, std::stop_token stop) {
   BoardLink link(line);
-  const std::string lost = "the line to the " + target.short_name + " went: is the cable in?";
+  const bool emulated = job.settings.emulated;
+  const std::string lost = gone(target, emulated);
 
   // many boards start again as their port opens, and say nothing for a moment
   std::optional<BoardHello> hello;
@@ -518,8 +592,7 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   while (!(hello && (hello->version != sbp::VERSION || hello->program == program.id))) {
     if (stop.stop_requested()) return;
     if (!link.poll(50ms)) throw BoardRefusal("lost", lost);
-    if (line.now() - opened_at > 5s)
-      throw BoardRefusal("send", "the " + target.short_name + " doesn't answer after the program was sent");
+    if (line.now() - opened_at > 5s) throw BoardRefusal("send", silent_after(target, emulated));
     if (line.now() - asked > 1s) {
       link.ask();
       asked = line.now();
@@ -600,9 +673,8 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   if (cancelled) return;
   if (!there) throw BoardRefusal("lost", lost);
   if (restarted)
-    throw BoardRefusal("stopped", "the " + target.short_name +
-                                      " started again in the middle of the run: does what hangs on it take more "
-                                      "current than USB gives?");
+    throw BoardRefusal("stopped", "the " + called(target, emulated) + " started again in the middle of the run" +
+                                      (emulated ? "" : ": does what hangs on it take more current than USB gives?"));
   if (by_board && ended->why == sbp::LATE)
     throw BoardRefusal("stopped", "a step started late, and the flow's Late step is Stop: the board stopped");
   if (by_board)
@@ -664,8 +736,8 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
   came.reset();
   answered(0, clockless, nothing);  // the board reads at go how its steps are to run
   if (stop.stop_requested()) return;
-  if (!there) throw BoardRefusal("lost", "the line to the " + target.short_name + " went: is the cable in?");
-  if (over()) throw BoardRefusal("send", "the " + target.short_name + " doesn't answer after the program was sent");
+  if (!there) throw BoardRefusal("lost", gone(target, job.settings.emulated));
+  if (over()) throw BoardRefusal("send", silent_after(target, job.settings.emulated));
   if (clockless)
     host.log("warn", "a step over the line takes about " +
                          toolkit::number_text(std::ceil(std::chrono::duration<double, std::milli>(slowest).count())) +
@@ -753,8 +825,8 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
   else if (failed) finished["status"] = "failed";
   host.emit(finished);
   if (cancelled) return;
-  const std::string& name = target.short_name;
-  if (!there) throw BoardRefusal("lost", "the line to the " + name + " went: is the cable in?");
+  const std::string name = called(target, job.settings.emulated);
+  if (!there) throw BoardRefusal("lost", gone(target, job.settings.emulated));
   if (silent) throw BoardRefusal("stopped", "the " + name + " stopped answering");
   if (restarted) throw BoardRefusal("stopped", "the " + name + " started again in the middle of the run");
   if (by_board && ended->why == sbp::LATE)
@@ -836,6 +908,7 @@ void BoardSession::watch(const std::string& on, const std::string& port) {
   {
     std::lock_guard lock(s.mutex);
     if (on != s.watched || port != s.watched_port) s.met = nullptr;
+    if (!s.working) s.on_emulator = false;  // a board is asked after
     s.watched = on;
     s.watched_port = port;
   }
@@ -871,6 +944,7 @@ void BoardSession::start(BoardJob job) {
     s.working = true;
     s.on = job.on;
     s.port = job.port;
+    s.on_emulator = job.settings.emulated;
     s.phase = "ready";
     s.latest.reset();
     s.met = nullptr;

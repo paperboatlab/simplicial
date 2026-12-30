@@ -63,6 +63,8 @@
 //   image = [...]                 # {elf} {image}: what is sent
 //   size = [...]                  # {elf}: it prints GNU size's "text data bss" table
 //   send = [...]                  # {image} {port}
+//   emulate = [...]               # {image} {line}: optional; an emulator of the chip, which runs the program with the
+//                                 # terminal at {line} as its serial port and ends when that hangs up
 //
 // "{rover-gcc}" in a command is that tool's folder. "{objects}" stands alone and becomes one argument for each file.
 
@@ -115,6 +117,7 @@ struct Target {
   } library;
   struct Commands {
     std::vector<std::string> compile = {}, archive = {}, link = {}, image = {}, size = {}, send = {};
+    std::vector<std::string> emulate = {};  // none: the board has no emulator
   } commands;
   // What {optimize} in the compile and link commands stands for, to build small or fast; empty: the file says neither.
   struct Optimize {

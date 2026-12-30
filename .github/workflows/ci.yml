@@ -5,7 +5,6 @@ name: ci
 on:
   push:
     branches: [main]
-    tags: ["v*"]  # a release's commit runs everything, whatever main's newer pushes cancelled
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -13,9 +12,11 @@ on:
     - cron: "0 0 * * *"  # nightly: everything, the bare-host check too
       timezone: "Europe/Rome"
   workflow_dispatch:
+  workflow_call:  # tag.yml's, for a tag whose commit has no green full run
 
-# A pull request and the merge queue run the quick jobs and `ready`; main, a tag, the nightly and Run workflow run
-# everything, the slow jobs too (Run workflow on a branch is how to run those before a merge).
+# A pull request and the merge queue run the quick jobs and `ready`; main, the nightly and Run workflow run everything,
+# the slow jobs too (Run workflow on a branch is how to run those before a merge), and so does a tag whose commit has no
+# green run of these (tag.yml).
 
 # A pull request's newer push cancels its older run. A running run of main is never cancelled: GitHub keeps one more
 # waiting, and a newer one takes its place, so several merges get one full run. A tag's and a queue entry's run is its
