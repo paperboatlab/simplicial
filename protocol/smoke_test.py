@@ -274,6 +274,9 @@ async def starter_and_cancel(ws: ClientConnection, starter: dict, monitors: set[
     if not infinite:
         check(progress >= 0.99, f"progress only reached {progress}")
     print(f"ok  starter run: {len(signals)} signals, {len(scene_updates)} scene updates, progress {progress:.2f}")
+    # What that run warned, a line each, which `check` says too: that the station's pins took the place of a wire, say.
+    for text in dict.fromkeys(m["text"] for m in msgs if m["type"] == "log" and m["level"] == "warn"):
+        print("warn  " + text.replace("\n", " "))
 
     msgs = await run_until_finished(ws, starter, cancel_after=0.5)
     # A one-shot station may finish before the cancel arrives; that is fine.
@@ -295,8 +298,10 @@ class FakeStation:
     run before it would end it; the run before that one takes `cancelled_run` s; the first one `paced` s, until it is
     asked for full speed (`stuck`: even then); the rest end at once."""
 
-    def __init__(self, cancelled_run: float, paced: float = 0, stuck: bool = False, files: dict[str, bytes] | None = None):
+    def __init__(self, cancelled_run: float, paced: float = 0, stuck: bool = False, files: dict[str, bytes] | None = None,
+                 warns: list[str] | None = None):
         self.cancelled_run, self.paced, self.stuck, self.runs, self.cancels = cancelled_run, paced, stuck, 0, 0
+        self.warns = warns or []  # what each of its runs warns
         self.files = files or {}  # its folder's, sent 64 bytes a piece
         self.sent: asyncio.Queue[str] = asyncio.Queue()
         self.stop: asyncio.Event | None = None  # the run under way's
@@ -331,7 +336,8 @@ class FakeStation:
 
     async def run(self, run: str, seconds: float, status: str) -> None:
         self.stop, self.full_speed = asyncio.Event(), False
-        for msg in ({"type": "run.started", "run": run}, {"type": "signal", "node": "scope", "t": 0, "v": 1},
+        for msg in ({"type": "run.started", "run": run}, *({"type": "log", "level": "warn", "text": w} for w in self.warns),
+                    {"type": "signal", "node": "scope", "t": 0, "v": 1},
                     {"type": "scene.patch", "entities": []}, {"type": "run.progress", "run": run, "fraction": 1}):
             self.sent.put_nowait(json.dumps(msg))
         if seconds:
@@ -427,6 +433,11 @@ async def self_test() -> None:
         await starter_and_cancel(FakeStation(0, paced=15, stuck=True), starter, {"scope"})
     RUN_LIMIT = limit
     check("didn't end in 0 s: it was at" in said.getvalue(), f"a starter that doesn't end: {said.getvalue()}")
+    # what the first run warned is printed for `check` to say, each line once
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        await starter_and_cancel(FakeStation(0, warns=["D2 is open"] * 2), starter, {"scope"})
+    check(said.getvalue().count("warn  D2 is open\n") == 1, f"a run that warns: {said.getvalue()}")
     # one whose main threw, or exited: the station's own words, without a backtrace (#607)
     said = await handshake_failure("the station didn't open: no calibration file")
     check(said == "FAIL: the station didn't open: no calibration file", f"a station whose main threw: {said}")
