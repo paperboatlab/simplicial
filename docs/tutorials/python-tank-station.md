@@ -101,7 +101,7 @@ Start the station:
 paperboat run tank
 ```
 
-Open Simplicial, choose **tank** in the list and **Commander** at the top right, and press {kbd}`Ctrl R`. In one minute the level climbs to 0.45 m, where it hardly rises any more. The equation agrees. The level rests when as much water runs out as comes in, which is at a height of $q^2 / (2\,g\,a^2)$. For the 0.03 m³/s of the Constant that is 0.459 m.
+Open Simplicial, press **Choose a station…** and choose **tank** in the list. Then choose **Commander** at the top right and press {kbd}`Ctrl R`. In one minute the level climbs to 0.45 m, where it hardly rises any more. The equation agrees. The level rests when as much water runs out as comes in, which is at a height of $q^2 / (2\,g\,a^2)$. For the 0.03 m³/s of the Constant that is 0.459 m.
 
 ## Draw the tank
 

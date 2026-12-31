@@ -29,7 +29,7 @@ A [[reference/blocks/pins/index|pin block]] is for a pin that the station's bloc
 
 ## Choose where it runs and what is behind the pins
 
-In a flow on such a station, the run controls name where it runs and what is behind its pins, such as **Simulation** or **Uno R3 · Model**. Press the name.
+With the package `arduino` installed, the run controls of a flow on such a station name where it runs and what is behind its pins, such as **Simulation** or **Uno R3 · Model**. Press the name.
 
 ![A small panel over the run controls with Runs on set to Uno R3 and Behind the pins set to Model.](../../shots/simplicial-behind-the-pins-choice-light.webp)
 
@@ -42,7 +42,7 @@ In a flow on such a station, the run controls name where it runs and what is beh
 | **Uno R3** | **Model** | The controller runs on the board, the model on your computer. Nothing on the board's pins moves |
 | **Uno R3** | **Real pins** | The board reads and drives its pins |
 
-Another **Runs on** starts with **Model**. Neither can change while the flow runs. **Upload** is for **Real pins** only, because a board that is alone has no model to talk to.
+**Runs on** offers an emulated board where the board's package brings an emulator. Another **Runs on** starts with **Model**. Neither can change while the flow runs. **Upload** is for **Real pins** only, because a board that is alone has no model to talk to.
 
 With a model behind the pins of a board, every step goes to the computer and back. A **Clock step** of a few milliseconds can be shorter than that takes. The run is then slower than real time, and the Console says so, for example *a step over the line takes about 4 ms, and the flow's is 1 ms: the run is slower than real time*.
 
@@ -54,7 +54,14 @@ Then wire the motor and the sensor to the board as the station has them, and [[g
 
 ## Move a flow with pin blocks to the station
 
-A flow that you built with [[reference/blocks/pins/index|pin blocks]], on the scratchpad say, isn't joined to the station by the names of its pins. Open it while the window works on the station. Simplicial asks **Another station**, and **Open on** with the station's name puts the flow on it. The station's block then comes onto the Flow, and each pin block on a pin that it has is marked. Delete those blocks and their models, and wire the flow to the station's block.
+A flow that you built with [[reference/blocks/pins/index|pin blocks]], on the scratchpad say, isn't joined to the station by the names of its pins, and it has no block of the station. Copy it into a new flow of the station, which begins with that block.
+
+1. Open the flow while the window works on the station. Simplicial asks **Another station**: press **Open on** with the station's name.
+2. Press {kbd}`Ctrl A`, then {kbd}`Ctrl C`.
+3. Choose {menu}`File > New flow` and press **Don't save**. Your file stays as it was.
+4. Press {kbd}`Ctrl V`. Each pin block on a pin that the station's block has is marked.
+5. Delete those blocks and your models of the plant, and wire your controller to the station's block.
+6. Press {kbd}`Ctrl S` and give the flow a name.
 
 ## Troubleshooting
 

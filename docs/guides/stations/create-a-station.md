@@ -34,7 +34,7 @@ simplicial running station.py (python) on ws://localhost:51312
 
 The station runs now, and waits for a window. Leave the terminal open: when your code has a mistake, the reason appears there. {kbd}`Ctrl C` stops the station.
 
-Open Simplicial and choose **demo** under **Choose a station**. In a window that is open already, the list is in {menu}`Run > Choose a station…`. The flow that the station starts with appears. Press {kbd}`Ctrl R`, and the wave comes out of Scale twice as high. The Display shows 6.
+Open Simplicial, press **Choose a station…** and choose **demo** in the list. In a window that shows a flow, the list is in {menu}`Run > Choose a station…`. The flow that the station starts with appears. Press {kbd}`Ctrl R`, and the wave comes out of Scale twice as high. The Display shows 6.
 
 ## What is in the folder
 

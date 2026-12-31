@@ -51,7 +51,7 @@ The three keys at the left edge in **Navigator**: **Station** ({kbd}`Alt 1`), **
 
 ## Start
 
-The page you see while no flow is open. It describes the [[concepts/flows-and-stations|station]] of the window and lists what you can open. {menu}`File > Close file` brings you here.
+The page you see while no flow is open, and the one a new window starts with. It describes the [[concepts/flows-and-stations|station]] of the window and lists what you can open. {menu}`File > Close file` brings you here.
 
 ![A page with the name cart-pole, its block and signals at the left, and a list of two flows at the right.](../shots/simplicial-use-the-station-page-page-light.webp)
 
@@ -364,7 +364,7 @@ In a shared hub only the host can do this. Task: [[guides/run/install-toolkits|I
 
 ## Choose a station
 
-Here you pick the station that the window works on. {menu}`Run > Choose a station…` opens the dialog, and it comes by itself when no station answers.
+Here you pick the station that the window works on. **Choose a station…** on the [Start](#start) page opens the dialog, as does {menu}`Run > Choose a station…`. It comes by itself when no station answers.
 
 | Part | What it does |
 | --- | --- |
