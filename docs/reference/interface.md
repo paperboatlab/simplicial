@@ -447,6 +447,8 @@ The dialog makes one file of several, for others to install. Choose the files in
 
 {kbd}`Alt A` lists the other apps that run on this folder or hub, and the files opened last in it. [Switch app](pb:paperboat/reference/interface#switch-app) in the Paperboat guide describes it, and [[with-other-apps|Work with other apps]] says what they are good for.
 
+A window that you turn into another app keeps Simplicial and its stations running for [the time that Paperboat gives the app you left](pb:paperboat/concepts/sessions#what-ends-when), and asks nothing, also while a run goes. A run of a saved flow that takes longer is stopped when the time is over. A run of a flow that isn't saved ends as you leave.
+
 ## Save changes?
 
 This question comes before a flow with changes is closed or replaced. **Save** writes it first, **Don't save** drops the changes, and **Cancel** goes back to the flow.
