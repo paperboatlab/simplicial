@@ -386,7 +386,7 @@ TEST_CASE("an event that is due at the start is taken before the first samples")
   }
   // an input from a block with a sample time isn't there before the first pass: taken as the first step ends
   auto sampled =
-      initialised({{{"id", "z"}, {"type", "zoh"}, {"params", {{"sample_time", 0.1}}}}},
+      initialised(json::array({{{"id", "z"}, {"type", "zoh"}, {"params", {{"sample_time", 0.1}}}}}),
                   {{{"from", {"two", "y"}}, {"to", {"z", "u"}}}, {{"from", {"z", "y"}}, {"to", {"m", "u"}}}});
   CHECK(sampled["y"].front() == 0);
   CHECK(sampled["y"].back() == 2);
