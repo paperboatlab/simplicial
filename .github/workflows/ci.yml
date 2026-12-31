@@ -245,7 +245,7 @@ jobs:
       - if: ${{ matrix.shard == 2 }}
         run: cd .malachite-build && npm ci && npm run build
       - if: ${{ matrix.shard == 2 }}
-        uses: paperboatlab/malachite/.github/actions/hub-site@0addec200964d6847e15ea7a861c71c67ae047f8  # v0.16.0
+        uses: paperboatlab/malachite/.github/actions/hub-site@b4883b34cd3890c4ea52b4e49554e1d2f7f94b45  # v0.19.0
         with:
           malachite: .malachite-build
           hub: ${{ runner.temp }}/toolkits
