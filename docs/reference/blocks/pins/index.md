@@ -2,7 +2,7 @@
 
 Read the sensors on a board's pins and drive what is wired to them.
 
-Each block under Inputs and Outputs is a pin of a board, or a part on its pins. Which boards there are comes from the packages you install. Pick the flow's board under **Runs on** in **Run settings**: the blocks then offer that board's pins.
+Each block under Inputs and Outputs is a pin of a board, or a part on its pins. The boards come from the packages that you install. Pick the flow's board under **Runs on** in **Run settings**: the blocks then offer that board's pins.
 
 Each of them has a **stand-in**, a port named `sim`, so that a flow runs in a simulation without the board. A model wired to the stand-in takes the place of the part, and stays on the computer when the flow runs on the board. A station with an output that is called like the pin takes the place of that model.
 
@@ -50,4 +50,5 @@ Each of them has a **stand-in**, a port named `sim`, so that a flow runs in a si
 
 ## Related information
 
+- **Topics:** [[guides/run/run-on-a-board|Run a flow on an Arduino Uno]], [[guides/run/try-against-a-model|Try a flow against a model]]
 - **Blocks:** [[reference/blocks/signal/index|Signal blocks]], [[reference/blocks/board/index|Board blocks]]
