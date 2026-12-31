@@ -66,6 +66,22 @@ json formulas_of(const BoardJob& job) {
   return board_formulas(job.graph, resolved, catalog);
 }
 
+// Nothing is wired to an emulated board, so what a program reads of its pins with no model behind them stays 0. The run
+// says so once, with the blocks that read, or nothing where it reads none.
+std::optional<json> unwired(const toolkit::Target& target, const Program& program) {
+  std::vector<std::string> blocks;  // each once: an encoder reads two pins
+  for (const ProgramPin& pin : program.reads)
+    if (std::ranges::find(blocks, pin.node) == blocks.end()) blocks.push_back(pin.node);
+  if (blocks.empty()) return std::nullopt;
+  std::string names;
+  for (const std::string& block : blocks) names += (names.empty() ? "" : ", ") + block;
+  return json{{"type", "log"},
+              {"level", "warn"},
+              {"node", blocks.front()},
+              {"text", names + ": nothing is behind the emulated " + target.short_name + "'s pins, so " +
+                           (blocks.size() == 1 ? "it reads 0" : "they read 0")}};
+}
+
 // The board sends its signals every this many steps: about a hundred frames a second, and two where it has none to show.
 std::uint8_t every_for(double dt, bool signals) {
   const double steps = std::ceil((signals ? 0.01 : 0.5) / dt - 1e-9);
@@ -621,7 +637,9 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   const bool worked_on = !program.inputs.empty();
   json started = {{"type", "run.started"}, {"run", id}, {"duration", duration}};
   if (json formulas = formulas_of(job); !formulas.empty()) started["formulas"] = std::move(formulas);
+  const std::optional<json> note = emulated ? unwired(target, program) : std::nullopt;
   host.emit(started);
+  if (note) host.emit(*note);
   started_running(job, target, std::move(program), false);
 
   double reached = 0, counted = 0;  // the run's time the board has said, and what the page was last told of it
