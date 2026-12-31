@@ -324,6 +324,8 @@ A card over the Flow after you placed a subsystem whose toolkits you don't have,
 | **Find in Packages…** | Opens the Launcher, where you can look for it yourself |
 | The cross | Hides the card until you open the flow again |
 
+A guest of a shared hub sees the rows with no key, and each says *isn't installed. The host has to install it.*
+
 ## Run settings
 
 How long the next run takes and how often the blocks run (1), how finely the plots are drawn (2), and which solver computes the run (3). {menu}`Run > Run settings…` opens the dialog, and so does the solver in the run controls. **Reset to the station's** (4) takes back what the flow has changed. With a board package installed, a first section **Target** says [[guides/run/run-on-a-board#choose-what-the-flow-runs-on|what the flow runs on]]. Every setting stands in [[reference/run-settings|Run settings]]. Task: [[guides/run/change-run-settings|Change the run settings]].

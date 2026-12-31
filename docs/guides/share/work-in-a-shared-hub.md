@@ -50,7 +50,7 @@ Flows on the built-in blocks run in every shared hub. A flow on a [[concepts/flo
 
 ## What only the host can do
 
-Guests make, change and run flows, and save results. What would change the host's computer is left to the host: installing toolkits and packages, restarting a station, and managing runtimes. Guests find these keys grey. An [[guides/write/open-an-example|example]] opens for a guest as a copy in the hub.
+Guests make, change and run flows, and save results. What would change the host's computer is left to the host: installing toolkits and packages, restarting a station, and managing runtimes. Guests find these keys grey. Where a flow needs a toolkit that isn't installed, the line above it has no key for them, and each row says *isn't installed. The host has to install it.* An [[guides/write/open-an-example|example]] opens for a guest as a copy in the hub.
 
 Running code is a right of its own. With a developer code, every guest has it. With invitation links, the host says [for each person what they may do](pb:paperboat/guides/hubs/invite), and whether they may run code. A guest who may not can still [[guides/share/make-a-package|make a package]] of subsystem files. Code files are grey there with *needs host permission*, and a package that holds them is refused: *The host hasn't let you run code in this hub. Ask the host to allow it.*
 
@@ -65,6 +65,7 @@ What a guest chooses in **Settings** counts in that guest's browser alone.
 | *Can't start tank* · *Guests can start only a C++ station packed with WebAssembly…* | The station is written in Python or Julia. The host can run its flows, on the host's own computer. |
 | *cart-pole is an unpackaged station* | The station is a folder. The host packs it with the command in the message, `paperboat pack stations/cart-pole`. |
 | *Only the host can install or remove toolkits* | The host installs the toolkit. The station starts again by itself, at once or when its runs have ended. |
+| A line above a flow says that a toolkit *isn't installed. The host has to install it.* | The computer that shares lacks a toolkit that a subsystem file of the flow needs. The host installs it there. |
 | A window says **Taken out of this hub** | The host removed you, and the window says who. If it offers **Download draft**, it has changes that the hub doesn't have, so take that first. **Close** leaves the flow to read and to copy from. To come back, ask for a new invitation. |
 | A window says **Access ended** | With a developer code, your sign-in is more than a week old. With a link, the host stopped sharing. You may also have signed out in another tab. If the window offers **Download draft**, take that first. **Close** leaves the flow to read and to copy from. To come back, press **Sign in, in a new tab**, sign in there and load this page again: it brings Simplicial back, or says why you can't come in. |
 
