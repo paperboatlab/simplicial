@@ -56,13 +56,13 @@ dy = -8
 [[mark]]
 kind = "number"
 n = 3
-on = { text = "result", nth = 1, in = { help = "simplicial.panel.board" } }
-place = "right"
-dx = 30
+on = { css = "figure .pb-plotbar", nth = 1 }
+place = "left"
+dx = 58
 
 [[mark]]
 kind = "number"
 n = 4
-on = { text = "result", nth = 2, in = { help = "simplicial.panel.board" } }
-place = "right"
-dx = 30
+on = { css = "figure .pb-plotbar", nth = 2 }
+place = "left"
+dx = 58

@@ -107,13 +107,18 @@ export class TraceStore {
     this.version++;
   }
 
-  /** A number joins its input's channel; a vector one channel per component. Text is not plotted. */
+  /**
+   * A number joins its input's channel; a vector one channel per component. Text is not plotted. A sample with no value
+   * (NaN, ±Inf: JSON sends null) is kept as NaN, where a plot leaves a gap.
+   */
   add(s: Sample): void {
     for (const hears of this.listeners.get(s.node) ?? []) hears(s.v);
     const port = s.port ?? "in";
-    if (typeof s.v === "number") this.channel(s.node, port, port).buf.push(s.t, s.v);
-    else if (Array.isArray(s.v))
-      s.v.forEach((x, i) => {
+    const v = s.v === null ? Number.NaN : s.v;
+    if (typeof v === "number") this.channel(s.node, port, port).buf.push(s.t, v);
+    else if (Array.isArray(v))
+      v.forEach((sent, i) => {
+        const x = sent === null ? Number.NaN : sent;
         const c = s.components?.[i];
         const name = c?.id ?? String(i);
         if (typeof x === "number")

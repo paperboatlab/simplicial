@@ -41,6 +41,25 @@ test("10^6 samples append within a fixed budget", () => {
   assert.ok(ms < 1000, `took ${ms.toFixed(0)} ms`);
 });
 
+test("a sample with no value, sent as null, stays in its channel as NaN: the plot leaves a gap there", () => {
+  const s = new TraceStore();
+  s.add({ node: "g", t: 0, v: 1 });
+  s.add({ node: "g", t: 1, v: null });
+  s.add({ node: "g", t: 2, v: 3 });
+  s.add({ node: "sc", port: "c", t: 0, v: [null, 2], components: [{ id: "x" }, { id: "v" }] });
+  assert.deepEqual(Array.from(s.channels("g")[0].buf.times), [0, 1, 2]);
+  assert.deepEqual(Array.from(s.channels("g")[0].buf.values), [1, Number.NaN, 3]);
+  assert.deepEqual(
+    s.channels("sc").map((c) => [c.id, c.buf.last]),
+    [
+      ["c.x", Number.NaN],
+      ["c.v", 2],
+    ],
+  );
+  // a replay at the gap shows no value there, not the one before it
+  assert.deepEqual(s.valuesAt("g", 1.5), { in: Number.NaN });
+});
+
 test("the store makes one channel per input, and per component of a vector", () => {
   const s = new TraceStore();
   s.add({ node: "sc", port: "a", t: 0, v: 1 });

@@ -72,7 +72,7 @@ place = "top"
 [[mark]]
 kind = "number"
 n = 3
-on = { text = "live", in = { help = "simplicial.panel.board" } }
+on = { text = "Live", in = { help = "simplicial.panel.board" } }
 place = "right"
 dx = 20
 

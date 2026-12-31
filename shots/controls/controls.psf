@@ -1,0 +1,28 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"valve","type":"slider","params":{"from":0,"to":0.5,"initial":0.2},"pos":[0,0]},
+      {"id":"heading","type":"knob","params":{"from":-180,"to":180},"pos":[0,180]},
+      {"id":"gauge","type":"gauge","params":{"from":0,"to":0.5},"pos":[240,-70]},
+      {"id":"level","type":"level","params":{"from":0,"to":0.5},"pos":[240,70]}
+    ],
+    "edges": [
+      {"from":["valve","y"],"to":["gauge","in"]},
+      {"from":["valve","y"],"to":["level","in"]}
+    ]
+  },
+  "run": {"duration":30},
+  "board": {
+    "columns": 4,
+    "instruments": [
+      {"block":"valve","size":"normal","at":[0,0]},
+      {"block":"heading","size":"normal","at":[2,0]},
+      {"block":"gauge","size":"normal","at":[0,1]},
+      {"block":"level","size":"normal","at":[2,1]}
+    ]
+  }
+}

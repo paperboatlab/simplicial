@@ -20,7 +20,7 @@ All apps have this tool. Its choices, marks and keys are in the Paperboat guide:
 
 ## Take a plot
 
-Open **⋯** at the top right of a [[guides/see-results/plot-with-the-scope|Scope]]. Under **Export**, **Picture** saves the plot as PNG or SVG, and **Copy picture** ({kbd}`Ctrl Shift C`) puts it on the clipboard. This picture has the curves, axes and names, and nothing of the window round it.
+Press **More** below a [[guides/see-results/plot-with-the-scope|Scope]]. Under **Export**, **Picture, PNG** and **Picture, SVG** save the plot, and **Copy picture** ({kbd}`Ctrl Shift C`) puts it on the clipboard. This picture has the curves, axes and names, and nothing of the window round it.
 
 ## Troubleshooting
 

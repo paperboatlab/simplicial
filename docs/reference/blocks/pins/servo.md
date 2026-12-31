@@ -12,7 +12,7 @@ Turn a hobby servo to an angle.
 
 ## Description
 
-The Servo block turns a hobby servo to the angle that its input says, from 0 to 180 degrees. An angle outside of that counts as the nearer end. Which pins there are, the board says: pick it under **Runs on** in **Run settings**.
+The Servo block turns a hobby servo to the angle that its input says, from 0 to 180 degrees. An angle outside of that counts as the nearer end. Choose the board under **Runs on** in **Run settings** first: the block then offers its pins.
 
 ## Examples
 
@@ -51,4 +51,5 @@ The Servo block turns a hobby servo to the angle that its input says, from 0 to 
 
 ## See also
 
+- **Topics:** [[guides/run/run-on-a-board|Run a flow on an Arduino Uno]], [[guides/run/try-against-a-model|Try a flow against a model]]
 - **Blocks:** [[reference/blocks/pins/pwm_out|PWM output]]

@@ -194,9 +194,9 @@ TEST_CASE("a station that was exported before its block said its pins is refused
   const auto refused = [&](const json& pin_block, const std::string& pin) {
     const Ran ran = run(flow({pin_block}, {}), station);
     CHECK(ran.status == "failed");
-    CHECK(ran.errors == std::vector<std::string>{pin_block["id"].get<std::string>() +
-                                                 ": invalid graph: export this station again: its " + pin +
-                                                 " does not say it is a pin"});
+    CHECK(ran.errors == std::vector<std::string>{
+                            pin_block["id"].get<std::string>() + ": invalid graph: this station does not say that " +
+                            pin + " is a pin: export it again, update its package, or give the port its \"pin\""});
   };
   refused(node("pwm", "pwm_out", {{"pin", "D9"}}), "D9");
   refused(node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}}), "D2");

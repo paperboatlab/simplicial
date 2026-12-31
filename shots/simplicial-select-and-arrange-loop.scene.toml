@@ -1,0 +1,52 @@
+version = 1
+app = "simplicial"
+name = "simplicial-select-and-arrange-loop"
+size = [1100, 480]
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[shots.crop]
+on = { help = "simplicial.panel.flow" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "arranged"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap,[data-help$=run-controls]{display:none !important}'; document.head.appendChild(s);})()"
+
+[[step]]
+click = { text = "Arrange", in = { help = "simplicial.panel.flow" } }
+
+[[step]]
+sleep = 2
+
+[[step]]
+click = { label = "Fit to view" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+hover = { text = "Add block" }
+
+[[step]]
+sleep = 1
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = ".react-flow__node[data-id=error]" }
+place = "right"
+dx = 20
+dy = -18
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = ".react-flow__node[data-id=controller]" }
+place = "bottom"
+dy = 25

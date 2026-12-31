@@ -12,7 +12,7 @@ Read a button or a switch.
 
 ## Description
 
-The Digital input block gives 1 while a button or a switch on a pin is on, and 0 while it is off. Which pins there are, the board says: pick it under **Runs on** in **Run settings**.
+The Digital input block gives 1 while a button or a switch on a pin is on, and 0 while it is off. Choose the board under **Runs on** in **Run settings** first: the block then offers its pins.
 
 ## Examples
 
@@ -52,4 +52,5 @@ The Digital input block gives 1 while a button or a switch on a pin is on, and 0
 
 ## See also
 
+- **Topics:** [[guides/run/run-on-a-board|Run a flow on an Arduino Uno]], [[guides/run/try-against-a-model|Try a flow against a model]]
 - **Blocks:** [[reference/blocks/pins/digital_out|Digital output]], [[reference/blocks/pins/analog_in|Analog input]]

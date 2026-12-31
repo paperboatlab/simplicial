@@ -64,8 +64,7 @@ dy = 6
 kind = "number"
 n = 4
 on = { css = "figure .pb-plot-add" }
-place = "right"
-dx = 22
+place = "bottom"
 
 [[mark]]
 kind = "number"

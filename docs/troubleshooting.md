@@ -24,7 +24,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | --- | --- |
 | **Run** is grey | Point at it to read why. Often the flow is empty, has no station, or has a block that its station doesn't know. |
 | Nothing can be moved, wired or deleted | A run is going on, or the flow is an example. Stop the run with {kbd}`Esc`, or [[guides/write/open-an-example\|copy the example]]. |
-| Blocks are red and marked *missing* | They come from a toolkit that isn't installed, or the flow was opened without its station. [[guides/run/install-toolkits\|Install the toolkit]] and restart the station, or [[guides/organise/open-a-flow-on-its-station\|choose the station]]. |
+| Blocks are red and marked *missing* | They come from a toolkit that isn't installed, or the flow was opened without its station. [[guides/run/install-toolkits\|Install the toolkit]], or [[guides/organise/open-a-flow-on-its-station\|choose the station]]. |
 | A run fails | The Console names the block and the reason, and for the code of a Python or Julia station the file and the line. A click on the name shows the block. |
 | *… may compute otherwise now* | The flow holds settings that its blocks don't have. It runs: check what the named blocks give, then save it. [[guides/run/change-run-settings#flows-and-stations-that-choose-a-solver\|Flows and stations that choose a solver]]. |
 | *… is no longer finite. The run stopped at … s.* | A state grew past every number, or became none, first in the block that the message names. Make the clock step smaller, or take RK45. In a block without a state, such as a Gain or a division, look at what it computes. |
@@ -55,7 +55,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | *This flow changed on disk. Save a copy or reopen it.* | Another window or program has written the file since you opened it. Keep your version under another name with {kbd}`Ctrl Shift S`, or open the file again to have the other one. |
 | A block can't find its data file | It reads files only in the folder or hub that is open. Open the folder with the file, and give the path from there. |
 | A toolkit can't be installed: *CMake or a compiler is missing* | This toolkit is built on your computer. Run the command in the message, then `paperboat package doctor --fix`. |
-| New blocks aren't there after an installation | The station still has the old ones. Choose {menu}`Run > Restart station`. |
+| New blocks aren't there after an installation | The station hasn't started again yet: it waits for the runs to end. If it still has the old blocks after that, choose {menu}`Run > Restart station`. |
 | In a shared hub, a station says *Can't start* | Only C++ stations start for guests. The host runs the flows of a Python or Julia station: [[guides/share/work-in-a-shared-hub\|Work in a shared hub]]. |
 
 ## If nothing helps
