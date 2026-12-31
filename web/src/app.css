@@ -376,9 +376,11 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
    the row, the rest an ellipsis (its title has it whole). The name is cut to what is left of the row, so a long warning
    would leave it "s…psf". */
 .file-row .file-warn { flex: 0 1 auto; max-width: 40%; }
-/* an example's window (paperboat#75): the kit's banner card at the bay's top, a gutter in like the page; its ring of
-   ground a gutter wide (concentric with the bay) hides the page above, sliding up behind it */
-.bay > .example-banner, .bay > [data-help] > .example-banner { margin-bottom: var(--gutter); position: relative; z-index: 1; box-shadow: 0 0 0 var(--gutter) var(--surface-ground); }
+/* The lines over the flow, at the bay's top a gutter in like the page (App.tsx: an example's window, paperboat#75; a file
+   that is gone; what a file needs; a missing board; why a run was refused). The page above slides up behind the flow's,
+   so they lie over it, on the bay's ground with a ring of it a gutter wide (concentric with the bay) */
+.bay-lines { flex: none; display: flex; flex-direction: column; gap: var(--gutter); margin-bottom: var(--gutter); position: relative; z-index: 1; background: var(--surface-ground); box-shadow: 0 0 0 var(--gutter) var(--surface-ground); }
+.bay-lines:empty { display: none; }
 .bay > .pcol[hidden] { display: none; }
 .panel-head .sum .fname { font-weight: 500; color: var(--text); }
 .panel-head .sum .dirty { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
