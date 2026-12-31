@@ -347,7 +347,8 @@ std::vector<json> signals(const std::string& type, const json& props, const json
 
 // What the graphs "y", "held" (y through a zero-order hold) and "n" showed, of a run of an Initialised named "m",
 // with `into` giving its input.
-std::map<std::string, std::vector<double>> initialised(const json& into, const json& edges, const json& props = {}) {
+std::map<std::string, std::vector<double>> initialised(const json& into, const json& edges,
+                                                       const json& props = json::object()) {
   std::map<std::string, std::vector<double>> out;
   const core::Station spec{.engine = "test", .catalog = &catalog(), .run = {.duration = 0.3, .real_time = false}};
   const json station = {{"objects", {{{"id", "m"}, {"type", "initialised"}, {"props", props}}}}};
