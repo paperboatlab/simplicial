@@ -1,35 +1,26 @@
 // Run settings' two groups for a board (simplicial#229): Target, where the flow runs and on which port, and Code, what
 // the program that goes to the board does. They show once the station lists a board, or the flow names one.
 import { CommandLine, Segmented, Select, SettingRow, SettingsSection, Switch } from "@paperboatlab/ui";
+import type { BoardNeed } from "./fileNeeds.tsx";
 import type { RunSettings, TargetDef } from "./protocol.ts";
 import { placeOf, places, runsOn } from "./behindPins.ts";
 import { kilobytes, portChoices, targetOf, type TargetState } from "./target.ts";
 import { inTheWay } from "./targetRun.ts";
-import { useMissingBoard } from "./useMissingBoard.ts";
 
 type Props = { value: RunSettings; set: (change: RunSettings) => void };
-
-/** A board that the flow names and the station hasn't: which it is, how its package stands on this computer, and what
- *  installs it. */
-function MissingBoard({ id }: { id: string }) {
-  const { text, command } = useMissingBoard(id)!;
-  return (
-    <>
-      {text}
-      {command && <CommandLine command={command} />}
-    </>
-  );
-}
 
 export function TargetSection({
   value,
   set,
   targets,
   state,
+  missing,
 }: Props & {
   targets: TargetDef[];
   /** How the flow's board stands (target.state). */
   state: TargetState | null;
+  /** The flow's board, while the station hasn't it: what is said of it, and the keys that bring it. */
+  missing: BoardNeed | null;
 }) {
   if (!targets.length && !value.on) return null;
   const board = targetOf(targets, value.on);
@@ -44,7 +35,10 @@ export function TargetSection({
           board ? (
             `${kilobytes(board.flash)} for the program, ${kilobytes(board.ram)} of memory${board.mhz ? `, ${board.mhz} MHz` : ""}`
           ) : value.on ? (
-            <MissingBoard id={value.on} />
+            <>
+              {missing?.text}
+              {missing?.keys && <span className="missing-keys">{missing.keys}</span>}
+            </>
           ) : (
             "Simulates the flow; a stand-in takes the place of the hardware"
           )

@@ -322,3 +322,86 @@ esac
     removeTemp(tmp);
   }
 });
+
+// The computer is the host's, and so is every install: a share gives a guest no right to it (paperboat-ui#1035).
+test("a guest reads that only the host installs a missing board's package, and is offered nothing", {
+  skip: missing,
+  timeout: 90_000,
+}, async () => {
+  const tmp = tempDir("guest-board"),
+    folder = path.join(tmp, "hub"),
+    cli = path.join(tmp, "paperboat");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(
+    path.join(folder, "uno.psf"),
+    JSON.stringify({
+      paperboat: 1,
+      station: { name: "scratchpad" },
+      flow: { nodes: [{ id: "c", type: "constant", pos: [0, 0] }], edges: [] },
+      run: { duration: 1, on: "another-package/board" },
+    }),
+  );
+  const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh
+case "$*" in
+  "hub list --json") echo '${hubs}';;
+  "settings --json") echo '{}';;
+  "app list") echo '[]';;
+  *) exit 1;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const web = await port(),
+    stationPort = await port(),
+    token = "x".repeat(48),
+    env = testEnv(tmp, { PAPERBOAT_BIN: cli });
+  const kids = [spawnServer(web, folder, { ...env, PAPERBOAT_GATEWAY_TOKEN: token })];
+  let chrome: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+    await waitForServer(web);
+    const [bin, args] = browser()!;
+    chrome = await chromium.launch({ executablePath: bin, args });
+    const context = await chrome.newContext({
+      extraHTTPHeaders: {
+        "X-Paperboat-Gateway": token,
+        "X-Paperboat-Hub-Id": "one",
+        "X-Paperboat-Hub-Name": "Shared hub",
+        "X-Paperboat-Session-Id": "guest-board-test",
+        "X-Paperboat-Person-Id": "guest-board-test",
+        "X-Paperboat-Person-Name": "Test guest",
+        "X-Paperboat-Station": String(stationPort),
+      },
+      viewport: { width: 1400, height: 900 },
+    });
+    const page = await context.newPage();
+    const checked: string[] = [];
+    page.on("request", (r) => r.url().includes("/__paperboat/package/") && checked.push(r.url()));
+    await page.route("**/__paperboat/stations", (route) =>
+      route.fulfill({ json: [{ engine: "scratchpad", port: stationPort }] }),
+    );
+    const constant = { type: "constant", label: "Constant", kind: "source", inputs: [], outputs: [], params: [] };
+    await page.routeWebSocket("**/ws/station/*", (socket) => {
+      for (const message of [
+        { type: "hello", protocol: "paperboat/0", engine: "scratchpad", station: { visible: false }, workspace: true },
+        { type: "catalog", blocks: [constant], objects: [], connectors: {} },
+        { type: "scene", entities: [] },
+        { type: "graph.load", graph: { nodes: [], edges: [] } },
+        { type: "variables.load", variables: [] },
+      ])
+        socket.send(JSON.stringify(message));
+    });
+    await page.goto(`http://127.0.0.1:${web}/?open=one%3Auno.psf`);
+    const said = "This station has no board board of the package another-package. Only the host can install it.";
+    await page.locator(".pb-banner").filter({ hasText: said }).waitFor({ timeout: 30_000 });
+    assert.equal(await page.getByRole("button", { name: /^Install/ }).count(), 0);
+    assert.deepEqual(checked, [], "the guest's page asks nothing of the host's computer");
+    await context.close();
+  } finally {
+    await chrome?.close();
+    await stopAll(kids);
+    removeTemp(tmp);
+  }
+});
