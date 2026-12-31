@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, spawnStation, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
+import { missing, running, spawnStation, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 test("Julix's variables reach the page with no station, and a station started later runs with them", {
   skip: missing,
@@ -41,20 +41,15 @@ test("Julix's variables reach the page with no station, and a station started la
   const app = await startApp(tmp, { folder, env, station: false });
   const { page, station, web, base } = app;
   let julix: WebSocket | undefined;
-  const record = path.join(RECORDS, `station-${web}.json`);
   try {
     const { cmd, run, until, mouse, key, click } = page;
 
-    // Julix, as server/share.ts: the records of what runs (the page's server has one, a page's), a socket to it,
+    // Julix, as server/share.ts: what runs (the page's server is a session of its own), a socket to it,
     // `variables.set` with its source. No station runs.
-    await waitFor("the page server's record", () => fs.existsSync(record), 4000);
-    const r = JSON.parse(fs.readFileSync(record, "utf8")) as {
-      pid: number;
-      port: number;
-      ws_url: string;
-      page?: boolean;
-    };
-    assert.equal(r.page, true);
+    const mine = () => running(env, "session.list").then((l) => l.find((s) => s.port === web));
+    await waitFor("the page server's session", async () => !!(await mine()), 4000);
+    const r = (await mine())!;
+    assert.equal(r.app, "simplicial");
     assert.equal(r.pid, app.kids[0].pid);
     assert.deepEqual(
       ((await (await fetch(`${base}/__paperboat/stations`)).json()) as { port: number }[]).filter(
@@ -63,7 +58,7 @@ test("Julix's variables reach the page with no station, and a station started la
       [],
       "no station list has it",
     );
-    julix = new WebSocket(r.ws_url.replace("//localhost:", "//127.0.0.1:"));
+    julix = new WebSocket(`ws://127.0.0.1:${web}/__paperboat/share`);
     await new Promise((ok, no) => {
       julix!.onopen = ok;
       julix!.onerror = no;
@@ -155,7 +150,8 @@ test("Julix's variables reach the page with no station, and a station started la
     julix?.close();
     await app.end();
     try {
-      assert.equal(fs.existsSync(record), false, "the page's server takes its record with it");
+      const left = async () => (await running(env, "session.list")).some((s) => s.port === web);
+      await waitFor("the page server's session to go with it", async () => !(await left()), 10_000);
     } finally {
       await app.stop();
     }

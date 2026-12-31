@@ -13,6 +13,7 @@
 #include <condition_variable>
 #include <csignal>
 #include <map>
+#include <memory>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -31,6 +32,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <mutex>
+#include <optional>
 #include <poll.h>
 #include <vector>
 
@@ -173,6 +175,84 @@ void suppress_sigpipe(int fd) {
 #endif
 }
 
+// A connection a stand-in daemon hands on: the socket, and the first line it said.
+struct Said {
+  int fd = -1;
+  std::string line;
+};
+
+// A stand-in daemon's socket, which is paperboatd's list of what runs too, where each start's stage is: a connection that
+// asks about that is answered here, and every other is handed on.
+class Front {
+ public:
+  explicit Front(int listener) : accepts_([this, listener](std::stop_token stop) { accept_on(listener, stop); }) {}
+  ~Front() { stop(); }
+
+  // The first connection that says `op`; none after `wait`, or once stopped.
+  Said take(const std::string& op, std::chrono::milliseconds wait) {
+    std::unique_lock lock(mutex_);
+    cv_.wait_for(lock, wait, [&] { return stopped_ || handed_.contains(op); });
+    return handed_.contains(op) ? handed_.at(op) : Said{};
+  }
+  bool lists(std::size_t count, std::chrono::milliseconds wait) {
+    std::unique_lock lock(mutex_);
+    return cv_.wait_for(lock, wait, [&] { return listed_.size() == count; });
+  }
+  void stop() {
+    std::lock_guard lock(mutex_);
+    stopped_ = true;
+    cv_.notify_all();
+  }
+
+ private:
+  void accept_on(int listener, std::stop_token stop) {
+    while (!stop.stop_requested()) {
+      pollfd ready{listener, POLLIN, 0};
+      if (::poll(&ready, 1, 50) <= 0) continue;
+      const int fd = ::accept(listener, nullptr, nullptr);
+      if (fd < 0) return;
+      peers_.emplace_back([this, fd](std::stop_token end) { answer(fd, end); });
+    }
+  }
+  void answer(int fd, std::stop_token end) {
+    std::string line;
+    while (!end.stop_requested()) {
+      pollfd said{fd, POLLIN, 0};
+      if (::poll(&said, 1, 50) <= 0) continue;
+      if (!receive_line(fd, line)) break;
+      const json m = json::parse(line, nullptr, false);
+      const std::string op = m.is_object() ? m.value("op", "") : std::string();
+      std::unique_lock lock(mutex_);
+      if (op == "subscribe" || op == "acquire") {
+        handed_.emplace(op, Said{fd, line});
+        cv_.notify_all();
+        return;  // the stand-in has it from here
+      }
+      const json args = m.value("args", json::object());
+      json result = json::object();
+      if (op == "hello") result = {{"features", {"holds"}}};
+      if (op == "station.hold") listed_[args.value("port", 0)] = args;
+      if (op == "station.drop") listed_.erase(args.value("port", 0));
+      if (op == "station.list") {
+        result = json::array();
+        for (const auto& [port, entry] : listed_) result.push_back(entry);
+      }
+      cv_.notify_all();
+      lock.unlock();
+      send_bytes(fd, json{{"id", m.value("id", -1LL)}, {"ok", true}, {"result", result}}.dump() + "\n");
+    }
+    ::close(fd);
+  }
+
+  std::mutex mutex_;
+  std::condition_variable cv_;
+  bool stopped_ = false;
+  std::map<std::string, Said> handed_;
+  std::map<int, json> listed_;  // by port
+  std::vector<std::jthread> peers_;
+  std::jthread accepts_;  // last: joined before what it fills goes
+};
+
 std::string remote_frame(const json& message) {
   const std::string body = message.dump();
   const auto size = static_cast<std::uint32_t>(body.size());
@@ -212,8 +292,8 @@ fs::path fixtures() { return fs::path(__FILE__).parent_path() / "remote-stations
 
 }  // namespace
 
-// Needs PAPERBOATD and a runtime it can start (podman, docker or the language on PATH): skipped
-// without PAPERBOATD (CI's ctest sets none). A daemon of its own, in a short folder (a socket's path has a limit).
+// Needs PAPERBOATD with its runtimes (an installed Paperboat's) and one it can start (podman, docker or the language on
+// PATH): skipped without. A daemon of its own, in a short folder (a socket's path has a limit).
 TEST_CASE("a Julia and a Python station run out of process and leave no runtime behind", "[remote]") {
   const fs::path paperboatd = daemon();
   if (paperboatd.empty()) SKIP("no PAPERBOATD: set it to a paperboatd (an installed one is not taken)");
@@ -245,6 +325,8 @@ TEST_CASE("a Julia and a Python station run out of process and leave no runtime 
           core::ProcessRunner::run_sync({engine().string(), "host", (fixtures() / language).string(), "--run"},
                                         fixtures(), env, std::chrono::minutes(10));
       INFO(run.stderr_text);
+      // one built from Paperboat's source for the list of what runs (scripts/build_pbr_service.sh) has no runtime
+      if (run.stderr_text.find("(known: none)") != std::string::npos) SKIP("this paperboatd has no runtime");
       REQUIRE(run.exit_code == 0);
       std::map<std::string, double> last;
       std::string status;
@@ -261,10 +343,10 @@ TEST_CASE("a Julia and a Python station run out of process and leave no runtime 
             if (e.value("src", "") == "meshes/arm.stl") arm = e;
       }
       CHECK(status == "done");
-      CHECK_THAT(last["result"], WithinAbs(6.0, 1e-9));              // a block: 2 × 3
+      CHECK_THAT(last["result"], WithinAbs(6.0, 1e-9));  // a block: 2 × 3
       CHECK_THAT(last["plot"], WithinAbs(std::cos(2.0 * 1.0), 1e-3));  // a model: cos(2t), k = 4, at t = 1 s
       CHECK_THAT(last["counted"], WithinAbs(100.0, 1e-9));  // "discrete": one more each of the 100 steps
-      CHECK_THAT(last["summed"], WithinAbs(3.0, 1e-9));     // beside it, an Integrator on the run's rk4
+      CHECK_THAT(last["summed"], WithinAbs(3.0, 1e-9));  // beside it, an Integrator on the run's rk4
       CHECK(arm.is_object());
       CHECK_FALSE(arm.contains("color"));  // the station gives none: the file's own
 
@@ -445,6 +527,7 @@ TEST_CASE("an example's station can't write into the example, even natively by a
   INFO(said);
   if (said.find("cannot keep a read-only project read-only here") != std::string::npos)
     SKIP("no Landlock here (Linux 5.19+)");
+  if (said.find("(known: none)") != std::string::npos) SKIP("this paperboatd has no runtime");
   CHECK(said.find(" on native (") != std::string::npos);
   CHECK(status == "failed");
   CHECK(said.find("written.txt") != std::string::npos);
@@ -531,6 +614,16 @@ TEST_CASE("a remote startup reads events off the lease and releases it normally"
       else ::setenv("PAPERBOAT_RUNTIME_DIR", previous.c_str(), 1);
     }
   } restore{previous_runtime};
+  const char* named = std::getenv("PAPERBOATD");
+  const std::string previous_daemon = named ? named : "";
+  ::setenv("PAPERBOATD", "/nonexistent", 1);
+  struct RestoreDaemon {
+    std::string previous;
+    ~RestoreDaemon() {
+      if (previous.empty()) ::unsetenv("PAPERBOATD");
+      else ::setenv("PAPERBOATD", previous.c_str(), 1);
+    }
+  } restore_daemon{previous_daemon};
 
   constexpr int station_port = 51351;
   constexpr int other_port = 51352;
@@ -598,6 +691,9 @@ TEST_CASE("a remote startup reads events off the lease and releases it normally"
   REQUIRE(::bind(runtime_listener, reinterpret_cast<sockaddr*>(&runtime_addr), sizeof runtime_addr) == 0);
   REQUIRE(::listen(runtime_listener, 1) == 0);
 
+  Front front(listener);
+  REQUIRE(front.lists(2, std::chrono::seconds(5)));  // both starts are listed, by the process that holds them
+
   std::mutex daemon_mutex;
   std::condition_variable daemon_cv;
   int event_fd = -1;
@@ -624,33 +720,18 @@ TEST_CASE("a remote startup reads events off the lease and releases it normally"
       if (daemon_error.empty()) daemon_error = std::move(message);
       daemon_cv.notify_all();
     };
-    auto accept_for = [&](int& fd) {
-      pollfd ready{listener, POLLIN, 0};
-      if (::poll(&ready, 1, 3000) <= 0) return false;
-      fd = ::accept(listener, nullptr, nullptr);
-      return fd >= 0;
-    };
-
-    if (!accept_for(lease_fd) || !accept_for(subscribed_fd)) {
+    const Said events = front.take("subscribe", std::chrono::seconds(3));
+    subscribed_fd = events.fd;
+    if (subscribed_fd < 0) {
       fail("the runtime start did not open a separate event connection");
-      if (lease_fd >= 0) ::close(lease_fd);
-      if (subscribed_fd >= 0) ::close(subscribed_fd);
       return;
     }
-    suppress_sigpipe(lease_fd);
     suppress_sigpipe(subscribed_fd);
     const int send_buffer = 8192;
     ::setsockopt(subscribed_fd, SOL_SOCKET, SO_SNDBUF, &send_buffer, sizeof send_buffer);
     std::string line;
-    if (!receive_line(subscribed_fd, line) || json::parse(line).value("op", "") != "subscribe") {
-      fail("the second connection did not subscribe");
-      ::close(lease_fd);
-      ::close(subscribed_fd);
-      return;
-    }
     if (!send_bytes(subscribed_fd, "{\"id\":1,\"ok\":true,\"result\":{}}\n")) {
       fail("the subscription reply was not read");
-      ::close(lease_fd);
       ::close(subscribed_fd);
       return;
     }
@@ -660,14 +741,15 @@ TEST_CASE("a remote startup reads events off the lease and releases it normally"
       daemon_cv.notify_all();
     }
 
-    json acquire;
-    if (!receive_line(lease_fd, line) || !(acquire = json::parse(line)).is_object() ||
-        acquire.value("op", "") != "acquire") {
+    const Said first = front.take("acquire", std::chrono::seconds(3));
+    lease_fd = first.fd;
+    if (lease_fd < 0) {
       fail("the lease connection did not send acquire");
-      ::close(lease_fd);
       ::close(subscribed_fd);
       return;
     }
+    suppress_sigpipe(lease_fd);
+    const json acquire = json::parse(first.line);
     {
       std::unique_lock lock(daemon_mutex);
       acquire_seen = true;
@@ -1127,6 +1209,7 @@ struct SilentRuntime {
   std::string before;
   int control = -1, runtime = -1;
   std::atomic<int> daemon{-1}, station{-1};
+  std::unique_ptr<Front> front;
   std::promise<void> load;
   std::promise<json> next;
   std::future<void> loading = load.get_future();
@@ -1140,13 +1223,16 @@ struct SilentRuntime {
     ::setenv("PAPERBOAT_RUNTIME_DIR", dir.c_str(), 1);
     control = listen_at(dir / "control.sock");
     runtime = listen_at(dir / "runtime.sock");
+    front = std::make_unique<Front>(control);
     fake = std::jthread([this] { answer(); });
   }
   SilentRuntime(const SilentRuntime&) = delete;
   SilentRuntime& operator=(const SilentRuntime&) = delete;
   ~SilentRuntime() {
+    front->stop();
     for (const int fd : {control, runtime, daemon.load(), station.load()}) ::shutdown(fd, SHUT_RDWR);  // no more waits
     fake.join();
+    front.reset();
     for (const int fd : {control, runtime, daemon.load(), station.load()}) ::close(fd);
     if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");  // as it was, for the tests after this one
     else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
@@ -1160,7 +1246,7 @@ struct SilentRuntime {
     addr.sun_family = AF_UNIX;
     std::memcpy(addr.sun_path, path.c_str(), path.string().size() + 1);
     REQUIRE(::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
-    REQUIRE(::listen(fd, 1) == 0);
+    REQUIRE(::listen(fd, 8) == 0);
     return fd;
   }
   void reply(int id, const json& result) const {
@@ -1174,8 +1260,8 @@ struct SilentRuntime {
   }
   void answer() {
     char in[4096];
-    daemon = ::accept(control, nullptr, nullptr);
-    if (::recv(daemon, in, sizeof in, 0) <= 0) return;  // acquire
+    daemon = front->take("acquire", std::chrono::seconds(60)).fd;
+    if (daemon < 0) return;
     reply(1, {{"ipc", dir.string()}, {"id", "l1"}});
     station = ::accept(runtime, nullptr, nullptr);
     frame(R"({"type": "hello", "runtime": {"version": "0"}})");

@@ -55,15 +55,20 @@ cleanup() {
     held=$(listener "$port")
     [ -z "$held" ] || { kill $held 2> /dev/null; gone $held; }
   done
-  # the stations the engine recorded in this test's runtime dir (the page server's scratchpad among them), by their PIDs
-  for f in "$PAPERBOAT_RUNTIME_DIR"/station-*.json; do
-    [ -f "$f" ] || continue
-    p=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("pid") or "")' "$f" 2> /dev/null || true)
+  # the stations still listed in this test's runtime dir (the page server's scratchpad among them), by their PIDs
+  for p in $("$app/simplicial-engine" status --json 2> /dev/null | python3 -I -c 'import json,sys; print(*[s["pid"] for s in json.load(sys.stdin)["stations"] if s.get("pid")])' 2> /dev/null || true); do
     case $(readlink "/proc/$p/exe" 2> /dev/null) in "$here"/*) kill "$p" 2> /dev/null && gone "$p" ;; esac  # still ours
   done
   timeout 30 "$paperboat" daemon stop > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
+# a paperboatd that keeps the list of what runs, which the page server needs ($PAPERBOATD, scripts/build_pbr_service.sh),
+# started before an older paperboat of the host starts its own on this runtime dir; cleanup's `daemon stop` ends it
+if [ -n "${PAPERBOATD:-}" ]; then
+  mkdir -p -m 700 "$PAPERBOAT_RUNTIME_DIR"
+  "$PAPERBOATD" --socket "$PAPERBOAT_RUNTIME_DIR/control.sock" > "$here/daemon.log" 2>&1 &
+  for i in $(seq 100); do [ -S "$PAPERBOAT_RUNTIME_DIR/control.sock" ] && break; sleep 0.1; done
+fi
 free() {  # free <port>: nothing listens there within 20 s
   for i in $(seq 40); do [ -z "$(listener "$1")" ] && return 0; sleep 0.5; done
   return 1

@@ -1,0 +1,66 @@
+// This window, told to its page server for as long as it lives: the server's session ends when its last window has
+// closed (paperboat's docs/control.md, "What runs") and not while a page still shows. A socket says it; while there is
+// none (a proxy refuses it, a connection lost for a moment) the page says it with a plain request. The server says back
+// how many windows are on it. It doesn't wait for the page's own code (window.js in index.html, holdWindow.ts), so a
+// page that takes long to load is a window already: it imports nothing.
+
+type Held = { paperboatWindows?: number };
+
+/** Whether closing this window would close the last one on its server. */
+export const lastWindow = () => ((globalThis as Held).paperboatWindows ?? 1) <= 1;
+
+export function holdWindow(): void {
+  const base = (globalThis.document?.documentElement.dataset.base ?? "").replace(/\/+$/, "");
+  const path = `${base}/__paperboat/window?page=${Math.random().toString(36).slice(2)}`;
+  const heard = (said: unknown) => {
+    const windows = (said as { windows?: unknown } | undefined)?.windows;
+    if (typeof windows === "number") (globalThis as Held).paperboatWindows = windows;
+  };
+  let up = false;
+  let leaving = false;
+  let served = true;
+  const ask = (gone = false) => {
+    if (served)
+      void fetch(gone ? `${path}&gone=1` : path, {
+        method: "POST",
+        headers: { "X-Paperboat-Page": "1" },
+        keepalive: gone, // still sent by a page that is closing
+      })
+        .then((r) => {
+          if (r.status === 404) served = false; // a development server, which has no windows to count
+          return r.ok ? r.json() : undefined;
+        })
+        .then(heard)
+        .catch(() => {});
+  };
+  let wait = 500;
+  let opened = false;
+  const open = () => {
+    const at = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${path}`;
+    const socket = new WebSocket(at);
+    socket.onopen = () => {
+      up = opened = true;
+      wait = 500;
+    };
+    socket.onmessage = (e) => heard(JSON.parse(String(e.data)));
+    socket.onclose = () => {
+      up = false;
+      if (!leaving) ask();
+      // a socket that never opened is not asked for good: the requests above go on
+      if (!opened && wait > 4000) return;
+      setTimeout(open, wait);
+      wait = Math.min(wait * 2, 5000);
+    };
+  };
+  setInterval(() => {
+    if (!up) ask();
+  }, 10_000);
+  addEventListener("pagehide", () => {
+    leaving = true;
+    if (!up) ask(true);
+  });
+  addEventListener("pageshow", () => {
+    leaving = false;
+  });
+  open();
+}

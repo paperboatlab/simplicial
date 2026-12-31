@@ -180,6 +180,7 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { type Control, controlsOf } from "./uploadControls.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
+import { lastWindow } from "./serverWindow.ts";
 import { emulatedState, pinBoardOf, targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
 import { useMissingBoard } from "./useMissingBoard.ts";
@@ -467,6 +468,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const lost = useMissingBoard(lostOn, state.toolkits);
   const well = board ? wellOf(board, boardState, GUEST, emulated) : lost ? missingWell(lost.text) : undefined;
   const underway = running || !!well?.busy;
+  // Closing the last window ends the server, and what is under way with it: the browser, or the Paperboat window, asks
+  // first ("is still working", Keep open or Close anyway).
+  useEffect(() => {
+    if (!underway) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      if (lastWindow()) e.preventDefault();
+    };
+    addEventListener("beforeunload", ask);
+    return () => removeEventListener("beforeunload", ask);
+  }, [underway]);
   // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
   // restart ends the run, yours or another person's
   const restartWhy = GUEST

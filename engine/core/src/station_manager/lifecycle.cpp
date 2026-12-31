@@ -408,12 +408,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       return failed(taken, true);  // the window waiting on it says so
     }
   }
-  // nothing listens on it now: a record left by a station that died is not an up one
-  if (takes_port) unregister_running_station(port);
 
-  // One run of the station's process, and whether it came up in it: it registers itself once it serves (serve.cpp), and
-  // takes its record away when it ends, so a thread looks for the record while the process runs. A station that came
-  // up and later exits non-zero didn't fail to start, whatever `error:` line it printed on the way (#101).
+  // One run of the station's process, and whether it came up in it: a thread looks for it listening on its port, which
+  // was free before. A station that came up and later exits non-zero didn't fail to start, whatever `error:` line it
+  // printed on the way (#101).
   bool came_up = false;
   const auto run_once = [&](const std::vector<std::string>& args, const fs::path& cwd,
                             const std::vector<std::pair<std::string, std::string>>& env) {
@@ -422,13 +420,27 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::stop_source stop;
     std::thread watch([&] {
       while (!over && !up) {
-        std::error_code ec;
-        if (fs::exists(runtime_record_path(start.port), ec)) {
+        if (start.port > 0 && is_port_listening(start.port)) {
           up = true;
           folder.reset();
         } else {
           std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
+      }
+      // It holds its own entry in the list of what runs (serve.cpp). A station host built with an older Simplicial
+      // doesn't: once it has had a moment to, this process says it for it.
+      for (int i = 0; up && !over && i < 40 && recorded_pid(start.port) == 0; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      if (up && !over && recorded_pid(start.port) == 0) {
+        RunningStation host;
+        host.port = start.port;
+        host.pid = find_pid_by_port(start.port);
+        host.domain = domain_name;
+        host.cwd = host.station_dir = dir;
+        host.ws_url = ws_url(start.port);
+        register_running_station(host);
+      } else if (up && !over) {
+        unregister_running_station(start.port);  // the station's own entry stands; ours is not said again
       }
       // A package's station that a newer export took the place of, or a window's folder station that a start after a
       // change did: ended when no window is on it any more (#657). A run from the command line has none, and ends by
@@ -447,16 +459,19 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
         return;
       }
     });
-    const int code = ProcessRunner::run_stream(args, cwd, env, log_cb, stop.get_token());
+    auto with_start = env;
+    if (start.port > 0) with_start.push_back(told_to_station(start));
+    const int code = ProcessRunner::run_stream(args, cwd, with_start, log_cb, stop.get_token());
     over = true;
     watch.join();
     came_up = up;
     return code;
   };
   // The station ended: failed when it said why, else by its exit code. A window's that never came up and finds its port
-  // no longer free lost it between the search and the start: failed, and said to be that (port_taken).
+  // no longer free lost it between the search and the start: failed, and said to be that (port_taken). One that says so
+  // never came up, whatever listens there.
   const auto stopped = [&](int code) {
-    if (code == 0 || came_up) return ended(code);
+    if (code == 0 || (came_up && last_error != taken)) return ended(code);
     start.port_taken = windows && !port_free(port);
     if (last_error.empty() && !start.port_taken) return ended(code);
     say_results();
@@ -612,7 +627,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 
 bool StationManager::stop_station(const std::string& target, bool all) {
   auto list = list_running_stations();
-  if (list.empty()) {
+  // A port something listens on is said for what it is, with no station listed too.
+  if (list.empty() && (all || !is_port_listening(std::atoi(target.c_str())))) {
     std::cout << "No stations running.\n";
     return true;
   }

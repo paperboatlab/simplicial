@@ -504,6 +504,61 @@ export function spawnBrowser(tmp: string) {
   return child;
 }
 
+/** A connection to the `paperboatd` of `env`'s PAPERBOAT_RUNTIME_DIR (the page server or a station started it): what
+ *  runs is its list, and what a connection holds there lasts as long as the connection (paperboat/docs/control.md). */
+export async function control(env: NodeJS.ProcessEnv) {
+  const socket = net.connect(path.join(env.PAPERBOAT_RUNTIME_DIR!, "control.sock"));
+  await new Promise<void>((ok, no) => socket.once("connect", () => ok()).once("error", no));
+  const waiting = new Map<number, (said: { ok: boolean; result?: unknown; error?: string }) => void>();
+  let id = 0;
+  let rest = "";
+  socket.on("data", (data) => {
+    const lines = (rest + data).split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) {
+      const said = JSON.parse(line) as { id?: number; ok: boolean };
+      waiting.get(said.id!)?.(said);
+    }
+  });
+  socket.unref(); // held while the test lives: it never keeps the test alive
+  return {
+    async ask<T>(op: string, args: object = {}) {
+      const at = ++id;
+      socket.ref();
+      const answer = await new Promise<{ ok: boolean; result?: unknown; error?: string }>((done) => {
+        waiting.set(at, done);
+        socket.write(`${JSON.stringify({ id: at, op, args })}\n`);
+      });
+      waiting.delete(at);
+      if (!waiting.size) socket.unref();
+      assert.ok(answer.ok, `${op}: ${answer.error}`);
+      return answer.result as T;
+    },
+    close: () => socket.destroy(),
+  };
+}
+
+/** A station or a session as `paperboatd` lists it. */
+export type Running = { port: number; pid: number; state?: string; app?: string; cwd?: string; error?: string };
+
+/** What runs: the stations (`station.list`), or with `op` "session.list" the app servers. */
+export async function running(env: NodeJS.ProcessEnv, op: "station.list" | "session.list" = "station.list") {
+  const daemon = await control(env);
+  try {
+    return await daemon.ask<Running[]>(op);
+  } finally {
+    daemon.close();
+  }
+}
+
+/** Waits until the station on `port` says it runs. */
+export const waitForStation = (env: NodeJS.ProcessEnv, port: number, ms = 20_000) =>
+  waitFor(
+    `the station on ${port}`,
+    async () => (await running(env)).some((s) => s.port === port && s.state === "running"),
+    ms,
+  );
+
 /** Waits until the page server on `port` answers, or fails after `ms`. */
 export const waitForServer = (port: number, ms = 20_000) =>
   waitFor(`the page server on ${port}`, () => fetch(`http://127.0.0.1:${port}/`).then(() => true), ms, 250);
@@ -570,15 +625,7 @@ export async function startApp(
   let page: Page | undefined;
   let ending: Promise<void> | undefined;
   /** Ends the browser, the station and the server (once), and leaves the folder as they left it. */
-  const end = () => {
-    ending ??= stopAll(kids, page).then(() =>
-      // a station stopped leaves its record (simplicial#97)
-      fs.rmSync(path.join(env.PAPERBOAT_RUNTIME_DIR ?? "/tmp/paperboat-runtime", `station-${station}.json`), {
-        force: true,
-      }),
-    );
-    return ending;
-  };
+  const end = () => (ending ??= stopAll(kids, page));
   const stop = async () => {
     await end();
     removeTemp(tmp);

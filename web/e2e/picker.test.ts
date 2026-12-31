@@ -9,12 +9,14 @@ import path from "node:path";
 import { test } from "node:test";
 import {
   connect,
+  control,
   endsWithUs,
   ENGINE,
   missing,
   ROOT,
   sleep,
   port,
+  running,
   spawnBrowser,
   spawnServer,
   spawnStation,
@@ -23,6 +25,7 @@ import {
   tempDir,
   waitFor,
   waitForServer,
+  waitForStation,
 } from "./harness.ts";
 
 /** paperboatd: $PAPERBOATD, else on PATH; "" when it isn't installed. */
@@ -59,7 +62,7 @@ const hello = (url: string) =>
  *  too (its socket, PAPERBOAT_RUNTIME_DIR, and its state), so a python station's runtime never comes from the developer's;
  *  "broken": one whose only backend fails, as a podman that can't start does; `example`: the page's server on an example
  *  (a station folder: C++, or the remote test station in python), as `paperboat example open` starts it. */
-async function start(t: string, o: { daemon?: boolean | "broken" | "none"; example?: "cpp" | "python" } = {}) {
+async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp" | "python" } = {}) {
   const tmp = tempDir(t);
   const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
@@ -84,14 +87,12 @@ async function start(t: string, o: { daemon?: boolean | "broken" | "none"; examp
     PAPERBOAT_BIN: "/bin/false",
   };
   const kids: ChildProcess[] = [];
-  // a runtime dir of its own: its stations' records (#97), and a paperboatd's socket, whose path has a length limit
+  // a runtime dir of its own: its list of what runs is a paperboatd's of its own, whose socket's path has a length limit
   // (remote_test.cpp's): a short folder
   const run = fs.mkdtempSync("/tmp/pbrt-e2e-");
   Object.assign(env, { PAPERBOAT_RUNTIME_DIR: run });
   let daemon: ChildProcess | undefined;
-  // none: not this computer's either, which the engine would start itself
-  if (o.daemon === "none") Object.assign(env, { PAPERBOATD: path.join(tmp, "no-paperboatd") });
-  else if (o.daemon) {
+  if (o.daemon) {
     Object.assign(env, { PAPERBOATD });
     // HOME as the developer's, podman the sandbox's (its images kept between runs); the socket and the state its own
     // broken: podman its only backend, and a podman whose `info` fails (the journeys' once: no pause process)
@@ -155,26 +156,26 @@ async function start(t: string, o: { daemon?: boolean | "broken" | "none"; examp
       await sleep(250);
     spawnSync("pkill", ["-9", "-f", "--", `${tmp}/home/.paperboat/stations/`]);
     await sleep(500);
+    // what is still listed with a folder of ours, the page started it (the servers' own has ended with them)
+    const own = { PAPERBOAT_RUNTIME_DIR: run };
+    for (const s of await running(own).catch(() => []))
+      if (s.cwd?.startsWith(tmp) && s.pid)
+        try {
+          process.kill(s.pid);
+        } catch {
+          /* gone */
+        }
     if (daemon) {
       // it stops the runtimes it started
       const gone = new Promise((r) => daemon!.once("exit", r));
       daemon.kill("SIGTERM");
       if (daemon.exitCode === null && daemon.signalCode === null) await Promise.race([gone, sleep(10000)]);
       daemon.kill("SIGKILL");
-    }
-    // a station stopped leaves its record (the runtime dir is ours): one the page started is stopped by it
-    for (const f of fs.readdirSync(run)) {
-      try {
-        const r = JSON.parse(fs.readFileSync(path.join(run, f), "utf8")) as { pid?: number; cwd?: string };
-        if (r.cwd?.startsWith(tmp) && r.pid)
-          try {
-            process.kill(r.pid);
-          } catch {
-            /* gone */
-          }
-      } catch {
-        /* not a record */
-      }
+    } else {
+      // the one the page server started goes now, not after its ten idle minutes
+      await control(own)
+        .then((d) => d.ask("shutdown").finally(() => d.close()))
+        .catch(() => {});
     }
     fs.rmSync(run, { recursive: true, force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -245,7 +246,8 @@ test("a station on record that is slow to answer is waited for, never said not t
   timeout: 120_000,
 }, async () => {
   const { page, base, station, run: records, stop } = await start("picker-slow");
-  const { pid } = JSON.parse(fs.readFileSync(path.join(records, `station-${station}.json`), "utf8")) as { pid: number };
+  await waitForStation({ PAPERBOAT_RUNTIME_DIR: records }, station);
+  const { pid } = (await running({ PAPERBOAT_RUNTIME_DIR: records })).find((s) => s.port === station)!;
   try {
     const { cmd, run, until } = page;
     process.kill(pid, "SIGSTOP");
@@ -337,14 +339,12 @@ test("each window opens on a scratchpad of its own, without asking, which ends w
   } finally {
     for (const page of pages.slice(1)) page.close();
     await stopAll(kids, pages[0]);
-    for (const f of fs.readdirSync(records)) {
-      try {
-        const r = JSON.parse(fs.readFileSync(path.join(records, f), "utf8")) as { pid?: number };
-        if (r.pid) process.kill(r.pid);
-      } catch {
-        /* not a record, or gone */
-      }
-    }
+    // paperboatd ends what the servers started, then goes itself
+    const own = { PAPERBOAT_RUNTIME_DIR: records };
+    await waitFor("what they started to end", async () => !(await running(own)).length, 20_000).finally(async () => {
+      const daemon = await control(own);
+      await daemon.ask("shutdown").finally(() => daemon.close());
+    });
     fs.rmSync(records, { recursive: true, force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -458,18 +458,8 @@ test("an example's window opens on its own station, never the picker, and a relo
         `load ${i + 2}: the same station`,
       );
     }
-    const ours = fs
-      .readdirSync(records)
-      .filter((f) => f.startsWith("station-"))
-      .filter((f) => {
-        try {
-          const r = JSON.parse(fs.readFileSync(path.join(records, f), "utf8"));
-          return r.cwd === example && !r.page;
-        } catch {
-          return false;
-        } // not the page's server's
-      });
-    assert.equal(ours.length, 1, `one station for the example: ${ours.join(", ")}`);
+    const ours = (await running({ PAPERBOAT_RUNTIME_DIR: records })).filter((s) => s.cwd === example);
+    assert.equal(ours.length, 1, `one station for the example: ${ours.map((s) => s.port).join(", ")}`);
   } finally {
     await stop();
   }
@@ -477,7 +467,15 @@ test("an example's window opens on its own station, never the picker, and a relo
 
 // A python example (#100's smoke run): its runtime from our paperboatd, the station says hello and runs; and when paperboatd
 // can't give one, the window says why instead of waiting on the station for ever.
-const needsDaemon = missing || (!PAPERBOATD && "no paperboatd: install Paperboat or set PAPERBOATD");
+// One built from Paperboat's source for the list of what runs (scripts/build_pbr_service.sh) has no runtime beside it,
+// where paperboatd looks for them.
+const hasRuntimes = (daemon: string) => {
+  if (!fs.existsSync(daemon)) return false;
+  const bin = path.dirname(fs.realpathSync(daemon));
+  return [path.join(bin, "..", "share", "paperboat", "runtimes"), path.join(bin, "runtimes")].some(fs.existsSync);
+};
+const needsDaemon =
+  missing || (!hasRuntimes(PAPERBOATD) && "no paperboatd with its runtimes: install Paperboat or set PAPERBOATD");
 test("a python example's window opens on its own station, and it runs", {
   skip: needsDaemon,
   timeout: 240_000,
@@ -556,10 +554,10 @@ test("a python station whose file hangs as it loads: the window says which file 
 // Picking a package there asks for its start: a Python one is tried, not left waiting for a person. Without paperboatd,
 // so that CI runs it: the start fails, for that reason alone.
 test("with no file, a Python package picked in Open .pst… is started, not left waiting", {
-  skip: missing,
+  skip: needsDaemon,
   timeout: 120_000,
 }, async () => {
-  const { page, base, folder, env, stop } = await start("pst-asked", { daemon: "none" });
+  const { page, base, folder, env, stop } = await start("pst-asked", { daemon: "broken" });
   try {
     const { cmd, run, until, click, key } = page;
     const pst = path.join(folder, "remote-python-0.1.0.pst");
@@ -584,13 +582,13 @@ test("with no file, a Python package picked in Open .pst… is started, not left
   }
 });
 
-// Opened by its address, nobody asked: a Python package waits, and says so, not that it failed. Without paperboatd, as
-// above: the key asks for the start, which then fails for that reason.
+// Opened by its address, nobody asked: a Python package waits, and says so, not that it failed. With a paperboatd that
+// can't give a runtime, as above: the key asks for the start, which then fails for that reason.
 test("a station package opened by its address that waits says so, with the key that starts it", {
-  skip: missing,
+  skip: needsDaemon,
   timeout: 120_000,
 }, async () => {
-  const { page, base, folder, env, stop } = await start("pst-waits", { daemon: "none" });
+  const { page, base, folder, env, stop } = await start("pst-waits", { daemon: "broken" });
   try {
     const { cmd, run, until, click } = page;
     const packed = spawnSync(ENGINE, ["pack", path.join(ROOT, "engine/tests/remote-stations/python")], {
@@ -613,7 +611,7 @@ test("a station package opened by its address that waits says so, with the key t
 
 // A python station's runtime comes from paperboatd (as remote_test.cpp's), our own: skipped where it isn't installed (CI).
 test("with no file, Open .pst… on a station package opens its station", {
-  skip: missing || (!PAPERBOATD && "no paperboatd: install Paperboat or set PAPERBOATD"),
+  skip: needsDaemon,
   timeout: 240_000,
 }, async () => {
   const { page, base, folder, env, run: daemonDir, stop } = await start("pst", { daemon: true });
