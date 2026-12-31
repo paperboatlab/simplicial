@@ -16,6 +16,7 @@ import {
   VariableGroup,
   VariableList,
   VariableRow,
+  placeIn,
   typeLine,
   valueText,
   composing,
@@ -100,7 +101,8 @@ export function Variables({
     const row = document.querySelector<HTMLElement>(".var-list .var-row.on");
     const list = row?.closest(".var-list");
     if (row && list) {
-      const [r, l] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
+      // in the page's pixels, as scrollTop is: at an interface scale in a browser tab the screen's are not
+      const [r, l] = [row, list].map((e) => placeIn(list, e.getBoundingClientRect()));
       if (r.top < l.top || r.bottom > l.bottom) list.scrollTop += (r.top + r.bottom - l.top - l.bottom) / 2;
     }
     const away = () => leave.current();

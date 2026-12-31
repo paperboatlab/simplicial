@@ -10,7 +10,7 @@ import { baseName } from "@paperboatlab/ui/workspace";
 import { useEffect, type ReactNode } from "react";
 import { HELP } from "./docs.ts";
 import { checkNeeds, GUEST, installPackage, openPackages } from "./hubs.ts";
-import { say, type MessageId, type Values } from "./messages.ts";
+import { say } from "./messages.ts";
 import { guestRows, needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "./needs.ts";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "./protocol.ts";
 import { boardNeeds, missingBoard } from "./target.ts";
@@ -19,14 +19,14 @@ import { boardNeeds, missingBoard } from "./target.ts";
 type FileNeed = NeedRow & { refused?: boolean };
 
 /** What the notices need of the page. `restart`: restart the station (a toolkit loads when it starts), once a run that
- *  goes has ended (`waits`: one goes); `log`, `showConsole`: a refusal's Details; `failed`: say an error as a toast. */
+ *  goes has ended (`waits`: one goes); `log`, `showConsole`: a refusal's Details; `launcherFailed`: say that the Launcher didn't open. */
 type Page = {
   toolkits: ToolkitStatus[];
   restart: () => void;
   waits: () => boolean;
   log: (level: "error", text: string) => void;
   showConsole: () => void;
-  failed: (id: MessageId, err: unknown, params?: Values) => void;
+  launcherFailed: (e: Error) => void;
 };
 
 /** A row's install: the station restarts once, after the installs, since a toolkit loads when it starts. */
@@ -41,9 +41,9 @@ function installs({ restart, waits }: Page) {
 }
 
 /** The notice's keys that aren't its own to run: the Launcher's Packages, and all the CLI said in the Console. */
-function keysOf({ log, showConsole, failed }: Page) {
+function keysOf({ log, showConsole, launcherFailed }: Page) {
   return {
-    onFind: () => void openPackages().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
+    onFind: () => void openPackages().catch(launcherFailed),
     onDetails: (r: NeedRow) => {
       for (const line of (r.work?.why ?? "").split("\n").filter(Boolean)) log("error", line);
       showConsole();
