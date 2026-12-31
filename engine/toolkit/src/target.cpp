@@ -331,10 +331,10 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   if (doc.contains("pwm_hz")) {  // as volts: for Articula's model
     const toml::table& hz = table_of(doc, "pwm_hz");
     for (const auto& [pin, value] : hz) {
-      const std::string name(pin.str());
-      if (std::ranges::find(t.pins.pwm, name) == t.pins.pwm.end())
-        refuse("pwm_hz names " + name + ", which pins.pwm does not");
-      above_0(hz, name, "pwm_hz.");
+      const std::string named(pin.str());
+      if (std::ranges::find(t.pins.pwm, named) == t.pins.pwm.end())
+        refuse("pwm_hz names " + named + ", which pins.pwm does not");
+      above_0(hz, named, "pwm_hz.");
     }
   }
   if (doc.contains("picture")) t.picture = picture_of(table_of(doc, "picture"), t.pins);
