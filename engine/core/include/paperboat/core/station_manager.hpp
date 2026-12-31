@@ -32,6 +32,8 @@ struct RunningStation {
   // A page's server, not a station (serve_files): Julix finds it by its record to share its variables; no station
   // list has it.
   bool page = false;
+  // A scratchpad's: the page server it was started for, whose station list alone has it. 0: nobody's.
+  int page_port = 0;
 };
 
 // Why a start nobody asked for is refused: the station waits for a person (by_itself.cpp). A start record with it
@@ -203,7 +205,6 @@ class StationManager {
   // The same, only for a record this process wrote: what a station does as it ends, also one that never got its port
   static void unregister_own_station(int port);
   static std::vector<RunningStation> list_running_stations();
-  static bool page_server_running();  // one with a record (RunningStation::page), so not one that has taken its away
   // Stations being started (runtime_dir()/starting-<pid>.json), dead or stale ones pruned: a record
   // whose process is gone, or a failed one older than a minute.
   static std::filesystem::path start_record_path(int pid);
@@ -232,6 +233,18 @@ class StationManager {
   // with a multi-config generator, .exe on Windows), or the sibling prebuilt binary next to the
   // running executable in an installed prefix; empty when neither exists.
   static std::filesystem::path scratchpad_binary(const std::filesystem::path& root);
+  struct Scratchpad {
+    int port = 0;
+    int pid = 0;
+  };
+  // Starts the scratchpad, on `port` or, where that is 0, on a free one, and waits until it listens. A page server's
+  // (`page_port`) takes the port its last one had while that is free, so that an address holding it stays good across a
+  // restart. {} when none was started: PAPERBOAT_NO_SCRATCHPAD, no scratchpad here, or `port` is taken.
+  static Scratchpad start_scratchpad(int port, int page_port = 0);
+  // Ends it, and takes its record away.
+  static void stop_scratchpad(const Scratchpad& pad);
+  // This process serves the page of `port`: another page server's scratchpad is none of its stations.
+  static void serving_page(int port);
 
   // Paperboat's station host (paperboat#301), which runs a C++ station from its module: $PAPERBOAT_STATION, else
   // paperboat-station on the PATH, else beside the paperboat CLI ($PAPERBOAT_BIN); empty when there is none.
@@ -332,6 +345,8 @@ class StationManager {
   static int find_free_port(int start_port = 18765, int end_port = 18999);
   // Nothing has `port` now: it can be bound and nothing listens on it.
   static bool port_free(int port);
+  // A port of this computer the system gives, with nothing on it now; 0 when there is none.
+  static int any_free_port();
   // Optional toolkit packages compiled into this binary (opencv, optimization): the CLI sets
   // this before check_station, so a descriptor that imports one is validated statically.
   static void set_registry_extension(std::function<void(toolkit::Registry&)> extension);

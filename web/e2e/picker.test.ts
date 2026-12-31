@@ -13,7 +13,6 @@ import {
   ENGINE,
   missing,
   ROOT,
-  shot,
   sleep,
   port,
   spawnBrowser,
@@ -267,58 +266,87 @@ test("a station on record that is slow to answer is waited for, never said not t
   }
 });
 
-// #574: a scratchpad on the scratchpad's port that this Simplicial has no record of is another Simplicial's. Choose a
-// station doesn't list it, and a flow on the scratchpad says who has the port, not that it can't be found.
-test("another Simplicial's scratchpad on port 51301 isn't taken for this one's", {
+// #1157: every window has a scratchpad, on a port of its page server's own: whatever else runs on this computer, and
+// whoever else serves a page. A window on a folder opens on it without asking, its server's list has no other window's
+// (#574), and it ends with its server.
+test("each window opens on a scratchpad of its own, without asking, which ends with its page server", {
   skip: missing,
-  timeout: 120_000,
+  timeout: 240_000,
 }, async () => {
-  const { page, base, station, folder, env, run: records, stop } = await start("other");
-  const theirs = fs.mkdtempSync("/tmp/pbrt-e2e-");
-  // on a free port, which the page reaches as 51301: a test that bound 51301 would keep the next station off it (TIME-WAIT)
-  const at = await port();
-  const other = spawnStation(at, folder, { ...env, PAPERBOAT_RUNTIME_DIR: theirs });
+  const tmp = tempDir("own");
+  const folder = path.join(tmp, "flows");
+  fs.mkdirSync(folder);
+  fs.writeFileSync(
+    path.join(folder, "one.psf"),
+    `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [{ id: "c1", type: "constant", params: {}, pos: [0, 0] }], edges: [] } })}\n`,
+  );
+  const records = fs.mkdtempSync("/tmp/pbrt-e2e-");
+  const env = {
+    ...process.env,
+    HOME: path.join(tmp, "home"),
+    PAPERBOAT_HOME: path.join(tmp, "home"),
+    PAPERBOAT_ROOT: ROOT,
+    PAPERBOAT_BIN: "/bin/false",
+    PAPERBOAT_RUNTIME_DIR: records,
+    PAPERBOAT_NO_SCRATCHPAD: "0", // the harness's "1" keeps a page server's scratchpad from the other tests
+  };
+  const kids: ChildProcess[] = [];
+  const webs = [await port(), await port()];
+  const servers = webs.map((web) => spawnServer(web, folder, env));
+  kids.push(...servers);
+  const pages: Awaited<ReturnType<typeof connect>>[] = [];
+  const onStationPage = `!!document.querySelector(".station-page")?.textContent.includes("Scratchpad") && !document.querySelector(".splash")`;
+  const listed = `fetch("/__paperboat/stations").then((r) => r.json()).then((l) => JSON.stringify(l.map((s) => s.port)))`;
   try {
-    await waitFor("the other scratchpad", () => hello(`ws://127.0.0.1:${at}`), 30_000);
-    const { cmd, run, until } = page;
-    await cmd("Page.addScriptToEvaluateOnNewDocument", {
-      source: `{ const Real = WebSocket; window.WebSocket = class extends Real {
-        constructor(url, protocols) { super(String(url).replace(/^ws:\\/\\/localhost:51301$/, "ws://localhost:${at}"), protocols); } }; }`,
-    });
-    // SIMPLICIAL_E2E_SHOTS=<folder>: what it says, light and dark
-    const shots = async (name: string) => {
-      for (const value of process.env.SIMPLICIAL_E2E_SHOTS ? ["dark", "light"] : []) {
-        await cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
-        await until(value, `document.documentElement.dataset.theme === "${value}"`);
-        await sleep(400); // the theme's cross-fade
-        await shot(page, `${name}-${value}`);
-      }
-    };
-    await cmd("Page.navigate", { url: `${base}/` });
-    await until("Choose a station", picker, 20000);
-    const list = `${picker}?.querySelector(".stations-list")?.textContent ?? ""`;
-    await until("that it is another's", `(${list}).includes("Another scratchpad is using port 51301")`, 20000);
-    await until("our station in the list", `(${list}).includes("localhost:${station}")`, 20000);
-    assert.doesNotMatch(await run<string>(list), /localhost:51301/);
-    await shots("picker-other-scratchpad");
+    const pads: number[] = [];
+    for (const [i, web] of webs.entries()) {
+      await waitForServer(web, 60_000);
+      const at = path.join(tmp, `browser-${i}`);
+      fs.mkdirSync(at);
+      const chromium = spawnBrowser(at);
+      kids.push(chromium);
+      const page = await connect(chromium);
+      pages.push(page);
+      await page.cmd("Page.navigate", { url: `http://127.0.0.1:${web}/` });
+      await page.until("the scratchpad's station page", onStationPage, 30000);
+      assert.equal(await page.run<boolean>(`!!(${picker})`), false, "nothing asks for a station");
+      pads.push(Number(await page.run<string>("document.documentElement.dataset.station")));
+      assert.deepEqual(JSON.parse(await page.run<string>(listed)), [pads[i]], "its own, and no other window's");
+    }
+    assert.notEqual(pads[0], pads[1]);
+    assert.ok(!pads.includes(51301), String(pads));
 
-    // ours gone: the flow's scratchpad is nowhere but on 51301
-    process.kill(JSON.parse(fs.readFileSync(path.join(records, `station-${station}.json`), "utf8")).pid);
-    await waitFor("our station to stop", async () => !(await hello(`ws://127.0.0.1:${station}`)), 20_000);
-    await cmd("Page.navigate", { url: `${base}/?open=:one.psf` });
-    await until(
-      "who has the port",
-      `document.body.innerText.includes("Another scratchpad is using port 51301")`,
+    // a flow that names the scratchpad opens on the window's own
+    await pages[0].cmd("Page.navigate", { url: `http://127.0.0.1:${webs[0]}/?open=:one.psf` });
+    await pages[0].until(
+      "the flow",
+      `!!document.querySelector(".react-flow__node") && !document.querySelector(".splash")`,
       30000,
     );
-    const said = await run<string>("document.body.innerText");
-    assert.match(said, /Stop the other one, then restart Simplicial\./);
-    assert.doesNotMatch(said, /Can't find/);
-    await shots("flow-other-scratchpad");
+    assert.equal(await pages[0].run<boolean>(`!!(${picker})`), false);
+    assert.doesNotMatch(await pages[0].run<string>("document.body.innerText"), /Can't find/);
+
+    // its server ends: its scratchpad with it, the other's stays
+    servers[0].kill();
+    await waitFor("its scratchpad to end", async () => !(await hello(`ws://127.0.0.1:${pads[0]}`)), 20_000);
+    assert.ok(await hello(`ws://127.0.0.1:${pads[1]}`), "the other window's is there");
+
+    // started again, the server's scratchpad has the port it had, so an address that holds it stays good
+    kids.push(spawnServer(webs[0], folder, env));
+    await waitFor("its scratchpad again", () => hello(`ws://127.0.0.1:${pads[0]}`), 30_000);
   } finally {
-    other.kill();
-    await stop();
-    fs.rmSync(theirs, { recursive: true, force: true });
+    for (const page of pages.slice(1)) page.close();
+    await stopAll(kids, pages[0]);
+    for (const f of fs.readdirSync(records)) {
+      try {
+        const r = JSON.parse(fs.readFileSync(path.join(records, f), "utf8")) as { pid?: number };
+        if (r.pid) process.kill(r.pid);
+      } catch {
+        /* not a record, or gone */
+      }
+    }
+    fs.rmSync(records, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 

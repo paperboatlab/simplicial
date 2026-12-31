@@ -1142,15 +1142,12 @@ int cmd_web(const std::vector<std::string_view>& args) {
   }
 
   if (sub == "start") {
-    core::StationManager::free_port(port, 2000);  // a page server there first: the scratchpad may go with it
-    start_scratchpad();
     if (!open.empty() && folder.empty()) folder = fs::absolute(open).parent_path();  // the file's own folder
     return core::StationManager::start_app(port, host, daemon, folder, open) ? 0 : 1;
   } else if (sub == "stop") {
     return core::StationManager::stop_app(port) ? 0 : 1;
   } else if (sub == "restart") {
-    core::StationManager::stop_app(port);  // first, as above
-    start_scratchpad();
+    core::StationManager::stop_app(port);
     return core::StationManager::start_app(port, host, false) ? 0 : 1;
   } else if (sub == "build") {
     return core::StationManager::build_app() ? 0 : 1;
@@ -1972,41 +1969,12 @@ void print_interactive_help() {
             << "  " << std::setw(18) << "exit, quit" << "Leave the prompt\n";
 }
 
-/**
- * The scratchpad is the default station: built from `engine/scratchpad` in a checkout, or launched
- * from the installed `paperboat-scratchpad` binary beside `paperboat` in a package / desktop app.
- */
+// The prompt's scratchpad, on the engine's default port, for the commands typed here; a page has its own (serve_files).
 void start_scratchpad() {
-  // a test's page server: its stations are its own, and a scratchpad started here outlives it (#71)
-  if (const char* no = std::getenv("PAPERBOAT_NO_SCRATCHPAD"); no && *no && std::string_view(no) != "0") return;
-  const fs::path root = tk::find_repo_root();
-  if (core::StationManager::is_port_listening(51301)) return;
-  const fs::path wb_dir = (!root.empty() && fs::is_directory(root / "engine" / "scratchpad"))
-                              ? (root / "engine" / "scratchpad")
-                              : fs::path{};
-  if (!wb_dir.empty()) {
-    std::string err;
-    if (!core::StationManager::ensure_built(wb_dir, false, false, &err)) return;
-  }
-  const fs::path bin = core::StationManager::scratchpad_binary(root);
-  if (bin.empty()) return;
-  const fs::path cwd = wb_dir.empty() ? bin.parent_path() : wb_dir;
-  const fs::path log_path = platform::runtime_dir() / "station-51301.log";
-  const int pid = core::ProcessRunner::run_detached({bin.string(), "--port", "51301"}, cwd, {}, log_path);
-  if (pid <= 0) return;
-  core::RunningStation rb;
-  rb.port = 51301;
-  rb.pid = pid;
-  rb.engine = "scratchpad";
-  rb.domain = "scratchpad";
-  rb.cwd = cwd;
-  rb.station_dir = wb_dir;
-  rb.executable = bin.string();
-  rb.ws_url = "ws://localhost:51301";
-  rb.started_at =
-      std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-  core::StationManager::register_running_station(rb);
-  std::cout << "  \033[32m●\033[0m scratchpad running on ws://localhost:51301 (PID " << pid << ")\n\n";
+  const auto pad = core::StationManager::start_scratchpad(51301);
+  if (pad.pid > 0)
+    std::cout << "  \033[32m●\033[0m scratchpad running on ws://localhost:" << pad.port << " (PID " << pad.pid
+              << ")\n\n";
 }
 
 int run_interactive_prompt() {

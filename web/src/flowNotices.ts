@@ -38,16 +38,6 @@ export const hostStationNotice = (made: StationRef, command: string | undefined,
   };
 };
 
-/** In E1's place for a flow on the scratchpad, when another Simplicial's is on its port (#574). */
-export const otherScratchpadNotice = (file: string, port: number, without: () => void): Notice => {
-  const { title, detail } = say("simplicial.msg.other-scratchpad", { port, file });
-  return {
-    title,
-    text: [detail ?? ""],
-    actions: [{ label: "Open without a station", run: without }, { label: "Cancel" }],
-  };
-};
-
 /** The title of both dialogs that offer to switch the window's station: what is at hand, never a question. */
 const OTHER_STATION = "Another station";
 

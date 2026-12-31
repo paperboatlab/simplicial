@@ -8,6 +8,47 @@ namespace paperboat::core {
 
 using namespace station_manager_detail;
 
+StationManager::Scratchpad StationManager::start_scratchpad(int port, int page_port) {
+  // a test's page server: its stations are its own, and a scratchpad started here outlives it (#71)
+  if (const char* no = std::getenv("PAPERBOAT_NO_SCRATCHPAD"); no && *no && std::string_view(no) != "0") return {};
+  const fs::path root = toolkit::find_repo_root();
+  std::error_code ec;
+  const fs::path source = root.empty() || !fs::is_directory(root / "engine" / "scratchpad", ec)
+                              ? fs::path{}
+                              : root / "engine" / "scratchpad";
+  if (std::string error; !source.empty() && !ensure_built(source, false, false, &error)) return {};
+  const fs::path bin = scratchpad_binary(root);
+  if (bin.empty()) return {};
+  const fs::path cwd = source.empty() ? bin.parent_path() : source;
+  const fs::path last_port = platform::runtime_dir() / ("scratchpad-" + std::to_string(page_port) + ".port");
+  int last = 0;
+  if (!port && page_port) std::ifstream(last_port) >> last;
+  std::vector<std::pair<std::string, std::string>> env;
+  if (page_port) env.emplace_back("PAPERBOAT_PAGE_PORT", std::to_string(page_port));
+  // once more where another program took the port between the pick and the start
+  for (int go = 0; go < 3; ++go) {
+    const int at = port ? port : go == 0 && last > 0 && port_free(last) ? last : any_free_port();
+    if (at <= 0 || (port && !port_free(at))) return {};
+    const fs::path log = platform::runtime_dir() / (page_port ? "scratchpad-" + std::to_string(page_port) + ".log"
+                                                              : "station-" + std::to_string(at) + ".log");
+    const int pid = ProcessRunner::run_detached({bin.string(), "--port", std::to_string(at)}, cwd, env, log);
+    if (pid <= 0) return {};
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (ProcessRunner::is_alive(pid) && !is_port_listening(at) && std::chrono::steady_clock::now() < until)
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    if (!ProcessRunner::is_alive(pid)) continue;
+    if (page_port) std::ofstream(last_port) << at;
+    return {at, pid};
+  }
+  return {};
+}
+
+void StationManager::stop_scratchpad(const Scratchpad& pad) {
+  if (pad.pid <= 0) return;
+  if (ProcessRunner::is_alive(pad.pid)) ProcessRunner::kill_pid(pad.pid, SIGTERM, 1000);
+  unregister_running_station(pad.port);
+}
+
 bool StationManager::start_app(int port, const std::string& host, bool daemon, const fs::path& folder,
                                const fs::path& open) {
   const fs::path root = toolkit::find_repo_root();

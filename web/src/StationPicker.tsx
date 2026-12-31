@@ -5,7 +5,6 @@ import { Dialog, Icon, Key } from "@paperboatlab/ui";
 import { PickRow } from "@paperboatlab/ui/hub";
 import { baseName } from "@paperboatlab/ui/workspace";
 import { GUEST, listHub, runningStations } from "./hubs.ts";
-import { say } from "./messages.ts";
 import {
   candidates,
   othersScratchpad,
@@ -14,6 +13,7 @@ import {
   recent,
   sharedPackageChoices,
   sharedStationChoices,
+  stationUrl,
   toAddress,
   withOwnVersion,
   type Found,
@@ -52,7 +52,7 @@ export function StationPicker({
   onRecent?: (path: string) => void;
 }) {
   const [round, setRound] = useState(0);
-  const { found, others, looking } = useStations(true, round, current, connected, hub);
+  const { found, looking } = useStations(true, round, current, connected, hub);
   const [typed, setTyped] = useState("");
   const address = toAddress(typed);
 
@@ -117,20 +117,12 @@ export function StationPicker({
         {looking ? (
           <span className="stations-note">{GUEST ? "Loading available stations" : "Looking on this machine"}</span>
         ) : (
-          !found.length &&
-          !others.length && (
+          !found.length && (
             <span className="stations-note">
-              {GUEST
-                ? "No station is available to this hub."
-                : "No station answers on this machine (ports 51301–51312)"}
+              {GUEST ? "No station is available to this hub." : "No station answers on this machine"}
             </span>
           )
         )}
-        {others.map((port) => (
-          <span key={port} className="stations-note">
-            {say("simplicial.msg.other-scratchpad", { port, file: "" }).title}
-          </span>
-        ))}
       </section>
       {!GUEST && (
         <form
@@ -163,24 +155,23 @@ export function StationPicker({
   );
 }
 
-/** Stations while `active`: shared pages use the hub catalogue; desktop probes recent and local addresses. A new `round`
- *  looks again. `others` is the desktop scratchpad notice (#574). */
+/** Stations while `active`: shared pages use the hub catalogue; desktop probes recent and local addresses, and those of
+ *  the stations its server says are running. A new `round` looks again. Another window's scratchpad is none of its
+ *  stations (#574). */
 export function useStations(
   active: boolean,
   round = 0,
   current?: string,
   connected?: Found,
   hub?: string,
-): { found: Found[]; others: string[]; looking: boolean } {
+): { found: Found[]; looking: boolean } {
   const [found, setFound] = useState<Found[]>([]);
-  const [others, setOthers] = useState<string[]>([]);
   const [looking, setLooking] = useState(active);
   useEffect(() => {
     void round; // The Look again counter intentionally restarts this effect.
     if (!active) return;
     let live = true;
     setFound([]);
-    setOthers([]);
     setLooking(true);
     if (GUEST) {
       void Promise.all([runningStations(), hub ? listHub({ hub }).catch(() => []) : Promise.resolve([])]).then(
@@ -196,23 +187,25 @@ export function useStations(
         live = false;
       };
     }
-    const all = candidates(current ? [current, ...recent()] : recent());
-    const running = runningStations();
-    void Promise.all(
-      all.map(async (u) => {
-        const said = await probe(u, patience(u, await running));
-        const f = said && withOwnVersion(said, await running);
-        const other = !!f && u !== current && othersScratchpad(f, await running);
-        if (!f || !live) return;
-        if (other) setOthers((l) => [...new Set([...l, u.slice(u.lastIndexOf(":") + 1)])]);
-        else setFound((l) => [...l, f].sort((a, b) => all.indexOf(a.url ?? "") - all.indexOf(b.url ?? "")));
-      }),
-    ).then(() => {
-      if (live) setLooking(false);
-    });
+    void runningStations()
+      .then((running) => {
+        const said = [current, ...recent(), ...(running ?? []).map((r) => stationUrl(r.port))];
+        const all = candidates(said.filter((u): u is string => !!u));
+        return Promise.all(
+          all.map(async (u) => {
+            const hello = await probe(u, patience(u, running));
+            const f = hello && withOwnVersion(hello, running);
+            if (!f || !live || (u !== current && othersScratchpad(f, running))) return;
+            setFound((l) => [...l, f].sort((a, b) => all.indexOf(a.url ?? "") - all.indexOf(b.url ?? "")));
+          }),
+        );
+      })
+      .then(() => {
+        if (live) setLooking(false);
+      });
     return () => {
       live = false;
     };
   }, [active, round, current, connected, hub]);
-  return { found, others, looking };
+  return { found, looking };
 }
