@@ -97,8 +97,8 @@ The canvas with the blocks and wires. Its head has the name of the file, with a 
 
 | Part | What it does |
 | --- | --- |
-| **Edit live** | Opens the flow for [[guides/share/edit-a-flow-together\|editing together]]. Then the key says how it goes, for example **Live · saved** |
-| **Arrange** | Lines the blocks up along their wires, from left to right |
+| **Edit live** | Opens the flow for [[guides/share/edit-a-flow-together\|editing together]]. Then the key says how it goes, for example **Live · saved**. While you share a hub, a saved flow of the hub joins by itself |
+| **Arrange** | Lines the blocks up along their wires, from left to right. A loop keeps its main path on one line, with the way back under it |
 | **Add block** | Opens the [Block library](#block-library) |
 | **Flow › …** at the top left | Inside a [[guides/write/group-blocks\|subsystem or a story]]: the way back out. Click a name to go there; the last one is a field that renames the group |
 | **?** at the bottom left | Lists what the mouse and the keys do on the canvas |
@@ -128,7 +128,7 @@ Two blocks say more on the canvas itself. A [[reference/blocks/board/display|Dis
 
 ## Board
 
-The instruments of the flow: its plots, numbers, lamps and switches. A block such as a [[reference/blocks/board/scope|Scope]] puts its instrument here.
+The instruments of the flow: its plots, numbers, gauges, lamps, switches and sliders. A block such as a [[reference/blocks/board/scope|Scope]] puts its instrument here.
 
 ![The Board with a grid behind its instruments, a bar of things to add, and the key Done.](../shots/simplicial-use-the-board-arrange-light.webp)
 
@@ -138,7 +138,9 @@ The instruments of the flow: its plots, numbers, lamps and switches. A block suc
 | --- | --- |
 | **Arrange**, **Done** (4) | Lets you move the instruments, choose their sizes (1), drag the corner of a plot (2), and add frames, texts and tabs from the bar (3) |
 | The tabs | The pages of a Board that has several |
-| The keys under a plot | Move, zoom, measure, grid, and a menu {menu}`⋯` with the rest. [[reference/shortcuts#scope\|Keyboard shortcuts]] lists their keys |
+| The buttons above a plot | One for each signal, with its value: a click hides the line or shows it. **+** adds a signal |
+| The bar under a plot | Freeze, the kind of plot, the time shown, move, zoom, fit, measure, and **More** with the rest. [[reference/shortcuts#scope\|Keyboard shortcuts]] lists the keys |
+| **Board** | The wiring of a [[guides/run/run-on-a-board\|board]], when the flow runs on one: its pins with the blocks that use them |
 
 Tasks: [[guides/see-results/use-the-board|Arrange the Board]], [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]].
 
@@ -183,6 +185,14 @@ They start and stop a run and play it back. They stand at the foot of the window
 | The solver and the clock step (5), such as **RK4 · dt 0.01 s** | Opens the [run settings](#run-settings) |
 | {menu}`⋮` (6) | The length after **for**, **∞** for a run until you stop it, **Loop the replay**, **Run settings…** and **Save results…** |
 
+When the flow runs on a [[guides/run/run-on-a-board|board]], the board joins these keys:
+
+| Part | What it does |
+| --- | --- |
+| The board, such as **Uno R3 · Ready** | Where the flow runs, and how the board stands: **Not plugged in**, **No access**, or **Not installed** when its package is missing. An [[guides/run/run-on-a-board#run-on-an-emulated-board\|emulated board]] reads **Emulated Uno R3**. A click opens the [run settings](#run-settings). For a station with [[guides/run/try-against-a-model\|pins on its block]] it reads **Uno R3 · Model** or **Simulation**, and a click chooses where the flow runs and what is behind the pins |
+| **Upload** | Leaves the flow on the board, where it goes on without the computer. An emulated board has no such key |
+| **Uploaded** and a time, **End it** | The flow that you left on the board, and the key that ends it |
+
 Sometimes there is more to see:
 
 | What you see | What it means |
@@ -202,7 +212,7 @@ Click the name of a block at the start of a line to see the block on the Flow. *
 
 ## Show files
 
-The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it, and so does its name in the bar (1). A click unfolds a folder (2), opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files.
+The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it, and so does its name in the bar (1). A click unfolds a folder (2), opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files. Files and folders that you drag from your computer onto a folder are copied into it. In a hub, the list follows what others do: a file that a run, another program or another person makes, renames or deletes shows so within a second or two.
 
 ![A tree of files over the canvas, with four flows in the folder flows.](../shots/simplicial-manage-files-tree-light.webp)
 
@@ -228,7 +238,7 @@ The window shows the sign of Simplicial, and under it what it waits for: the sta
 
 One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what you want in your own words: it finds commands, settings, blocks, variables, stations, examples and the pages of this guide, and forgives a typo. A variable that you choose is marked in the **Variables** card.
 
-{kbd}`↑` {kbd}`↓` choose a row and {kbd}`Enter` runs it, or adds the block. A grey row says why it can't run, and sometimes what has to come first, such as **First: Restart station** for the blocks of a toolkit that you have only just installed. [Search](pb:paperboat/reference/interface#search) in the Paperboat guide has the rest.
+{kbd}`↑` {kbd}`↓` choose a row and {kbd}`Enter` runs it, or adds the block. A grey row says why it can't run, and sometimes what has to come first, such as *Its blocks come when the run ends* for a toolkit that you installed during a run. [Search](pb:paperboat/reference/interface#search) in the Paperboat guide has the rest.
 
 Under **Not installed** stand up to three things that you could get: a block of a toolkit, an example or an app. A block asks before it installs its toolkit, and then [[guides/run/install-toolkits#install-a-toolkit-from-the-search|lands on the Flow]].
 
@@ -248,7 +258,7 @@ The window has a **Search** and the **Contents** of the guide. Drag it by its ba
 
 ## Block library
 
-Every block that the station offers, each as a card with its name, what it does, and its inputs and outputs. **Add block** on the Flow opens it.
+Every block that the station offers, each as a card with its name, what it does, and its inputs and outputs. **Add block** on the Flow opens it. The head says how many blocks there are.
 
 ![The Block library with a list of toolkits, a search field and the cards of the blocks found.](../shots/simplicial-add-and-wire-blocks-library-light.webp)
 
@@ -256,9 +266,10 @@ Every block that the station offers, each as a card with its name, what it does,
 
 | Part | What it does |
 | --- | --- |
-| The list at the left (1) | **All**, or one toolkit: **Built in**, the ones of the station, the ones you installed, and the subsystems that came with packages |
+| **Toolkits**, the list at the left (1) | **All**, or one toolkit: **Built in**, the ones of the station, the ones you installed, and **Subsystems** |
 | The field (2) | Searches names, descriptions, ports and params |
 | A card (3) | Click it, or press {kbd}`Enter`, to add the block. Or drag it onto the canvas: into a wire, to a port, or beside another block |
+| Under **Subsystems** | The [[guides/write/save-a-subsystem\|`.pss` files]] of the hub or folder you work in, as **This hub** or **This folder**, and those that packages brought. A card says which toolkits its file needs. A file of yours is placed as a link to it, a package's as a copy |
 | *1 on the Flow* | How many of them the flow has already |
 | **Not installed** | Toolkits you can get, with the blocks they would bring. **Toolkits…** installs them |
 
@@ -286,7 +297,7 @@ Task: [[guides/write/save-a-subsystem|Reuse a subsystem]].
 
 ## Tune a PID
 
-Finds the gains of a [[reference/blocks/continuous/pid|PID]] by how fast and how calm its loop should be. **Tune** on the plate over the PID, **tune** on its card and **Tune a PID** in {kbd}`Ctrl K` open it. It lies over the Flow, which you can still move and zoom. Nothing changes in the flow until **Apply**.
+Finds the gains of a [[reference/blocks/continuous/pid|PID]] by how fast and how calm its loop should be. **Tune** on the plate over the PID, **tune** on its card and **Tune a PID** in {kbd}`Ctrl K` open it. The window lies over the Flow, which you can still move and zoom. Drag it by its bar and size it by its edges. Nothing changes in the flow until **Apply**.
 
 | Part | What it does |
 | --- | --- |
@@ -308,14 +319,14 @@ A card over the Flow after you placed a subsystem whose toolkits you don't have,
 
 | Key | What it does |
 | --- | --- |
-| **Install**, **Install all** | Gets the toolkits and restarts the station, after the run if one goes |
+| **Install**, **Install all** | Gets the toolkits. The station then starts again by itself, after the run if one goes |
 | **Details** | Shows in the Console what the install said |
 | **Find in Packages…** | Opens the Launcher, where you can look for it yourself |
 | The cross | Hides the card until you open the flow again |
 
 ## Run settings
 
-How long the next run takes and how often the blocks run (1), how finely the plots are drawn (2), and which solver computes the run (3). {menu}`Run > Run settings…` opens the dialog, and so does the solver in the run controls. **Reset to the station's** (4) takes back what the flow has changed. Every setting stands in [[reference/run-settings|Run settings]]. Task: [[guides/run/change-run-settings|Change the run settings]].
+How long the next run takes and how often the blocks run (1), how finely the plots are drawn (2), and which solver computes the run (3). {menu}`Run > Run settings…` opens the dialog, and so does the solver in the run controls. **Reset to the station's** (4) takes back what the flow has changed. With a board package installed, a first section **Target** says [[guides/run/run-on-a-board#choose-what-the-flow-runs-on|what the flow runs on]]. Every setting stands in [[reference/run-settings|Run settings]]. Task: [[guides/run/change-run-settings|Change the run settings]].
 
 ![The Run settings with the sections Time, Output and Solver.](../shots/simplicial-change-run-settings-dialog-light.webp)
 
@@ -323,9 +334,9 @@ How long the next run takes and how often the blocks run (1), how finely the plo
 
 ## Upload to a board
 
-A flow with a [[reference/blocks/board/switch|Switch]], a [[reference/blocks/board/choice|Choice]], a [[reference/blocks/board/slider|Slider]] or a [[reference/blocks/board/knob|Knob]] asks what each of them keeps on the board before an **Upload**. Each has a line, filled in with what the last run left it at, or with where the flow starts it before any run and after you give it another range or start. A replay on screen does not count. What you change here counts for this Upload only, and stays on the board until the next one. {kbd}`Enter` uploads.
+A flow with a [[reference/blocks/board/switch|Switch]], a [[reference/blocks/board/choice|Choice]], a [[reference/blocks/board/slider|Slider]] or a [[reference/blocks/board/knob|Knob]] asks before an **Upload** what each of them keeps on the board. The dialog **Upload** has a line for each, under **Controls**. A line holds what the last run left the control at. Before the first run, and after you change the range or the start of a control, it holds that start. A replay doesn't change it. What you set here stays on the board until the next Upload. Press **Upload**, or {kbd}`Enter`.
 
-A flow without such a block uploads at once, and so does one whose only switches are `momentary`: they are off on the board.
+A flow without such a block uploads at once. So does one whose only switches are `momentary`: they are off on the board. Task: [[guides/run/run-on-a-board#leave-the-flow-on-the-board|Leave the flow on the board]].
 
 ## Save results
 
@@ -347,7 +358,7 @@ This window gets you more blocks, and removes them. {menu}`Run > Toolkits…` op
 | --- | --- |
 | **Installed**, **Add toolkits** (1) | The two pages: the toolkits you have, and those that Paperboat knows, with what they are for and their versions |
 | An installed toolkit (2) | Has its version beside it, a key to remove it, and one to update it when there is a newer one. A toolkit that the station needs can't be removed |
-| **Restart station** (3) | Loads the new blocks. During a run it is grey |
+| **Restart station** (3) | Starts the station again now. It does so by itself for a new toolkit, so you need this key to drop one that you removed. During a run it is grey |
 
 In a shared hub only the host can do this. Task: [[guides/run/install-toolkits|Install a toolkit]].
 
@@ -362,7 +373,7 @@ Here you pick the station that the window works on. {menu}`Run > Choose a statio
 | **Look again** | Searches once more, after you started a station |
 | **Open .pst…** | Opens a station from its file |
 
-In a shared hub the list has the stations of the hub, and no address.
+A station that runs already is used as it is, so choosing it again starts no second one. In a shared hub the list has the stations of the hub, and no address.
 
 ## Settings
 
@@ -442,11 +453,17 @@ This question comes before a flow with changes is closed or replaced. **Save** w
 
 If you close Simplicial's window, or quit the Launcher, while the flow has changes that aren't saved, Simplicial asks *Save changes to controller.psf?*, with the same three answers. When the flow can't be written, the window stays open and the question says why. When Simplicial runs in a tab of a browser, the browser shows a warning of its own, which names no file. [[guides/organise/open-and-save#get-back-what-you-didn-t-save|Get back what you didn't save]] says what you still have afterwards.
 
+## Close the window
+
+As the last window of Simplicial closes, its scratchpad and every station that it started end too, within half a minute. While a run goes on, or a program is on its way to a board, you are asked first: the Paperboat window says *Simplicial is still working*, with **Keep open** and **Close anyway**, and a browser shows a warning of its own.
+
+A reload, a connection that drops for a moment and a computer that sleeps end nothing. A station that you started in a terminal goes on. A guest of a shared hub who closes the window ends nothing either: what the share runs ends when the host stops sharing.
+
 ## A flow and its station
 
 This question comes when you open a flow and its station is another one than the window's, can't be found, or isn't what the flow expects. It says what the matter is, and its keys are the ways on. [[guides/organise/open-a-flow-on-its-station|Open a flow on its station]] goes through them.
 
-![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and three buttons.](../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
+![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and two buttons.](../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
 
 *Simplicial says where it looked (1). Point to the station yourself (2), or look at the flow without it (3).*
 

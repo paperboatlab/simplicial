@@ -18,5 +18,5 @@ The drawing shows each block's name at the pin it is on.
 
 ## See also
 
-- **Topics:** [[guides/see-results/use-the-board|Arrange the Board]]
+- **Topics:** [[guides/run/run-on-a-board#see-the-wiring|See the wiring]], [[guides/see-results/use-the-board|Arrange the Board]]
 - **Blocks:** [[analog_in]], [[pwm_out]], [[digital_out]]

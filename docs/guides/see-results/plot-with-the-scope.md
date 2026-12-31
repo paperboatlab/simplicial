@@ -10,12 +10,14 @@ A Scope draws signals over the time of a run and helps you study them. You can l
 
 Add a [[reference/blocks/board/scope|Scope]] block to the flow and wire signals into it. It has two inputs, and its parameter `inputs` gives it up to 26. A wire with a vector draws one curve for each element, under the names it got in its [[reference/blocks/base/mux|Mux]].
 
-Run the flow and go to the Board ({kbd}`Alt 3`), where the Scope has its screen. The names of the curves stand along the top (1), each with its last value. A click on a name hides that curve, and another click shows it again. Signals in different units are drawn one above the other, each with a scale of its own.
+Run the flow and go to the Board ({kbd}`Alt 3`), where the Scope has its screen. Above the screen stands a button for each curve (1), with its name and its last value. A click hides that curve, and a second click shows it again. Signals in different units are drawn one above the other, each with a scale of its own. A small Scope has one line for the buttons: it shows the names that fit and counts the rest, as in *and 2 more*. Point at the line, or go to it with {kbd}`Tab`, to see them all. Where a signal has no value, such as the square root of a negative number, its line stops and starts again after it.
 
-You can also add a signal from the Board. Choose **+ tap** in the bar under the screen (4) and pick the output of a block: Simplicial wires it to the Scope, and the next run draws it.
+You can also add a signal from the Board. Press **Add signal** (4) and pick the output of a block: Simplicial wires it to the Scope, and the next run draws it.
+
+The tools stand in a bar below the screen (5): **Freeze**, the kind of plot, the time shown, **Move**, **Zoom**, **Fit**, **Measure** and **More**. Rest the pointer on one to read what it does.
 
 > [!tip]
-> On a narrow Scope, the words of the bar move into its menu {menu}`⋯` (5). To make it larger, see [[guides/see-results/use-the-board|Arrange the Board]].
+> A narrow Scope moves the kind of plot and the time shown into **More**. To make it larger, see [[guides/see-results/use-the-board|Arrange the Board]].
 
 ## Look at a detail
 
@@ -23,27 +25,26 @@ The motor goes a little too fast before it settles, which is hard to read in a p
 
 | To | Do this |
 | --- | --- |
-| Look at a box | Press {kbd}`Z` and drag. {kbd}`Z` again goes back to moving the plot |
+| Look at a box | Press **Zoom**, or {kbd}`Z`, and drag. **Move**, or {kbd}`Z` again, goes back to moving the plot |
 | Zoom in time, or in value | Turn the mouse wheel with {kbd}`Ctrl`, or with {kbd}`Ctrl Shift` |
-| Move the plot | Drag it |
-| See everything again | Press {kbd}`A`, or double-click the plot |
+| Move the plot | Drag it, with **Move** chosen |
+| See everything again | Press **Fit**, or {kbd}`A`, or double-click the plot |
 
 ## Measure with two cursors
 
-Press {kbd}`C`. Two lines appear (2), which you drag with the mouse. To find out how long the motor takes to reach 90 rad/s, put the first at the step, at 1 s. Then drag the second along the curve until the value beside the motor's name passes 90: with two cursors, the names show the values at the second one.
+Press **Measure**, or {kbd}`C`. Two lines appear (2), marked 1 and 2, which you drag with the mouse. To find out how long the motor takes to reach 90 rad/s, put the first at the step, at 1 s. Then drag the second along the curve until the value on the motor's button passes 90: with two cursors, the buttons show the values at the second one.
 
-Under the plot (3) stand the two times, the time between them, 0.470 s, and how much each signal changed in it. **Copy cursor values**, in the menu {menu}`⋯`, puts these numbers on the clipboard.
+Under the plot (3) stand the two times, the time between them, 0.470 s, and how much each signal changed in it. **Copy cursor values**, under **More**, puts these numbers on the clipboard.
 
 ## Follow a signal while it runs
 
-A run in real time draws its curves as they arise. You can choose how the Scope follows them:
+A run in real time draws its curves as they arise. The bar says how the Scope follows them:
 
-- **squish** shows the whole run so far. This is the default.
-- **track** shows the last ten seconds, or as many as you type after **window**. In a replay, this stretch moves along with the replay's line.
-- **freeze** ({kbd}`F`) holds the picture still while the run goes on.
-- **trigger** ({kbd}`T`) keeps a repeating signal in place, as on a real oscilloscope. You choose a signal, a level, and whether it has to rise or fall through that level. Each time it does, the picture starts anew from that moment. With **single** it does so once and stops.
+- **Whole run** shows the run from its start. This is the default.
+- **Last 10 s**, **Last 5 s** and **Last 2 s**, in the same menu, show the end of the run. In a replay, this stretch moves along with the replay's line.
+- **Freeze** ({kbd}`F`) holds the picture still while the run goes on.
 
-**track**, **squish** and **window** are in the menu {menu}`⋯`.
+A trigger keeps a repeating signal in place, as on a real oscilloscope. Press {kbd}`T`, or choose **Rising edge** or **Falling edge** for **Trigger** under **More**. A key in the bar then opens the rest: the signal, the level it has to pass, and how much of the screen comes before that moment. Each time the signal passes the level, the picture starts anew from there. With **Once** it does so one time and stops.
 
 ## Plot one signal against another
 
@@ -51,7 +52,7 @@ A run in real time draws its curves as they arise. You can choose how the Scope 
 
 This pendulum is one metre long and starts at rest, at an angle of 0.5 rad. The block [[reference/blocks/signal/function|f(t)]] computes its acceleration from its angle and its speed, and two [[reference/blocks/continuous/integrator|Integrators]] turn the acceleration into the speed and the angle. A Mux gives the two signals their names and units.
 
-Choose **xy** in the bar. The first signal becomes the horizontal axis, and the other is drawn against it: here the speed against the angle.
+Choose **X–Y** in the bar. The first signal becomes the horizontal axis, and the other is drawn against it: here the speed against the angle.
 
 ![A curve that runs in a spiral from the outside to the middle.](../../shots/simplicial-plot-with-the-scope-xy-light.webp)
 
@@ -59,11 +60,11 @@ Choose **xy** in the bar. The first signal becomes the horizontal axis, and the 
 
 ## See the frequencies in a signal
 
-Choose **fft** to see how strong each frequency is in a signal, in decibels. The names then show the strongest frequency instead of the last value. For the pendulum it is 0.49 Hz, which is one swing in about two seconds. The Scope takes the whole run for this, or with **track** the last part of it.
+Choose **Frequency** to see how strong each frequency is in a signal, in decibels. The buttons then show the strongest frequency instead of the last value. For the pendulum it is 0.49 Hz, which is one swing in about two seconds. The Scope takes the time shown for this: the whole run, or its last seconds.
 
 ## Save or copy the plot
 
-The menu {menu}`⋯` has these entries under **Export**:
+**More** has these entries under **Export**:
 
 | Entry | What you get |
 | --- | --- |
@@ -75,8 +76,8 @@ The menu {menu}`⋯` has these entries under **Export**:
 
 ## Tips
 
-- The flow file keeps the mode, the window, the trigger and the hidden curves of a Scope. It doesn't keep the zoom and the cursors.
-- **line+points** in the menu {menu}`⋯` draws a ring at each sample, so you see where the blocks computed.
+- The flow file keeps the kind of plot, the time shown, the trigger and the hidden curves of a Scope. It doesn't keep the zoom and the cursors.
+- **Line and points**, for **Curve** under **More**, draws a ring at each sample, so you see where the blocks computed. **More** also turns the grid on and off, and makes the scale logarithmic.
 - Click the Scope before you use its keys. All of them are listed under [[reference/shortcuts|Keyboard shortcuts]].
 
 ## Troubleshooting
@@ -84,7 +85,7 @@ The menu {menu}`⋯` has these entries under **Export**:
 | Problem | Cause and fix |
 | --- | --- |
 | The Scope says *waits for a run* | Press {kbd}`Ctrl R`. |
-| A curve is missing | Its name is struck through: click it. A signal that is a text can't be drawn, so show it on a [[reference/blocks/board/display\|Display]]. |
+| A curve is missing | The box on its button is empty: click the button. A signal that is a text can't be drawn, so show it on a [[reference/blocks/board/display\|Display]]. |
 | The curve has corners | The samples are far apart. Choose a smaller clock step, or a higher **Refine** with RK45, in the [[guides/run/change-run-settings\|run settings]]. |
 
 ## See also

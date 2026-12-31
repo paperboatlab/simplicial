@@ -1,0 +1,21 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "knob", "type": "analog_in", "pos": [0, 0], "params": { "pin": "A0" } },
+      { "id": "motor", "type": "pwm_out", "pos": [220, 0], "params": { "pin": "D5" } },
+      { "id": "button", "type": "digital_in", "pos": [0, 110], "params": { "pin": "D4" } },
+      { "id": "led", "type": "digital_out", "pos": [220, 110], "params": { "pin": "D13" } },
+      { "id": "angle", "type": "constant", "pos": [0, 220], "params": { "value": 90 } },
+      { "id": "arm", "type": "servo", "pos": [220, 220], "params": { "pin": "D11" } },
+      { "id": "wiring", "type": "board", "pos": [440, 0] }
+    ],
+    "edges": [
+      { "from": ["knob", "y"], "to": ["motor", "u"] },
+      { "from": ["button", "y"], "to": ["led", "u"] },
+      { "from": ["angle", "y"], "to": ["arm", "u"] }
+    ]
+  },
+  "run": { "on": "arduino/uno-r3", "duration": 10 }
+}

@@ -10,6 +10,8 @@ Choose {menu}`Run > Run settings…`, or press the solver's name in the run cont
 
 A change counts from the next run on; only the speed also changes a run that is going on. The flow keeps your settings in its file. **Reset to the station's** (4) takes all of them back.
 
+With the package of a board installed, a section **Target** stands above these, for [[guides/run/run-on-a-board|running the flow on the board]] or on an [[guides/run/run-on-a-board#run-on-an-emulated-board|emulated one]].
+
 ## Set the length and the clock step
 
 **Length**, under **Time** (1), is the time a run covers. The key **∞** beside it makes a run that goes on until you stop it.

@@ -1,0 +1,228 @@
+{
+  "paperboat": 1,
+  "station": {
+    "name": "motor-rig",
+    "path": "motor-rig.pst"
+  },
+  "flow": {
+    "nodes": [
+      {
+        "id": "knob",
+        "type": "analog_in",
+        "pos": [
+          0,
+          0
+        ],
+        "params": {
+          "pin": "A0"
+        }
+      },
+      {
+        "id": "model_knob",
+        "type": "constant",
+        "pos": [
+          -160,
+          0
+        ],
+        "params": {
+          "value": 0.625
+        }
+      },
+      {
+        "id": "speed",
+        "type": "gain",
+        "pos": [
+          180,
+          0
+        ],
+        "params": {
+          "k": 16
+        }
+      },
+      {
+        "id": "error",
+        "type": "sum",
+        "pos": [
+          320,
+          0
+        ],
+        "params": {
+          "signs": "+-"
+        }
+      },
+      {
+        "id": "pid",
+        "type": "pid",
+        "pos": [
+          460,
+          0
+        ],
+        "params": {
+          "kp": 0.03,
+          "ki": 0.5,
+          "u_min": 0,
+          "u_max": 1
+        }
+      },
+      {
+        "id": "drive",
+        "type": "pwm_out",
+        "pos": [
+          620,
+          0
+        ],
+        "params": {
+          "pin": "D9"
+        }
+      },
+      {
+        "id": "motor",
+        "type": "transfer_fn",
+        "pos": [
+          620,
+          180
+        ],
+        "params": {
+          "num": "17.92",
+          "den": "0.057 1"
+        }
+      },
+      {
+        "id": "shaft",
+        "type": "encoder",
+        "pos": [
+          320,
+          180
+        ],
+        "params": {
+          "a": "D2",
+          "b": "D3",
+          "pulses": 408
+        }
+      },
+      {
+        "id": "plot",
+        "type": "scope",
+        "pos": [
+          460,
+          320
+        ]
+      },
+      {
+        "id": "uno",
+        "type": "board",
+        "pos": [
+          800,
+          0
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "model_knob",
+          "y"
+        ],
+        "to": [
+          "knob",
+          "sim"
+        ]
+      },
+      {
+        "from": [
+          "knob",
+          "y"
+        ],
+        "to": [
+          "speed",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "speed",
+          "y"
+        ],
+        "to": [
+          "error",
+          "a"
+        ]
+      },
+      {
+        "from": [
+          "shaft",
+          "speed"
+        ],
+        "to": [
+          "error",
+          "b"
+        ]
+      },
+      {
+        "from": [
+          "error",
+          "y"
+        ],
+        "to": [
+          "pid",
+          "e"
+        ]
+      },
+      {
+        "from": [
+          "pid",
+          "u"
+        ],
+        "to": [
+          "drive",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "drive",
+          "sim"
+        ],
+        "to": [
+          "motor",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "motor",
+          "y"
+        ],
+        "to": [
+          "shaft",
+          "sim"
+        ]
+      },
+      {
+        "from": [
+          "speed",
+          "y"
+        ],
+        "to": [
+          "plot",
+          "a"
+        ]
+      },
+      {
+        "from": [
+          "shaft",
+          "speed"
+        ],
+        "to": [
+          "plot",
+          "b"
+        ]
+      }
+    ]
+  },
+  "run": {
+    "on": "arduino/uno-r3",
+    "duration": 0,
+    "dt": 0.01
+  }
+}

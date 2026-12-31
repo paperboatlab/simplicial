@@ -40,10 +40,11 @@ dy = 124
 kind = "number"
 n = 2
 on = { text = "Find the station…" }
-place = "top"
+place = "bottom"
 
 [[mark]]
 kind = "number"
 n = 3
 on = { text = "Open without a station" }
-place = "top"
+place = "left"
+dx = -12

@@ -1,7 +1,7 @@
 # The pictures of the Simplicial guide
 
 `take.sh [<name>...]` takes the scenes beside it into `../docs/shots/`, in a shell that sourced a test copy's `env.sh`
-(see `PICTURES.md` of the picture tools). Taken with Simplicial 0.16.0. The block pages have their own pictures, not
+(see `PICTURES.md` of the picture tools). Taken with Simplicial 0.18.0. The block pages have their own pictures, not
 made here.
 
 Lines `take.sh` reads in a scene: `# corners <radius>` (a window cut at its border: clear what is outside),
@@ -31,6 +31,15 @@ inhome simplicial stop 51350
 - `stations-tank`: the station of the page *Write a Python station*, run 120 s, view camera.
 - `python-tank-station-flow`: the finished station of the tutorial (`level.psf` lies in the scene's folder).
 - `create-a-station-first-run`: a fresh `paperboat new demo --python`, `visible = false` under `[station]` of its `descriptor.toml`.
+
+`interface-window`, `manage-files-tree` and the other scenes of `Furuta Lab` that open its cart-pole need a station
+package with a module of today's build image, or the window tries to build one inside the scene and fails. For the run,
+put in its place a copy unpacked, built (`paperboat module build`) and packed again (`simplicial pack`).
+
+The pictures of a flow on a board (`run-on-a-board-*`, `behind-the-pins-choice`) are no scenes: they are taken from the
+released app with an emulated Uno as the only serial port there is, never with a real board in reach. Their flows are
+`pins/blink.psf` (the example `arduino/blink`), `pins/pins.psf` and `bench/` (the example `arduino/motor-rig-station`,
+its flow as `speed.psf`), and they need the package `arduino`.
 
 `install-toolkits-window` needs the toolkit `optimization` installed in the copy, and no other toolkit.
 
@@ -94,11 +103,13 @@ The names are without `simplicial-`. Folders are beside this file; the pages are
 | save-results | `flows` | guides/see-results/save-results.md, reference/interface.md |  |
 | see-results-board | `panto/flows` | guides/see-results/index.md |  |
 | select-and-arrange-bar | `flows` | guides/write/select-and-arrange.md |  |
+| select-and-arrange-loop | `arranged` | guides/write/select-and-arrange.md |  |
 | stations-tank | `tankw` | guides/stations/index.md, guides/stations/write-a-python-station.md | station by hand (below) |
 | trust-and-starting-stations-wait | `trust` | concepts/trust-and-starting-stations.md |  |
 | tune-a-pid-measure | `tune-tank` | guides/run/tune-a-pid.md | about 2 min: waits for the third period |
 | tune-a-pid-window | `tune-motor` | guides/run/tune-a-pid.md |  |
 | use-the-board-arrange | `heater-short` | guides/see-results/use-the-board.md, reference/interface.md |  |
+| use-the-board-controls | `controls` | guides/see-results/use-the-board.md |  |
 | use-the-board-run | `heater` | guides/see-results/use-the-board.md |  |
 | use-the-station-page-page | `Furuta Lab` | guides/organise/use-the-station-page.md, reference/interface.md |  |
 | use-variables-card | `varsu` | guides/write/use-variables.md, reference/interface.md |  |

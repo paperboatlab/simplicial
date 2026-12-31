@@ -72,6 +72,7 @@ While Julix, our Julia workspace, runs on the same computer, its variables appea
 | **Variable** is grey | The flow runs: *Wait for the run to end*. |
 | The run fails with *unknown variable "kp"* | A param or a formula uses a name that no variable has. Add a variable and give it that name, and what uses the name takes its value. Or type a value over the name, or press **Unbind**. |
 | The run fails with *variables loop: a → b → a* | Two formulas use each other. Give one of them a value. |
+| Julix is open, and **From Julix** doesn't appear | Julix is older than Simplicial needs for this. Run `paperboat app update julix`, and open Julix again. |
 
 ## See also
 

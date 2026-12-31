@@ -4,28 +4,33 @@ Several people can work on the same flows at once, each in a browser of their ow
 
 ![A Scope with two curves that are still growing. On the time line of the run controls is a disc with the letter T.](../../shots/simplicial-work-in-a-shared-hub-run-light.webp)
 
-*Mei watches the run that Tomas started. His disc moves along the time line (2) while the curves grow (1).*
+*Mei watches the run that Tomas started. Both work at the shared address. His disc moves along the time line (2) while the curves grow (1).*
 
 ## Come together
 
-The host shares the hub with one command and leaves it running:
+The host shares the hub from a terminal. Paperboat has two ways to do it, and its guide goes through both, step by step:
 
-```text
-$ paperboat share ~/Documents/paperboat/"Furuta Lab"
-Shared hub http://127.0.0.1:30470/h/h_my0nhgz65d3f7adb/
-Developer code <five groups of five letters and digits>
-```
+- **With a developer code**, for an afternoon or a lab session: [Share a hub](pb:paperboat/guides/hubs/share). The host leaves this command running:
 
-Each guest opens the address, types the code and a name, and clicks a flow. A guest at another computer reaches the address through an SSH tunnel. The Paperboat guide goes through both sides, step by step: [Share a hub](pb:paperboat/guides/hubs/share).
+  ```text
+  $ paperboat share ~/Documents/paperboat/"Furuta Lab" --run-code
+  ```
 
-> [!note] If you are the host, sign in too
-> Open the shared address in your own browser, with the code and your name. The Simplicial window that you use otherwise shows the same files, but it isn't part of the session: you don't see the others in it. Press **Edit live** there before you change a flow that they work on, or it can't save over their changes.
+  Each guest reaches the address through an SSH tunnel, and types the code and a name. Everybody who signs in may run any code on the host's computer.
 
-A disc for each person stands at the top of the window. Press the discs to read who has which flow open, and choose a name to open that flow yourself. How you change a flow together is on a page of its own: [[guides/share/edit-a-flow-together|Edit a flow together]].
+- **With invitation links**, one for each person, where the host says **Edit** or **Edit and run code**: the same command without `--run-code`. It asks [who may reach the hub](pb:paperboat/guides/hubs/share-from-a-server#who-can-reach-the-hub), and it works on your own Linux computer too.
+
+The address opens the [hub's page](pb:paperboat/guides/hubs/join#the-hubs-page), with a card for each app. A guest presses **Open** on the card of Simplicial, and clicks a flow. A disc for each person stands at the top of the window. Press the discs to read who has which flow open, and choose a name to open that flow yourself. How you change a flow together is on a page of its own: [[guides/share/edit-a-flow-together|Edit a flow together]].
+
+## Your own window
+
+A window of yours that has the hub open is live while you share it. A saved flow of the hub joins by itself and reads **Live · saved**. You see the others and their changes, and yours reach them at once. A flow with changes that you haven't saved joins when you save it, and one with a run going on joins when the run has ended. When the share ends, your window goes on by itself, and **Edit live** is back.
+
+Runs stay apart. A run that you start in your own window is yours alone: the guests don't see it, and you don't see theirs. To run a flow for everybody, open the address in a browser as well, as they do.
 
 ## Run a flow for everybody
 
-Tomas and Mei both have `motor-speed.psf` open, and Tomas presses **Run**. The curves grow on the Board of both. In Mei's window his disc stands on the run controls, so she sees whose run it is.
+Tomas and Mei both have `motor-speed.psf` open at the shared address, and Tomas presses **Run**. The curves grow on the Board of both. In Mei's window his disc stands on the run controls, so she sees whose run it is.
 
 While the run goes on:
 
@@ -35,9 +40,9 @@ While the run goes on:
 
 A station does one run at a time. If Mei presses **Run** as well, her run starts when his has ended. Until then the key reads **Queued · Cancel**. The same happens when they run two different flows on one station.
 
-A run needs the person who started it. If Tomas closes his browser, his run goes on for 30 seconds, and stops unless he comes back.
+A run needs the person who started it. If Tomas closes his browser, his run goes on for 30 seconds, and stops unless he comes back. A run also stops when the person who started it signs out, or when the host takes them out.
 
-Everybody can save the results of a run into the hub: [[guides/see-results/save-results|Save results to a file]].
+Everybody can save the results of a run into the hub: [[guides/see-results/save-results|Save results to a file]]. A file that somebody makes, renames or deletes shows so in the others' [[guides/organise/manage-files|Show files]] at once.
 
 ## Bring your own station
 
@@ -47,7 +52,7 @@ Flows on the built-in blocks run in every shared hub. A flow on a [[concepts/flo
 
 Guests make, change and run flows, and save results. What would change the host's computer is left to the host: installing toolkits and packages, restarting a station, and managing runtimes. Guests find these keys grey. An [[guides/write/open-an-example|example]] opens for a guest as a copy in the hub.
 
-Running code is a right of its own. With the command above no guest has it, unless the host adds `--run-code`. In a hub that [stays on a server](pb:paperboat/guides/hubs/share-from-a-server), the host says [for each person what they may do](pb:paperboat/guides/hubs/invite), and whether they may run code. A guest who may not can still [[guides/share/make-a-package|make a package]] of subsystem files. Code files are grey there with *needs host permission*, and a package that holds them is refused: *The host hasn't let you run code in this hub. Ask the host to allow it.*
+Running code is a right of its own. With a developer code, every guest has it. With invitation links, the host says [for each person what they may do](pb:paperboat/guides/hubs/invite), and whether they may run code. A guest who may not can still [[guides/share/make-a-package|make a package]] of subsystem files. Code files are grey there with *needs host permission*, and a package that holds them is refused: *The host hasn't let you run code in this hub. Ask the host to allow it.*
 
 A hub that lies inside the shared one is the host's alone, as the packages of the hub are. Guests read what is in it, and change nothing there.
 
@@ -59,8 +64,9 @@ What a guest chooses in **Settings** counts in that guest's browser alone.
 | --- | --- |
 | *Can't start tank* · *Guests can start only a C++ station packed with WebAssembly…* | The station is written in Python or Julia. The host can run its flows, on the host's own computer. |
 | *cart-pole is an unpackaged station* | The station is a folder. The host packs it with the command in the message, `paperboat pack stations/cart-pole`. |
-| *Only the host can install or remove toolkits* | The host installs the toolkit, and restarts the station if it is running. |
-| The host reads *Can't save motor-speed.psf* | A guest has changed the flow. Open it again and press **Edit live**, or work at the shared address, as described above. |
+| *Only the host can install or remove toolkits* | The host installs the toolkit. The station starts again by itself, at once or when its runs have ended. |
+| *Taken out of this hub* | The host has removed you, and the window says who. **Download draft** keeps what you hadn't saved. To come in again, ask for a new link. |
+| *Access ended* | Your sign-in is over. Keep what you need with **Download draft**, then sign in again. |
 
 ## See also
 
