@@ -159,10 +159,19 @@ void expire() {
   std::erase_if(hub_windows, [](const auto& entry) { return entry.second.empty(); });
 }
 
+// Whether `window` is another's than the one asking. A window stays with its sign-in, whoever the share calls that: the
+// host's own is "Host" until they join by their link, and from then on the person the link made of them.
+bool others(const fs::path& root, const std::string& window, const ActorIdentity& who) {
+  const auto hub = hub_windows.find(root);
+  if (hub == hub_windows.end()) return false;
+  const auto it = hub->second.find(window);
+  return it != hub->second.end() && it->second.actor != who.actor && it->second.session_id != who.session_id;
+}
+
 bool touch_presence(const fs::path& root, const std::string& window, const ActorIdentity& who,
                     const std::string& flow) {
+  if (others(root, window, who)) return false;
   auto& map = hub_windows[root];
-  if (const auto it = map.find(window); it != map.end() && it->second.actor != who.actor) return false;
   auto& w = map[window];
   w.actor = who.actor;
   w.session_id = who.session_id;
@@ -833,11 +842,7 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
   if (const auto to = moved_to(root, path); to && (!a.gateway.active || guest_path_allowed(root, *to, true)))
     return reply(409, {{"moved", *to}});
   const ActorIdentity who = actor_of(a, root);
-  if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
-    if (const auto existing = wit->second.find(window);
-        existing != wit->second.end() && existing->second.actor != who.actor)
-      return reply(403);
-  }
+  if (others(root, window, who)) return reply(403);
   // Canvas presence uses the same membership checks as edits but neither
   // reads the document nor advances its revision or writes a history entry.
   if (route == "canvas") {
@@ -1044,11 +1049,7 @@ ix::HttpResponsePtr presence_here(const Ask& a, const json& request, const std::
   if (!has_open(hub, root)) return reply(403);
   expire();
   const ActorIdentity who = actor_of(a, root);
-  if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
-    if (const auto existing = wit->second.find(window);
-        existing != wit->second.end() && existing->second.actor != who.actor)
-      return reply(403);
-  }
+  if (others(root, window, who)) return reply(403);
   if (action == "leave") {
     if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
       wit->second.erase(window);
