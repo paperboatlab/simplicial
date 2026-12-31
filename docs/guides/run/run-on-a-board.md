@@ -89,13 +89,9 @@ The [[reference/blocks/pins/board|Board picture]] block draws your board on the 
 
 ![[reference/blocks/pins/board-light.svg]]
 
-> [!note] Picture: simplicial-run-on-a-board-picture
-> **Shows:** The Board picture of a flow with blocks on several pins, after a run.
-> **State:** A flow on the Uno with an Analog input on `A0`, a Digital input on `D4`, a PWM output on `D5`, a Servo on `D11`, a Digital output on `D13` and a Board picture; run it, stop, and show the Board.
-> **Labels:** 1 a pin with the name of its block; 2 the bars **Program**, **Memory** and **Step**.
-> **Crop:** The Board picture instrument.
-> **Alt:** A drawing of an Arduino Uno with block names at its pins, and three bars under it.
-> **Caption:** Each block's name stands at its pin (1). The bars say how full the board is (2).
+![A drawing of an Arduino Uno with block names at its pins, and three bars under it.](../../shots/simplicial-run-on-a-board-picture-light.webp)
+
+*Each block's name stands at its pin (1). The bars say how full the board is (2).*
 
 The bars say how much of the room for a program and of the memory your flow takes, and how much of a clock step the board needs.
 
