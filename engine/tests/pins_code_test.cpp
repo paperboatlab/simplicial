@@ -726,10 +726,7 @@ TEST_CASE("What only the model has is left out of a program, and a pin that woul
     const json unseen =
         flow(json::array({half, rigs, see, twice}),
              {{"half.y", "rig.D9"}, {"rig.speed", "twice.u"}, {"twice.y", "see.a"}, {"rig.speed", "see.b"}});
-    const auto blind = write(unseen);
-    CHECK(blind.signals.empty());
-    CHECK(std::ranges::find(blind.blocks, "see") == blind.blocks.end());
-    CHECK(std::ranges::find(program.blocks, "see") != program.blocks.end());
+    CHECK(write(unseen).signals.empty());
 
     // behind the pins, the computer has the station and what only it has, and shows what the board doesn't send
     const core::ProgramBoard behind{.target = board, .model = true};
@@ -738,6 +735,13 @@ TEST_CASE("What only the model has is left out of a program, and a pin that woul
       const auto joined = core::with_pin_blocks(of, catalog, objects);
       return core::model_side(*joined, core::write_program(spec, of, spec.run, motor, nullptr, "x", &behind));
     };
+    // only a program with a model behind its pins says which blocks it holds
+    const auto holds_see = [&](const json& of) {
+      const auto written = core::write_program(spec, of, spec.run, motor, nullptr, "x", &behind);
+      return std::ranges::find(written.blocks, "see") != written.blocks.end();
+    };
+    CHECK(holds_see(watched));
+    CHECK_FALSE(holds_see(unseen));
     const json computed = side(watched);
     CHECK(nodes(computed) == std::set<std::string>{"rig", "~D9 rig", "~D2 rig", "push", "twice", "see", "~board"});
     CHECK(into(computed, "see") == std::set<std::string>{"twice a"});
