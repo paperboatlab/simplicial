@@ -2794,6 +2794,10 @@ TEST_CASE("station/start gives starts that arrive together a port each, and one 
   package("a", 1);
   package("b", 3);
   package("c", 5);
+  // and a station that is a folder of the hub
+  fs::create_directories(hub / "d");
+  fs::copy(root / "source" / "a" / "tiny", hub / "d" / "tiny", fs::copy_options::recursive);
+  std::ofstream(hub / "d" / "tiny" / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n# k = 7\n";
   // the station host: it says which port it got and what it read in its folder, then registers as a station does
   const fs::path host = root / "host.sh";
   std::ofstream(host) << "#!/bin/sh\n"
@@ -2900,6 +2904,15 @@ TEST_CASE("station/start gives starts that arrive together a port each, and one 
   REQUIRE(read.count(two.second) == 1);
   CHECK(read.find(two.first)->second == "k = 1");
   CHECK(read.find(two.second)->second == "k = 3");
+
+  // a folder's station runs once too: two that arrive together, and one that comes when it is up (#1157)
+  const auto folder = together("d/tiny&asked=1", "d/tiny&asked=1");
+  REQUIRE(folder.first > 0);
+  CHECK(folder.second == folder.first);
+  CHECK(hosts(4).size() == 4);
+  CHECK(start("d/tiny&asked=1") == folder.first);
+  CHECK(start("d/tiny") == folder.first);  // it is up: nothing waits for the person
+  CHECK(hosts(4).size() == 4);
 }
 
 TEST_CASE("the station of a replaced package ends once the new one is up and no window is on it (#657)") {

@@ -57,20 +57,29 @@ bool same_sha256(const std::string& a, const std::string& b) {
          });
 }
 
-// The port of the host that runs the package at `package` with this digest already (a live host, or one starting), else
-// 0: a package is one host, the one its path and digest name (hubs::found matches a host to a package the same way).
-int running_host(const fs::path& package, const std::string& sha256) {
+// The port of the host that runs the station at `target` already (a live host, or one starting), else 0: a station runs
+// once. A folder is its station. A package is its path and `sha256` (hubs::found matches a host to a package the same
+// way): one exported again is another station, and the old one ends when no window is on it (#657).
+int running_host(const fs::path& target, const std::string& sha256) {
   std::error_code ec;
-  const fs::path wanted = fs::weakly_canonical(package, ec);
+  const fs::path wanted = fs::weakly_canonical(target, ec);
   if (ec) return 0;
-  const auto same = [&](const fs::path& at, const std::string& digest) {
+  const auto here = [&](const fs::path& at) {
     std::error_code each;
-    return !at.empty() && same_sha256(digest, sha256) && fs::weakly_canonical(at, each) == wanted && !each;
+    return !at.empty() && fs::weakly_canonical(at, each) == wanted && !each;
   };
-  for (const auto& host : StationManager::list_running_stations())
-    if (same(host.package_path, host.package_sha256)) return host.port;
-  for (const auto& start : StationManager::list_starting_stations())
-    if (start.state != "failed" && start.port > 0 && same(start.package_path, start.package_sha256)) return start.port;
+  const bool package = !sha256.empty();
+  if (package)
+    for (const auto& host : StationManager::list_running_stations())
+      if (same_sha256(host.package_sha256, sha256) && here(host.package_path)) return host.port;
+  // a start's record stays as long as its process, which is the station's: it has every station from the moment it is
+  // asked for
+  for (const auto& start : StationManager::list_starting_stations()) {
+    if (start.state == "failed" || start.port <= 0) continue;
+    if (package ? same_sha256(start.package_sha256, sha256) && here(start.package_path)
+                : start.package_path.empty() && here(start.dir))
+      return start.port;
+  }
   return 0;
 }
 
@@ -225,6 +234,15 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
       return refuse(404, say("simplicial.msg.no-installed-station", {{"name", name}}));
     target = f["found"].value("path", "");
   }
+  // from here to the new start's record, one start at a time: two that arrive together never get one port, nor one
+  // station two hosts
+  static std::mutex starting;  // where there is no file lock (Windows)
+  const std::lock_guard here{starting};
+  const RuntimeLock ports("ports.lock");
+  // the station opened again, from this window or another: its host is running, so it is that one, never another
+  if (const int running = running_host(target, package_sha256); running > 0)
+    return respond(200, "application/json",
+                   json{{"port", running}, {"url", "ws://localhost:" + std::to_string(running)}}.dump());
   // `asked=1`: a person pressed Start or Run. Without it a flow was opened, and a station written in code starts only
   // when it is what a person started here before; else the page is told that it waits (by_itself.cpp).
   const bool asked = query(request->uri, "asked") == "1";
@@ -233,16 +251,6 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
     if (const std::string out = StationManager::link_leading_out(target); !out.empty()) waits["out"] = out;
     return respond(200, "application/json", waits.dump());
   }
-  // from here to the new start's record, one start at a time: two that arrive together never get one port, nor one
-  // package two hosts
-  static std::mutex starting;  // where there is no file lock (Windows)
-  const std::lock_guard here{starting};
-  const RuntimeLock ports("ports.lock");
-  // the package opened again, from this window or another: its host is running, so it is that one, never another
-  if (!package_sha256.empty())
-    if (const int running = running_host(target, package_sha256); running > 0)
-      return respond(200, "application/json",
-                     json{{"port", running}, {"url", "ws://localhost:" + std::to_string(running)}}.dump());
   const auto [first, last] = station_ports();
   const int port = StationManager::find_free_port(first, last);
   if (port <= 0) return refuse(503, say("simplicial.msg.no-station-port"));
