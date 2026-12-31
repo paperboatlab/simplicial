@@ -8,6 +8,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { chromium, type Locator, type Page } from "playwright-core";
 import type { GraphNode, StationFlow } from "../src/protocol.ts";
 import {
@@ -200,6 +201,22 @@ esac
     share,
     /** The host's own window, on their own page server and station. */
     host: () => window(`http://127.0.0.1:${web}/?open=${HUB.id}:flow.psf&station=ws://localhost:${station}`),
+    /** A link that makes its opener the host, as `paperboat share` gives one. (Made before `share`, which reads the
+     *  hub's people as it starts.) */
+    async hostLink() {
+      const { PeopleStore } = await import(pathToFileURL(path.join(source(), "apps/share/src/people.ts")).href);
+      return `${origin}/join#${PeopleStore.open(home, HUB.id).hostLink().code}`;
+    },
+    /** `link` opened in a browser of its own, and Join pressed. */
+    async join(link: string, name: string) {
+      const p = await (await chrome.newContext()).newPage();
+      p.setDefaultTimeout(15_000);
+      await p.goto(link);
+      await p.getByRole("textbox").first().fill(name);
+      const joined = p.waitForResponse((r) => r.url() === `${origin}/join` && r.request().method() === "POST");
+      await p.getByRole("button", { name: "Join" }).click();
+      assert.equal((await joined).status(), 200);
+    },
     /** A guest's window: signed in at the share, their flow joins by itself. */
     async guest(name: string) {
       const r = await fetch(`${origin}${base}/auth/sign-in`, {
@@ -641,6 +658,33 @@ test("a host who opens the app once the share runs is in its flow, with what the
   await shows(ada, "a", 101);
   await shows(bo, "a", 101);
   await inFile(() => w.values(), { a: 101, b: 202, c: 303 });
+});
+
+// Until the host joins by their link, the share calls their window "Host"; from then on it is the person the link made.
+test("the host's window stays in its flow when they join by their link, and writes with every word", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const link = await w.hostLink();
+  await w.share();
+  const host = await w.host();
+  await live(host, 1);
+  const enter = await typing(host, "b", "102");
+  const answers: number[] = [];
+  host.on("response", (r) => {
+    if (r.url().includes("/__paperboat/hub/live")) answers.push(r.status());
+  });
+  await w.join(link, "Ada");
+  // the window says it is here every few seconds: two of those come after the join
+  answers.length = 0;
+  await waitFor("the window's next requests", () => answers.length >= 2);
+  assert.deepEqual([...new Set(answers)], [200]);
+  await enter();
+  await setValue(host, "a", "101");
+  await host.keyboard.press(shortcut("s"));
+  await inFile(() => w.values(), { a: 101, b: 102, c: 3 });
+  await live(host, 1);
 });
 
 for (const [signal, how] of [
