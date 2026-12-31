@@ -120,7 +120,7 @@ esac
     await page.locator(".toast").filter({ hasText: "Sweep is in the package optimization" }).waitFor();
 
     await choose("Copy example: Cart");
-    await page.locator(".toast").filter({ hasText: "Copied to cart" }).waitFor();
+    await page.locator(".toast").filter({ hasText: "into this hub, at cart" }).waitFor();
     assert.ok(fs.statSync(path.join(folder, "cart")).isDirectory());
     await choose("Copy example: Cart");
     await page.locator(".toast").filter({ hasText: "cart is already in the hub" }).waitFor();

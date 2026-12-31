@@ -1149,34 +1149,14 @@
       "title": "{package} wasn't installed"
     },
     {
-      "id": "simplicial.msg.example-copied",
-      "kind": "message",
-      "title": "Copied to {path}"
-    },
-    {
-      "id": "simplicial.msg.example-in-hub",
-      "kind": "message",
-      "title": "Copied to {path}"
-    },
-    {
       "id": "simplicial.msg.example-needs-host",
       "kind": "message",
       "title": "{name} is in the package {package}"
     },
     {
-      "id": "simplicial.msg.example-not-copied",
-      "kind": "message",
-      "title": "Can't copy {name}"
-    },
-    {
       "id": "simplicial.msg.is-example",
       "kind": "message",
       "title": "{name} is an example"
-    },
-    {
-      "id": "simplicial.msg.launcher-not-opened",
-      "kind": "message",
-      "title": "Can't open the Launcher"
     },
     {
       "id": "simplicial.msg.switch-failed",
@@ -1677,6 +1657,21 @@
       "id": "kit.msg.package-not-saved",
       "kind": "message",
       "title": "Can't save {file}"
+    },
+    {
+      "id": "kit.msg.example-copied",
+      "kind": "message",
+      "title": "Copied {name}"
+    },
+    {
+      "id": "kit.msg.example-in-hub",
+      "kind": "message",
+      "title": "Copied {name}"
+    },
+    {
+      "id": "kit.msg.example-not-copied",
+      "kind": "message",
+      "title": "Couldn't copy {name}"
     },
     {
       "id": "kit.msg.launcher-not-opened",
