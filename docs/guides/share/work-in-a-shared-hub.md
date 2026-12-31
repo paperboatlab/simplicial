@@ -42,7 +42,7 @@ A station does one run at a time. If Mei presses **Run** as well, her run starts
 
 A run needs the person who started it. If Tomas closes his browser, his run goes on for 30 seconds, and stops unless he comes back. A run also stops when the person who started it signs out, or when the host takes them out.
 
-Everybody can save the results of a run into the hub: [[guides/see-results/save-results|Save results to a file]].
+Everybody can save the results of a run into the hub: [[guides/see-results/save-results|Save results to a file]]. A file that somebody makes, renames or deletes shows so in the others' [[guides/organise/manage-files|Show files]] at once.
 
 ## Bring your own station
 
@@ -65,7 +65,6 @@ What a guest chooses in **Settings** counts in that guest's browser alone.
 | *Can't start tank* · *Guests can start only a C++ station packed with WebAssembly…* | The station is written in Python or Julia. The host can run its flows, on the host's own computer. |
 | *cart-pole is an unpackaged station* | The station is a folder. The host packs it with the command in the message, `paperboat pack stations/cart-pole`. |
 | *Only the host can install or remove toolkits* | The host installs the toolkit. The station starts again by itself, at once or when its runs have ended. |
-| Your own window reads *Reconnecting* and stays so, after you opened the link that makes you the host | This can happen the first time you open such a link. Close the window and open the flow again. Do it before you change anything. |
 | *Taken out of this hub* | The host has removed you, and the window says who. **Download draft** keeps what you hadn't saved. To come in again, ask for a new link. |
 | *Access ended* | Your sign-in is over. Keep what you need with **Download draft**, then sign in again. |
 

@@ -10,12 +10,12 @@ This section is there when a board package is installed, such as [[guides/run/ru
 
 | Setting | Values | At first | Name in a file |
 | --- | --- | --- | --- |
-| **Runs on** | **This computer**, or a board | This computer | `on`, such as `arduino/uno-r3` |
-| **Port** | **Automatic**, or one of the ports with something plugged in | Automatic | `port` |
+| **Runs on** | **This computer**, a board, or its emulated one | This computer | `on`, such as `arduino/uno-r3`, and `emulated`, `true`, for the emulated one |
+| **Port** | **Automatic**, or one of the ports with something plugged in. Not there for an emulated board | Automatic | `port` |
 
-On a board, the run goes in real time with fixed steps, so **Speed** and the solvers with steps that vary are grey. **Clock step** is a whole number of milliseconds there, from 1 ms to 60 s. The section **Output** is gone, as the board sends what it measures once in each step.
+On a board, emulated or real, the run goes in real time with fixed steps, so **Speed** and the solvers with steps that vary are grey. **Clock step** is a whole number of milliseconds there, from 1 ms to 60 s. The section **Output** is gone, as the board sends what it measures once in each step.
 
-What is behind the pins, the model of the station or the board's own, is chosen in the run controls: [[guides/run/try-against-a-model|Try a flow against a model]]. In a flow file it is `behind`.
+What is behind the pins, the model of the station or the board's own, is chosen in the run controls: [[guides/run/try-against-a-model|Try a flow against a model]]. In a flow file it is `behind`. An emulated board has no real pins.
 
 ## Time
 

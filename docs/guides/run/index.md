@@ -34,7 +34,7 @@ The run settings say how long a run lasts, how large its steps are and which sol
 ```
 
 - [[guides/run/run-on-a-board|Run a flow on an Arduino Uno]]: send a flow to a board that reads sensors and drives motors, and leave it there
-- [[guides/run/try-against-a-model|Try a flow against a model]]: let the board run your controller against a model, before you wire anything
+- [[guides/run/try-against-a-model|Try a flow against a model]]: let your controller drive a model of the motor, before you wire anything
 
 ### Add blocks
 

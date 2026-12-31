@@ -21,6 +21,8 @@ The examples use a hub, **Furuta Lab**, with two stations and their flows:
 | **Open on cart-pole** | The flow opens on the station that the window has, and is marked as changed. Save it to keep it on this station |
 | **New window** | The window stays as it is, and the flow opens beside it with its own station |
 
+A station that runs already, for another window for example, is used as it is, and no second one starts.
+
 In a [[guides/share/work-in-a-shared-hub|shared hub]], a guest gets no **Open on** key, and neither does the host while somebody else has the flow open. It would change the station of a flow that others work on.
 
 If both stations have the same name, the question gives their versions too, such as *tank 0.2.0* and *tank 0.1.0*. Two copies of one version are told apart by the places where they lie. Simplicial removes the folder that it unpacked from an older version of a `.pst` when you open a newer one, unless you changed something in it.
@@ -42,7 +44,7 @@ A station that you pack or export again, under the same name and in the same pla
 
 ## The station can't be found
 
-![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and three buttons.](../../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
+![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and two buttons.](../../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
 
 *Simplicial says where it looked (1). Point to the station yourself (2), or look at the flow without it (3).*
 

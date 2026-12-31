@@ -189,8 +189,8 @@ When the flow runs on a [[guides/run/run-on-a-board|board]], the board joins the
 
 | Part | What it does |
 | --- | --- |
-| The board, such as **Uno R3 · Ready** | Where the flow runs, and whether the board is there: **Not plugged in**, **No access**. A click opens the [run settings](#run-settings). For a station with [[guides/run/try-against-a-model\|ports named like pins]] it reads **Uno R3 · Model** or **Simulation**, and a click chooses what is behind the pins |
-| **Upload** | Leaves the flow on the board, where it goes on without the computer |
+| The board, such as **Uno R3 · Ready** | Where the flow runs, and how the board stands: **Not plugged in**, **No access**, or **Not installed** when its package is missing. An [[guides/run/run-on-a-board#run-on-an-emulated-board\|emulated board]] reads **Emulated Uno R3**. A click opens the [run settings](#run-settings). For a station with [[guides/run/try-against-a-model\|pins on its block]] it reads **Uno R3 · Model** or **Simulation**, and a click chooses where the flow runs and what is behind the pins |
+| **Upload** | Leaves the flow on the board, where it goes on without the computer. An emulated board has no such key |
 | **Uploaded** and a time, **End it** | The flow that you left on the board, and the key that ends it |
 
 Sometimes there is more to see:
@@ -212,7 +212,7 @@ Click the name of a block at the start of a line to see the block on the Flow. *
 
 ## Show files
 
-The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it, and so does its name in the bar (1). A click unfolds a folder (2), opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files. Files and folders that you drag from your computer onto a folder are copied into it.
+The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it, and so does its name in the bar (1). A click unfolds a folder (2), opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files. Files and folders that you drag from your computer onto a folder are copied into it. In a hub, the list follows what others do: a file that a run, another program or another person makes, renames or deletes shows so within a second or two.
 
 ![A tree of files over the canvas, with four flows in the folder flows.](../shots/simplicial-manage-files-tree-light.webp)
 
@@ -266,9 +266,10 @@ Every block that the station offers, each as a card with its name, what it does,
 
 | Part | What it does |
 | --- | --- |
-| **Toolkits**, the list at the left (1) | **All**, or one toolkit: **Built in**, the ones of the station, the ones you installed, and the subsystems that came with packages |
+| **Toolkits**, the list at the left (1) | **All**, or one toolkit: **Built in**, the ones of the station, the ones you installed, and **Subsystems** |
 | The field (2) | Searches names, descriptions, ports and params |
 | A card (3) | Click it, or press {kbd}`Enter`, to add the block. Or drag it onto the canvas: into a wire, to a port, or beside another block |
+| Under **Subsystems** | The [[guides/write/save-a-subsystem\|`.pss` files]] of the hub or folder you work in, as **This hub** or **This folder**, and those that packages brought. A card says which toolkits its file needs. A file of yours is placed as a link to it, a package's as a copy |
 | *1 on the Flow* | How many of them the flow has already |
 | **Not installed** | Toolkits you can get, with the blocks they would bring. **Toolkits…** installs them |
 
@@ -372,7 +373,7 @@ Here you pick the station that the window works on. {menu}`Run > Choose a statio
 | **Look again** | Searches once more, after you started a station |
 | **Open .pst…** | Opens a station from its file |
 
-In a shared hub the list has the stations of the hub, and no address.
+A station that runs already is used as it is, so choosing it again starts no second one. In a shared hub the list has the stations of the hub, and no address.
 
 ## Settings
 
@@ -452,11 +453,17 @@ This question comes before a flow with changes is closed or replaced. **Save** w
 
 If you close Simplicial's window, or quit the Launcher, while the flow has changes that aren't saved, Simplicial asks *Save changes to controller.psf?*, with the same three answers. When the flow can't be written, the window stays open and the question says why. When Simplicial runs in a tab of a browser, the browser shows a warning of its own, which names no file. [[guides/organise/open-and-save#get-back-what-you-didn-t-save|Get back what you didn't save]] says what you still have afterwards.
 
+## Close the window
+
+As the last window of Simplicial closes, its scratchpad and every station that it started end too, within half a minute. While a run goes on, or a program is on its way to a board, you are asked first: the Paperboat window says *Simplicial is still working*, with **Keep open** and **Close anyway**, and a browser shows a warning of its own.
+
+A reload, a connection that drops for a moment and a computer that sleeps end nothing. A station that you started in a terminal goes on. A guest of a shared hub who closes the window ends nothing either: what the share runs ends when the host stops sharing.
+
 ## A flow and its station
 
 This question comes when you open a flow and its station is another one than the window's, can't be found, or isn't what the flow expects. It says what the matter is, and its keys are the ways on. [[guides/organise/open-a-flow-on-its-station|Open a flow on its station]] goes through them.
 
-![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and three buttons.](../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
+![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and two buttons.](../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
 
 *Simplicial says where it looked (1). Point to the station yourself (2), or look at the flow without it (3).*
 
