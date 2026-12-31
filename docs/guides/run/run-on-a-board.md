@@ -105,13 +105,9 @@ The bars say how much of the room for a program and of the memory your flow take
 
 A flow with a Slider, a Knob, a Switch or a Choice asks first what each of them keeps, because nothing can move them on a board that is alone. The dialog is filled in with what the last run left, or with where the flow starts. Change what you like and press **Upload**.
 
-> [!note] Picture: simplicial-run-on-a-board-upload
-> **Shows:** The dialog Upload with one control.
-> **State:** A copy of the example `arduino/blink`; press **Upload** in the run controls.
-> **Labels:** none
-> **Crop:** The dialog.
-> **Alt:** A dialog called Upload, for the Uno R3, with a number for the slider speed and the keys Cancel and Upload.
-> **Caption:** What the slider keeps on the board.
+![A dialog called Upload, for the Uno R3, with a number for the slider speed and the keys Cancel and Upload.](../../shots/simplicial-run-on-a-board-upload-light.webp)
+
+*What the slider keeps on the board.*
 
 The run controls then say *Uploaded* and the time. **End it** takes the place of **Upload** and puts a program on the board that does nothing. It's there while the board still runs this flow as this window left it. Another **Run** or **Upload** replaces the program too.
 
