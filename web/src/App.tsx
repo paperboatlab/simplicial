@@ -44,6 +44,7 @@ import {
   useScale,
   useShortcuts,
   useTheme,
+  useTickets,
   useToasts,
   pageZoom,
   maxSize,
@@ -181,7 +182,6 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { type Control, controlsOf } from "./uploadControls.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
-import { lastWindow, toAnotherApp } from "./serverWindow.ts";
 import { emulatedState, pinBoardOf, targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
 import { missingWell, overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
@@ -485,16 +485,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   );
   const well = board ? wellOf(board, boardState, GUEST, emulated) : lost ? missingWell(lost.text) : undefined;
   const underway = running || !!well?.busy;
-  // Closing the last window ends the server, and what is under way with it: the browser, or the Paperboat window, asks
-  // first ("is still working", Keep open or Close anyway). Switching to another app ends nothing: it asks nothing.
-  useEffect(() => {
-    if (!underway) return;
-    const ask = (e: BeforeUnloadEvent) => {
-      if (lastWindow() && !toAnotherApp()) e.preventDefault();
-    };
-    addEventListener("beforeunload", ask);
-    return () => removeEventListener("beforeunload", ask);
-  }, [underway]);
   // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
   // restart ends the run, yours or another person's
   const restartWhy = GUEST
@@ -633,7 +623,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     }
   };
   const finding = useRef<{ doc: StationFlow | StationFlow0; at: OpenedFile; asked?: string } | null>(null); // what Find the station… is for
-  const picks = useRef(0); // the files picked to open (openIn): one picked before the last, still on its way, is dropped
+  // Which pick is the last: a file picked (openIn), New flow, Close file, another folder or hub. A file picked before
+  // it, still on its way, is dropped
+  const takeTicket = useTickets();
   useEffect(() => {
     getWorkspace().then(
       (r) => {
@@ -1067,12 +1059,18 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   );
   const askedName = file ? fileName : "untitled.psf";
   // the window closing with unsaved work: the flow is all that can be (the Board and the Station page write into it)
-  const atClose = useCloseAsk(project.dirty && (!!file || untitled), askedName, work, async () => {
-    const root = rootOf(file);
-    // a new flow: Save as… asks where, and the window waits for another go
-    if (!root || !file) return saveFileAs();
-    if ((await writeIn(root, file.path, true)) === false) throw new Error(CHANGED_IN_SAVE);
-  });
+  const atClose = useCloseAsk(
+    project.dirty && (!!file || untitled),
+    askedName,
+    work,
+    async () => {
+      const root = rootOf(file);
+      // a new flow: Save as… asks where, and the window waits for another go
+      if (!root || !file) return saveFileAs();
+      if ((await writeIn(root, file.path, true)) === false) throw new Error(CHANGED_IN_SAVE);
+    },
+    underway && !GUEST,
+  );
   /** Don't save, carried out: the flow is being replaced or left now, so its recovery copy and live draft go. */
   const drop = (asked: string | undefined) => {
     if (!stands(asked)) return;
@@ -1450,6 +1448,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   /** File › New flow: the station's starter, unsaved until Save asks where. Close file: back to the station page. */
   const newProject = () =>
     guard((asked) => {
+      takeTicket();
       drop(asked);
       fresh(true);
       setUntitled(true);
@@ -1457,6 +1456,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     });
   const closeFile = () =>
     guard((asked) => {
+      takeTicket();
       drop(asked);
       fresh(false);
       setUntitled(false);
@@ -1470,6 +1470,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     what?: Omit<Opening, "error" | "detail">,
   ) =>
     guard((asked) => {
+      takeTicket();
       const work = () =>
         setWorkspace(to).then((r) => {
           setWs(r.workspace);
@@ -1519,13 +1520,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     guard(
       (asked) =>
         void (async () => {
+          const last = takeTicket();
           try {
             const r = await setWorkspace({ file: path });
             setWs(r.workspace);
             loadRecent();
             const root = rootOf(r.workspace);
             if (!root || !r.path) throw new Error("not in a folder");
-            await openIn(root, r.path, asked);
+            if (last()) await openIn(root, r.path, asked, last);
           } catch (e) {
             failed("simplicial.msg.not-opened", e, { name: baseName(path) });
           }
@@ -1533,10 +1535,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       path.startsWith(`${ws?.root ?? "\0"}/`) ? undefined : closingWs,
     );
   /** Picking a .pst opens its station and shows its page (the window already on it: the page comes over the open flow); a .psf opens on its station. */
-  const openIn = async (root: Root, path: string, asked?: string) => {
+  const openIn = async (root: Root, path: string, asked?: string, last = takeTicket()) => {
     setFilePick(null);
-    const pick = ++picks.current;
-    const dropped = () => pick !== picks.current;
+    const dropped = () => !last();
     if (path.endsWith(".pst")) {
       close("picker"); // Choose a station…'s Open .pst… leaves its dialog under the picker
       // no station yet (Choose a station's Open .pst…): straight to it, and picking it there asks for its start

@@ -30,9 +30,9 @@ In the Paperboat Launcher, choose **Apps** and press **Install** on the card of 
 paperboat app install simplicial
 ```
 
-Then press **Open** on the card. Simplicial asks for a *station*: the program that holds the blocks and computes the flow. A station can be a cart, a robot or your own code. The one called **scratchpad** is built in and has the blocks you need here, so choose that one in the list.
+Then press **Open** on the card. The window opens on the page of the *scratchpad*. A *station* is the program that holds the blocks and computes a flow: it can be a cart, a robot or your own code. The scratchpad is the station that is built in, and it has the blocks you need here.
 
-A flow with two blocks opens: a [[reference/blocks/signal/sine|Sine]] wired to a [[reference/blocks/board/graph|Graph]].
+Press **New flow**. A flow with two blocks opens: a [[reference/blocks/signal/sine|Sine]] wired to a [[reference/blocks/board/graph|Graph]].
 
 ## Run a flow
 

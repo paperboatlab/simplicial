@@ -208,12 +208,20 @@ const page = (body?: unknown): RequestInit => ({
 
 // the server holds a request whole in memory, and reads it for 30 s at most: a dropped file comes in parts
 const PART = 2 * 1024 * 1024;
+/** The largest file a drop brings: kDropMax in engine/core/src/web/drop_routes.cpp. */
+const DROP_MAX = 2 ** 31;
 
 /** A file or folder a drop on Files brought (engine/core/src/web/drop_routes.cpp): a new one, or refused. `file` null:
  *  the folder. Refused as "taken" where the name is, and the kit takes the next free one. */
 export async function addDropped(r: Root, path: string, file: File | null, job: Parameters<DropWrite>[2]) {
   const url = `/__paperboat/hub/add${q(r, path)}`;
   if (serverReplaced(PAGE_SERVER)) throw new Error("another server answers here now");
+  // its size is known before anything is sent: one over the limit is refused here, not after it was copied
+  if (file && file.size > DROP_MAX)
+    throw Object.assign(new Error(say("simplicial.msg.drop-too-large").title), {
+      reason: "refused",
+      msg: "simplicial.msg.drop-too-large",
+    });
   // a guest who is out of the hub sends no file: served() answers for the host's computer
   const answer =
     file && !out
@@ -693,7 +701,6 @@ export async function runningStations(): Promise<Running[] | null> {
         !item ||
         typeof item !== "object" ||
         typeof item.engine !== "string" ||
-        !item.engine ||
         !Number.isInteger(item.port) ||
         item.port < 1 ||
         item.port > 65535 ||
@@ -702,7 +709,9 @@ export async function runningStations(): Promise<Running[] | null> {
         (item.sha256 !== undefined && typeof item.sha256 !== "string")
       )
         return [];
-      const scratchpad = item.engine === "scratchpad" && item.path === undefined;
+      // a station is on record by its port: one that says no name of its own goes by the list's
+      const engine = item.engine || (typeof item.name === "string" ? item.name : "");
+      const scratchpad = engine === "scratchpad" && item.path === undefined;
       if (
         GUEST &&
         !scratchpad &&
@@ -717,7 +726,7 @@ export async function runningStations(): Promise<Running[] | null> {
         return [];
       return [
         {
-          engine: item.engine,
+          engine,
           port: item.port,
           ...(item.path !== undefined ? { path: item.path } : {}),
           ...(item.version !== undefined ? { version: item.version } : {}),

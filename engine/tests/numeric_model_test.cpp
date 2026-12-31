@@ -221,6 +221,32 @@ struct Timer final : tk::NumericModel {
   std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
 };
 
+// Its state takes its input by an event that is due at the start: +1 at t = 0 and -1 just after, until it is taken, or,
+// with `forgets`, also then. y is that state, n how often the event was taken.
+struct Initialised final : tk::NumericModel {
+  explicit Initialised(const tk::Values& p)
+      : NumericModel({0.0}, tk::get_text(p, "solver", "")), forgets(tk::get_or(p, "forgets", 0) != 0) {
+    discrete() = {0.0};
+  }
+  void derivatives_into(double, std::span<const double>, std::span<const double>, std::span<double> dx) const override {
+    dx[0] = 0;
+  }
+  void outputs_into(double, std::span<const double> x, std::span<const double>, std::span<double> y) const override {
+    y[0] = x[0];
+    y[1] = d()[0];
+  }
+  std::size_t event_count() const override { return 1; }
+  void events_into(double t, std::span<const double>, std::span<const double>, std::span<double> g) const override {
+    g[0] = t <= 0 || (!forgets && d()[0] > 0) ? 1 : -1;
+  }
+  void take_event(std::size_t, double, std::span<double> x, std::span<const double> u) override {
+    x[0] = u[0];
+    discrete()[0] += 1;
+  }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+  bool forgets;
+};
+
 // Ends a run once it is 0.1 s on.
 struct Bell final : tk::DomainState {
   std::optional<std::string> step(const tk::Context& ctx) override {
@@ -270,6 +296,14 @@ const tk::Catalog& catalog() {
                                                                  .kind = tk::Kind::Source,
                                                                  .inputs = {{"u"}},
                                                                  .outputs = {{"time"}, {"fed"}, {"x"}}}}));
+    r.add(tk::define_object<Initialised>("rig", {.type = "initialised",
+                                                 .label = "Initialised",
+                                                 .props = {{.id = "solver", .type = "text"}, {.id = "forgets"}},
+                                                 .block = tk::BlockDef{.type = "initialised",
+                                                                       .label = "Initialised",
+                                                                       .kind = tk::Kind::Source,
+                                                                       .inputs = {{"u"}},
+                                                                       .outputs = {{"y"}, {"n"}}}}));
     r.add(tk::define_object<Draining>("rig", plain("draining")));
     r.add(tk::define_object<Caught>("rig", plain("caught")));
     r.add(tk::define_object<Counter>(
@@ -281,7 +315,7 @@ const tk::Catalog& catalog() {
     return r;
   }();
   static const tk::Catalog c = tk::load_descriptor(
-      "domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"board\", \"step\"]\n", registry);
+      "domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"discrete\", \"board\", \"step\"]\n", registry);
   return c;
 }
 
@@ -311,7 +345,66 @@ std::vector<json> signals(const std::string& type, const json& props, const json
   return out;
 }
 
+// What the graphs "y", "held" (y through a zero-order hold) and "n" showed, of a run of an Initialised named "m",
+// with `into` giving its input.
+std::map<std::string, std::vector<double>> initialised(const json& into, const json& edges,
+                                                       const json& props = json::object()) {
+  std::map<std::string, std::vector<double>> out;
+  const core::Station spec{.engine = "test", .catalog = &catalog(), .run = {.duration = 0.3, .real_time = false}};
+  const json station = {{"objects", {{{"id", "m"}, {"type", "initialised"}, {"props", props}}}}};
+  json nodes = {{{"id", "m"}, {"type", "initialised"}},
+                {{"id", "two"}, {"type", "constant"}, {"params", {{"value", 2}}}},
+                {{"id", "hold"}, {"type", "zoh"}, {"params", {{"sample_time", 0.1}}}},
+                {{"id", "y"}, {"type", "graph"}},
+                {{"id", "held"}, {"type", "graph"}},
+                {{"id", "n"}, {"type", "graph"}}};
+  nodes.insert(nodes.end(), into.begin(), into.end());
+  json wires = {{{"from", {"m", "y"}}, {"to", {"y", "in"}}},
+                {{"from", {"m", "y"}}, {"to", {"hold", "u"}}},
+                {{"from", {"hold", "y"}}, {"to", {"held", "in"}}},
+                {{"from", {"m", "n"}}, {"to", {"n", "in"}}}};
+  wires.insert(wires.end(), edges.begin(), edges.end());
+  std::string said;  // the run's other messages, shown when it fails
+  const std::string ended = core::run(
+      "r", {{"nodes", nodes}, {"edges", wires}}, station, spec,
+      [&](const json& msg) {
+        if (msg["type"] == "signal") out[msg["node"]].push_back(msg["v"].get<double>());
+        else said += msg.dump() + "\n";
+      },
+      nullptr, {}, nullptr);
+  INFO(said);
+  REQUIRE(ended == "done");
+  return out;
+}
+
 }  // namespace
+
+TEST_CASE("an event that is due at the start is taken before the first samples") {
+  const json straight = {{{"from", {"two", "y"}}, {"to", {"m", "u"}}}};
+  for (const int forgets : {0, 1}) {
+    auto seen = initialised(json::array(), straight, {{"forgets", forgets}});
+    INFO("forgets " << forgets);
+    CHECK(seen["y"].front() == 2);
+    CHECK(seen["held"].front() == 2);  // the block with a sample time took it after the event
+    CHECK(seen["n"].front() == 1);
+    CHECK(seen["n"].back() == 1);  // once, not again as the first step ends
+  }
+  // an input from a block with a sample time isn't there before the first pass: taken as the first step ends
+  auto sampled =
+      initialised(json::array({{{"id", "z"}, {"type", "zoh"}, {"params", {{"sample_time", 0.1}}}}}),
+                  {{{"from", {"two", "y"}}, {"to", {"z", "u"}}}, {{"from", {"z", "y"}}, {"to", {"m", "u"}}}});
+  CHECK(sampled["y"].front() == 0);
+  CHECK(sampled["y"].back() == 2);
+  // a loop through the model runs as it did: u = 2 + y / 2
+  auto looped =
+      initialised({{{"id", "half"}, {"type", "gain"}, {"params", {{"k", 0.5}}}}, {{"id", "add"}, {"type", "sum"}}},
+                  {{{"from", {"m", "y"}}, {"to", {"half", "u"}}},
+                   {{"from", {"two", "y"}}, {"to", {"add", "a"}}},
+                   {{"from", {"half", "y"}}, {"to", {"add", "b"}}},
+                   {{"from", {"add", "y"}}, {"to", {"m", "u"}}}});
+  CHECK(looped["y"].front() == 0);
+  CHECK(looped["y"].back() == 2);
+}
 
 TEST_CASE("a NumericModel runs as the same Model on Values, bit for bit (#258)") {
   const json props = {{"h0", 1}, {"e", 0.8}, {"stop", 4}};

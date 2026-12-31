@@ -249,6 +249,7 @@ bool ClockSteps::step() {
   const double h = run_.next_step(t_, s.duration > 0 ? s.duration - t_ : 0);
   fixed_ = fixed_ && h == s.dt;
   run_.at_time(t_);
+  if (k_ == 0) run_.take_due_events();
   const Samples& samples = run_.pass();  // blocks see dt as the step since the last pass; the run's buffer
   run_.measure();
   if (on_pass) on_pass();

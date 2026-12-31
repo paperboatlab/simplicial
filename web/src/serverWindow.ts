@@ -35,7 +35,10 @@ export function holdWindow(): void {
   const path = `${base}/__paperboat/window?page=${Math.random().toString(36).slice(2)}&tab=${tabName()}`;
   const heard = (said: unknown) => {
     const windows = (said as { windows?: unknown } | undefined)?.windows;
-    if (typeof windows === "number") (globalThis as Held).paperboatWindows = windows;
+    if (typeof windows !== "number") return;
+    const prev = (globalThis as Held).paperboatWindows;
+    (globalThis as Held).paperboatWindows = windows;
+    if (prev !== windows) globalThis.dispatchEvent?.(new Event("paperboatwindows"));
   };
   let up = false;
   let leaving = false;

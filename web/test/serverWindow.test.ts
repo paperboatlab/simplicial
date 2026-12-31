@@ -22,18 +22,25 @@ test("a window says it is there, with a socket or without one, and knows whether
   };
   const events = new Map<string, () => void>();
   const listen = (name: string, then: () => void) => events.set(name, then);
+  let windowEvents = 0;
+  const dispatch = (e: Event) => {
+    if (e.type === "paperboatwindows") windowEvents++;
+    return true;
+  };
   const was = {
     WebSocket: globalThis.WebSocket,
     document: globalThis.document,
     location: globalThis.location,
     fetch: globalThis.fetch,
     addEventListener: globalThis.addEventListener,
+    dispatchEvent: globalThis.dispatchEvent,
   };
   Object.assign(globalThis, {
     WebSocket: Socket,
     location: { protocol: "http:", host: "127.0.0.1:30471" },
     fetch: request,
     addEventListener: listen,
+    dispatchEvent: dispatch,
   });
   t.after(() => Object.assign(globalThis, was));
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
@@ -59,6 +66,9 @@ test("a window says it is there, with a socket or without one, and knows whether
   assert.equal(asked.length, before);
   sockets.at(-1)!.onmessage!({ data: '{"windows":1}' });
   assert.equal(lastWindow(), true);
+  assert.equal(windowEvents, 2, "notified when count changed to 2 then 1");
+  sockets.at(-1)!.onmessage!({ data: '{"windows":1}' });
+  assert.equal(windowEvents, 2, "not notified again when count is unchanged");
 
   // the connection is lost for a moment (a sleep, a restart): said at once, and the socket is asked for again for as
   // long as it takes

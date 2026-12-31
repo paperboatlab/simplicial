@@ -858,6 +858,7 @@ void Run::sample_times() {
       continue;
     } else if (n.def.sample_time == "constant" || (!clock && !feeds(continuous, id))) {
       constant.insert(id);  // a Constant, or inherited from constants only (or from nothing)
+      n.constant = true;
       add(fixed, n.def.label);
       kind(id, "constant");
       continue;
@@ -2231,6 +2232,78 @@ void Run::store_step_outputs(const std::string& id) {
   }
 }
 
+void Run::take_due_events() {
+  taken_at_start_.clear();
+  if (whole_steps_ || g_.has_steps || !continuous_blocks_) return;
+  // Into `need`, what gives `node` its inputs; false where one of them can't give its outputs before the first pass, or
+  // is `asking` itself: a loop through it runs as it always did.
+  const auto gives = [&](const auto& self, const Node& node, const Node& asking, std::set<const Node*>& need) -> bool {
+    for (const auto& [to, from] : g_.wires) {
+      if (to.first != node.id) continue;
+      Node& source = g_.nodes.at(from.first);
+      if (&source == &asking || source.commented || source.in_loop) return false;
+      if (need.contains(&source)) continue;
+      if (source.object) {
+        need.insert(&source);
+        if (source.model && source.model->feedthrough() && !self(self, source, asking, need)) return false;
+      } else if (source.block &&
+                 (source.constant || std::ranges::find(continuous_nodes_, &source) != continuous_nodes_.end())) {
+        need.insert(&source);
+        if ((source.def.feedthrough || !source.reads_now.empty()) && !self(self, source, asking, need)) return false;
+      } else {
+        return false;  // a block with a sample time, or one that steps: it takes its own at the pass
+      }
+    }
+    return true;
+  };
+  const auto across = [](double a, double b) { return (a < 0 && b >= 0) || (a > 0 && b <= 0); };
+  const double t = ctx_.t, after = t + toolkit::same_time(t);
+  for (std::size_t c = 0; c < continuous_.size(); ++c) {
+    const auto& item = continuous_[c];
+    if (!item.model || item.story) continue;
+    // one with no events has nothing due (their number is the same on every call)
+    if (item.numeric ? item.numeric->event_count() == 0
+                     : item.model->events(t, item.model->x(), toolkit::Values{}).empty())
+      continue;
+    std::set<const Node*> need;
+    const auto events_at = [&](double at) {
+      if (item.numeric) {
+        std::vector<double> g(item.numeric->event_count(), 0.0);
+        item.numeric->events_into(at, item.model->x(), model_inputs(item), g);
+        return g;
+      }
+      return item.model->events(at, item.model->x(), item.linked ? inputs_of(*item.linked) : toolkit::Values{});
+    };
+    if (item.linked && !gives(gives, *item.linked, *item.linked, need)) continue;
+    {
+      const Minor inside(ctx_);  // evaluated as at a solver's minor step: nothing is sampled or stepped
+      for (Node* node : order_) {
+        if (!need.contains(node)) continue;
+        ctx_.node = node->id;
+        give_outputs(*node);
+      }
+      ctx_.node = {};
+    }
+    ctx_.node = item.linked ? std::string_view(item.linked->id) : std::string_view();  // the call (#258)
+    const auto before = events_at(t), soon = events_at(after);
+    std::vector<std::size_t> due;
+    for (std::size_t i = 0; i < before.size() && i < soon.size(); ++i)
+      if (across(before[i], soon[i])) due.push_back(i);
+    for (const auto which : due) {
+      auto x = item.model->x();
+      if (item.numeric) item.numeric->take_event(which, t, x, model_inputs(item));
+      else item.model->on_event(which, t, x, item.linked ? inputs_of(*item.linked) : toolkit::Values{});
+      item.model->set_x(x);
+    }
+    if (!due.empty()) {
+      const auto side = events_at(after);
+      for (const auto which : due)
+        if (which < side.size()) taken_at_start_.push_back({{c, which}, side[which]});
+    }
+    ctx_.node = {};
+  }
+}
+
 std::optional<std::string> Run::advance() {
   // what runs on the clock first, from this pass's outputs; then the continuous states over the step
   auto ended = advance_station();
@@ -2400,6 +2473,11 @@ void Run::advance_states() {
     if (end_holds ? *end_holds : end_crossings_hold(t0, x0)) g0.swap(end_g_);
     else crossings(t0, x0, g0);
     end_valid_ = false;
+    // a function take_due_events() took looks from the side that left it on, so that it isn't taken twice
+    for (const auto& [owner, side] : taken_at_start_)
+      for (std::size_t i = 0; i < g0.size() && i < crossing_owner_.size(); ++i)
+        if (crossing_owner_[i] == owner) g0[i] = side;
+    taken_at_start_.clear();
     if (rest_side_.size() != g0.size()) rest_side_.clear();  // a story came or went: other functions
     // a function the last event left at zero (a Model reset its state there: a ball on the floor) is on the side it
     // came from, so it crosses again when it goes back over (the ball falling once more), not when it moves off zero

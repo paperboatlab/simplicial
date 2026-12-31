@@ -40,7 +40,7 @@ The run controls say *Building*, then *Sending*, and then show the time of the r
 
 A flow runs on your computer until you choose a board. Press the solver in the run controls, such as **RK4 · dt 0.01 s**, to open the run settings, and choose **Arduino Uno R3** under **Runs on**. The flow keeps this in its file.
 
-A flow can name a board whose package isn't installed, one that somebody sent you for example. A line over the flow then says which package it is, with the command that installs it and **Copy**. The run controls read *Not installed*, and **Run** is grey until the package is there. To try the flow on your computer instead, choose **This computer** under **Runs on**.
+A flow can name a board whose package isn't installed, one that somebody sent you for example. A line over the flow then says that the flow needs it, with **Install** and the package's name and version, and the run settings offer the same under **Runs on**. The run controls read *Not installed*, and **Run** is grey until the package is there. To try the flow on your computer instead, choose **This computer** under **Runs on**.
 
 ![The Run settings with the groups Target, Time, Solver and Code.](../../shots/simplicial-run-on-a-board-settings-light.webp)
 
@@ -130,7 +130,7 @@ The run controls say how the board stands. Point at a grey **Run** or **Upload**
 | *Port busy*, or *… holds …: close it there* | Another program has the port, often the serial monitor of the Arduino IDE. Close it and try again. |
 | *No Uno R3 is found by itself; choose its port, a copy shows only its serial chip* | A compatible board with another USB chip. Choose its port under **Port**. |
 | *The braille program brltty has taken the USB serial chip …* | On some Linux systems a program for braille displays takes the port. Run the command shown, then unplug the board and plug it in again. |
-| *The board uno-r3 is in the package arduino, which isn't installed* | Run the command shown with it. |
+| *The board uno-r3 is in the package arduino, which isn't installed* | Press **Install** beside it, under **Runs on** in the run settings, or in the line over the flow. |
 | *… can't run on a board* | The block works only on a computer. **Take it out** removes it. Text, vectors and step flows don't go to a board. |
 | *D5 is already used by …* | Two blocks are on one pin. Choose another pin for one of them. A station's block has its pins already: wire to it, and delete the pin block. |
 | *pick a pin for it* | A block has no pin yet. Set its `pin`. |

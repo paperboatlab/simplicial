@@ -125,6 +125,11 @@ class Run {
 
   // Sets the run clock and reads the keys held in the UI now.
   void at_time(double t);
+  // An event that is due at the start, a Model's function that has changed sign as soon as the time moves at all, is
+  // taken before the first pass: the first samples, and the blocks with a sample time, see the state after it. Only
+  // for a Model whose inputs are there before that pass with nothing stepped, from constants, continuous blocks and
+  // Models; any other takes it as the first step ends. A clock run calls it once, after at_time(0).
+  void take_due_events();
   // The next major step: the clock step, which is every discrete block's sample hit; with
   // anything continuous and nothing discrete (sample_times), the step the run's solver would take
   // next (Solver::next_step; with no continuous state, an adaptive solver's largest), at most max_step (0: a fiftieth of the run, as Simulink's auto) and
@@ -387,6 +392,8 @@ class Run {
   static constexpr std::size_t kNoModel = static_cast<std::size_t>(-1);
   std::vector<std::pair<std::size_t, std::size_t>> crossing_owner_;
   std::vector<double> rest_side_;  // the side each function was on before the last event left it at zero (0: none)
+  // What take_due_events() took, and each function just after it: the side the first step looks from
+  std::vector<std::pair<std::pair<std::size_t, std::size_t>, double>> taken_at_start_;
   struct Chatter {
     double last = -1e300;  // its last event, s
     int close = 0;  // events in a row closer than 1e-6 s

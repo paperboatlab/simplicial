@@ -3,9 +3,9 @@
 // its blocks lqr, kalman"); the title counts what is unmet.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { needShown, refusedWork, type NeedCheck } from "@paperboatlab/ui/packages";
+import { needShown, needWords, refusedWork, type NeedCheck } from "@paperboatlab/ui/packages";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "../src/protocol.ts";
-import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "../src/needs.ts";
+import { guestRows, needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "../src/needs.ts";
 
 const node = (id: string, type: string) => ({ id, type, params: {} });
 const file = (more: Partial<SubsystemFile> = {}): SubsystemFile => ({
@@ -144,4 +144,23 @@ test("a check the CLI refused (one range it can't read refuses the list, #330): 
     refusedRows([{ kind: "toolkit", name: "x", range: "" }], "")[0].work?.text,
     "couldn't be checked · paperboat package check failed",
   );
+});
+
+test("a shared hub's guest is shown the toolkits the station hasn't, from its own list, with nothing to install", () => {
+  const there: ToolkitStatus[] = [
+    { name: "builtin", repo: "", installed: true },
+    { name: "control", repo: "", installed: false, blocks: ["lqr", "kalman"] },
+    { name: "vision", repo: "", installed: true, version: "0.1.0", blocks: ["camera"] },
+  ];
+  const rows = guestRows(file(), there, [def("step"), def("camera")]);
+  assert.deepEqual(
+    rows.map((r) => [r.name, needWords(r, true), r.sub]),
+    [
+      ["control", "isn't installed. The host has to install it.", "toolkit · its blocks lqr, kalman"],
+      // one no list has is missing too
+      ["meshop", "isn't installed. The host has to install it.", "toolkit"],
+    ],
+  );
+  // before the station has sent its list, nothing is said
+  assert.deepEqual(guestRows(file(), [], []), []);
 });

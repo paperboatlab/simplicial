@@ -7,6 +7,8 @@
 #include "paperboat/core/remote.hpp"
 #include "paperboat/session/session.hpp"
 
+#include <ixwebsocket/IXHttpClient.h>
+
 #include <atomic>
 #include <map>
 #include <mutex>
@@ -379,6 +381,22 @@ std::vector<int> StationManager::session_processes() {
     if (e.value("tag", "") == tag && !e.value("own", false))
       if (const int pid = start_of(e); pid > 0 && pid != platform::current_pid()) out.push_back(pid);
   return out;
+}
+
+bool StationManager::session_running() {
+  const std::string tag = held().holder.tag();
+  ix::HttpClient http;
+  for (const json& e : stations()) {
+    if (e.value("tag", "") != tag || e.value("own", false) || e.value("state", "") != "running") continue;
+    const auto ask = http.createRequest();
+    ask->connectTimeout = 1;
+    ask->transferTimeout = 2;
+    // a station from before this answers no count: it has none to wait for
+    const auto answer = http.get("http://127.0.0.1:" + std::to_string(e.value("port", 0)) + "/paperboat/running", ask);
+    const json said = json::parse(answer->body, nullptr, /*allow_exceptions=*/false);
+    if (said.is_object() && said.value("runs", 0) > 0) return true;
+  }
+  return false;
 }
 
 std::string StationManager::status_json(std::string_view filter) {
