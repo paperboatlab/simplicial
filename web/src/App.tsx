@@ -1905,7 +1905,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // a waiting station's Run starts it
   const cantRun = (running: boolean) =>
     whyNoRun({ running, opening: pending || openingFlow, connected: state.connection === "open", nodes });
-  const whyNot = WAITS ? "" : well?.why || cantRun(underway);
+  const whyNot = WAITS ? "" : well?.runWhy || well?.why || cantRun(underway);
   /** Arrange the Board, in view: its page in Navigator, its drawer open in Commander. */
   const arrangeBoard = () => {
     if (!arranging && mode === "navigator") setPage("board");

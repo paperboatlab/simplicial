@@ -2,6 +2,7 @@
 // which blocks are selected, how the board stands, and what the last build and run took, nothing before. The page knows
 // no board: the Board picture block draws what the target's file gives, and a package may register an instrument of its
 // own, which gets the same. Pure; web/test/boardPicture.test.ts.
+import { emulatedName } from "../behindPins.ts";
 import type { FlowNode } from "../flow/flowModel.ts";
 import { type Held, heldPins } from "../flow/pins.ts";
 import type { TargetDef } from "../protocol.ts";
@@ -10,6 +11,8 @@ import type { TargetState } from "../target.ts";
 export type BoardPicture = {
   target: TargetDef;
   plugged: boolean;
+  /** What runs and how it stands, in words: "Mk2 · not plugged in", "Emulated Mk2". */
+  says: string;
   pins: readonly Held[];
   /** The blocks selected on the Flow. */
   picked: readonly string[];
@@ -31,9 +34,11 @@ export function boardPicture(
 ): BoardPicture | undefined {
   if (!target) return;
   const now = state?.on === target.id ? state : null;
+  const plugged = !emulated && !!now?.plugged;
   return {
     target,
-    plugged: !emulated && !!now?.plugged,
+    plugged,
+    says: emulated ? emulatedName(target.short) : `${target.short}${plugged ? "" : " · not plugged in"}`,
     pins: heldPins(nodes),
     picked: nodes.filter((n) => n.selected).map((n) => n.id),
     dt,
