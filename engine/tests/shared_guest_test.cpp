@@ -2268,4 +2268,39 @@ TEST_CASE("the host's live settings come to a page over a socket, and a guest's 
   CHECK(Socket(shared.port, settings, ada).close_code() == 4403);
 }
 
+TEST_CASE("a window stays with its sign-in, whoever the share calls that") {
+  SharedHub shared;
+  std::ofstream(shared.hub / "motor.psf") << kFlow;
+  // The host's own window is one sign-in of the share's: "Host" until their link makes them a person of the hub
+  const auto as = [](const std::string& session, const std::string& person, const std::string& name) {
+    return "X-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: lab\r\nX-Paperboat-Hub-Name: Lab\r\n"
+           "X-Paperboat-Session-Id: " +
+           session + "\r\nX-Paperboat-Person-Id: " + person + "\r\nX-Paperboat-Person-Name: " + name + "\r\n";
+  };
+  const std::string before = as("door", "host", "Host"), after = as("door", "p7", "Ada"), other = as("s2", "p2", "Bo");
+  const auto live = [&](const std::string& who, json body) {
+    body["window"] = "w";
+    return ask(shared.port, "POST", shared.at + "live?hub=lab&path=motor.psf", body.dump(), who);
+  };
+  const auto present = [&](const std::string& who) {
+    return ask(shared.port, "POST", "/__paperboat/hub/presence?hub=lab",
+               json{{"window", "w"}, {"flow", "motor.psf"}}.dump(), who);
+  };
+  const Reply joined = live(before, {{"route", "join"}});
+  REQUIRE(joined.status == 200);
+  const json here = {{"route", "here"}, {"session", json::parse(joined.body)["session"]}};
+  CHECK(live(other, here).status == 403);
+  CHECK(live(after, here).status == 200);
+  const Reply told = present(after);
+  REQUIRE(told.status == 200);
+  const json people = json::parse(told.body)["participants"];
+  REQUIRE(people.size() == 1);
+  CHECK(people[0]["name"] == "Ada");
+  CHECK(present(other).status == 403);
+  // no sign-in id is no sign-in: a guest without the header has nothing of somebody else's window
+  const std::string unnamed =
+      "X-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: lab\r\nX-Paperboat-Person-Id: p9\r\n";
+  CHECK(present(unnamed).status == 403);
+}
+
 #endif
