@@ -11,11 +11,17 @@ The examples use a hub, **Furuta Lab**, with two stations and their flows:
 
 ## The window has another station
 
-`balance.psf` is open, and you open `fill.psf`. One window works on one station, so Simplicial asks:
+`balance.psf` is open, and you open `fill.psf`. One window works on one station, so Simplicial asks under the title **Another station**:
 
-*fill is a flow on tank, and this window works on cart-pole.*
+*fill.psf is a flow on tank, and this window works on cart-pole. Switch it to tank, or open the flow on cart-pole.*
 
-**Switch** starts the tank and opens the flow in this window. **New window** leaves the cart-pole as it is and opens the flow beside it.
+| Key | What happens |
+| --- | --- |
+| **Switch** | The window starts the tank and opens the flow |
+| **Open on cart-pole** | The flow opens on the station that the window has, and is marked as changed. Save it to keep it on this station |
+| **New window** | The window stays as it is, and the flow opens beside it with its own station |
+
+In a [[guides/share/work-in-a-shared-hub|shared hub]], a guest gets no **Open on** key, and neither does the host while somebody else has the flow open. It would change the station of a flow that others work on.
 
 If both stations have the same name, the question gives their versions too, such as *tank 0.2.0* and *tank 0.1.0*. Two copies of one version are told apart by the places where they lie. Simplicial removes the folder that it unpacked from an older version of a `.pst` when you open a newer one, unless you changed something in it.
 

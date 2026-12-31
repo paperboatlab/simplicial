@@ -77,7 +77,7 @@ In a note in Malachite, the line `![[motor-speed.psf]]` draws the flow with its 
 
 For the curves, save the run with {kbd}`Ctrl Alt S`, and write the name of that file into the note in the same way: `![[runs/motor-speed.pbr]]`. The note draws the first three signals. You choose others in the plot, zoom into them and measure, and a word above it says when the flow has changed since the run. [Show a results file](pb:malachite/guides/see-results/show-a-results-file) has the details.
 
-A note also draws a table, for example the one that **CSV, all** in the menu {menu}`⋯` of a Scope makes: [Show results in a note](pb:malachite/guides/see-results/show-results-in-a-note).
+A note also draws a table, for example the one that **CSV, all** under **More** of a Scope makes: [Show results in a note](pb:malachite/guides/see-results/show-results-in-a-note).
 
 If the folder is a hub, Malachite also keeps the earlier versions of your flows: [Go back to an earlier version](pb:paperboat/guides/hubs/history).
 

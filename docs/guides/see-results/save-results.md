@@ -20,7 +20,7 @@ Press **Save**. Simplicial makes the folder `runs` if it isn't there, and asks b
 
 ## Save the part you see in a Scope
 
-A long run often has one interesting second. [[guides/see-results/plot-with-the-scope|Zoom in]] on it in the Scope, and choose **Save results…** in the menu {menu}`⋯` of the Scope. The dialog opens with this Scope chosen, and with one more row, **Only the visible range**, which names the times on the screen. Switch it on to save this part alone.
+A long run often has one interesting second. [[guides/see-results/plot-with-the-scope|Zoom in]] on it in the Scope, and choose **Save results…** under **More**, below the Scope. The dialog opens with this Scope chosen, and with one more row, **Only the visible range**, which names the times on the screen. Switch it on to save this part alone.
 
 ## Save every run by itself
 
