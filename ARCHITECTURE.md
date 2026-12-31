@@ -175,6 +175,11 @@ station, page server and browser with `startApp` from `web/e2e/harness.ts`, and 
 on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` for a file or a server; a fixed
 `sleep` is only for "nothing must happen in this time", and says so.
 
+No test runs with your own folders, run directly or not: every test and helper that starts something imports
+`web/test/ownFolders.ts` (`web/test/ownFolders.test.ts` fails for one that doesn't), which gives a direct run a `HOME`,
+a Paperboat home and runtime folders of its own where they would be yours. The C++ test programs do the same with
+`engine/tests/own_folders.cpp`, or refuse to start outside a sandbox (`sandbox_guard.cpp`).
+
 ## Rules the code keeps
 
 1. **No domain knowledge in the page.** Everything domain-specific arrives over the protocol.
