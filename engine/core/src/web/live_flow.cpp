@@ -160,12 +160,14 @@ void expire() {
 }
 
 // Whether `window` is another's than the one asking. A window stays with its sign-in, whoever the share calls that: the
-// host's own is "Host" until they join by their link, and from then on the person the link made of them.
+// host's own is "Host" until they join by their link, and from then on the person the link made of them. No sign-in id
+// (the host's page on their own server) is no sign-in: then only the person counts.
 bool others(const fs::path& root, const std::string& window, const ActorIdentity& who) {
   const auto hub = hub_windows.find(root);
   if (hub == hub_windows.end()) return false;
   const auto it = hub->second.find(window);
-  return it != hub->second.end() && it->second.actor != who.actor && it->second.session_id != who.session_id;
+  if (it == hub->second.end() || it->second.actor == who.actor) return false;
+  return who.session_id.empty() || it->second.session_id != who.session_id;
 }
 
 bool touch_presence(const fs::path& root, const std::string& window, const ActorIdentity& who,

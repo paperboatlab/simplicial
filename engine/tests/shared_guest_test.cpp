@@ -2297,6 +2297,10 @@ TEST_CASE("a window stays with its sign-in, whoever the share calls that") {
   REQUIRE(people.size() == 1);
   CHECK(people[0]["name"] == "Ada");
   CHECK(present(other).status == 403);
+  // no sign-in id is no sign-in: a guest without the header has nothing of somebody else's window
+  const std::string unnamed =
+      "X-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: lab\r\nX-Paperboat-Person-Id: p9\r\n";
+  CHECK(present(unnamed).status == 403);
 }
 
 #endif
