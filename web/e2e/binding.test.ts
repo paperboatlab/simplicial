@@ -193,6 +193,53 @@ test("Unbind keeps the variable's value and Show leads to it, on a block's card"
   }
 });
 
+// paperboat-ui#1033: at an interface scale a browser tab zooms the page, and the screen's pixels are not scrollTop's
+test("at 75 and 125 % Show still brings the variable's row into view", {
+  skip: missing,
+  timeout: 240_000,
+}, async () => {
+  for (const scale of [0.75, 1.25]) {
+    const tmp = tempDir("binding-scale");
+    const folder = path.join(tmp, "flows");
+    fs.mkdirSync(folder);
+    save(path.join(folder, "bound.psf"), {
+      station: { name: "scratchpad" },
+      // far more variables than the card has room for, at either scale; `top` far down, with more after it, so that a
+      // list scrolled too far or not far enough leaves it outside and the list's end can't put it back
+      variables: [
+        ...Array.from({ length: 100 }, (_, i) => ({ name: `spare_${i}`, type: "number", value: i })),
+        { name: "top", type: "text", value: "400" },
+        ...Array.from({ length: 40 }, (_, i) => ({ name: `later_${i}`, type: "number", value: i })),
+      ],
+      flow: { nodes: [node("tf", "transfer_fn", 0, 0, { num: { var: "top" } })], edges: [] },
+    });
+    const app = await startApp(tmp, { folder, env: testEnv(tmp) });
+    const { page } = app;
+    try {
+      const { cmd, until, mouse, settled } = page;
+      await cmd("Page.navigate", { url: app.url("bound.psf") });
+      await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`, 40_000);
+      // the zoom of a browser tab, set as the kit's applyScale sets it: the setting itself is read through the CLI,
+      // which a test stands in for
+      await page.run(
+        `(document.documentElement.style.zoom = "${scale}", document.documentElement.style.setProperty("--page-zoom", "${scale}"), true)`,
+      );
+      const c = card("tf");
+      await settled();
+      await mouse(c.plate, 2);
+      await until("num, bound", c.name("num"));
+      await settled();
+      await mouse(c.name("num"));
+      await until("what num is bound to", c.line);
+      await mouse(c.key("Show"));
+      await shows(page, "top", ".pg-flow .react-flow");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await app.stop();
+    }
+  }
+});
+
 test("a name that a choice, a switch and a formula use is a new variable's to take, and Unbind puts the default till then", {
   skip: missing,
   timeout: 240_000,
