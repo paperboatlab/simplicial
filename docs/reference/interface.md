@@ -51,7 +51,7 @@ The three keys at the left edge in **Navigator**: **Station** ({kbd}`Alt 1`), **
 
 ## Start
 
-The page you see while no flow is open. It describes the [[concepts/flows-and-stations|station]] of the window and lists what you can open. {menu}`File > Close file` brings you here.
+The page you see while no flow is open, and the one a new window starts with. It describes the [[concepts/flows-and-stations|station]] of the window and lists what you can open. {menu}`File > Close file` brings you here.
 
 ![A page with the name cart-pole, its block and signals at the left, and a list of two flows at the right.](../shots/simplicial-use-the-station-page-page-light.webp)
 
@@ -364,7 +364,7 @@ In a shared hub only the host can do this. Task: [[guides/run/install-toolkits|I
 
 ## Choose a station
 
-Here you pick the station that the window works on. {menu}`Run > Choose a station…` opens the dialog, and it comes by itself when no station answers.
+Here you pick the station that the window works on. **Choose a station…** on the [Start](#start) page opens the dialog, as does {menu}`Run > Choose a station…`. It comes by itself when no station answers.
 
 | Part | What it does |
 | --- | --- |
@@ -446,6 +446,8 @@ The dialog makes one file of several, for others to install. Choose the files in
 ## Switch app
 
 {kbd}`Alt A` lists the other apps that run on this folder or hub, and the files opened last in it. [Switch app](pb:paperboat/reference/interface#switch-app) in the Paperboat guide describes it, and [[with-other-apps|Work with other apps]] says what they are good for.
+
+A window that you turn into another app keeps Simplicial and its stations running for [the time that Paperboat gives the app you left](pb:paperboat/concepts/sessions#what-ends-when), and asks nothing, also while a run goes. A run of a saved flow that takes longer is stopped when the time is over. A run of a flow that isn't saved ends as you leave.
 
 ## Save changes?
 
