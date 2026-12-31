@@ -74,13 +74,14 @@ int running_host(const fs::path& target, const std::string& sha256) {
       if (same_sha256(host.package_sha256, sha256) && here(host.package_path)) return host.port;
   // a start's record stays as long as its process, which is the station's: it has every station from the moment it is
   // asked for
+  int port = 0;  // the newest: a folder started again after a change has the one before it too
   for (const auto& start : StationManager::list_starting_stations()) {
     if (start.state == "failed" || start.port <= 0) continue;
     if (package ? same_sha256(start.package_sha256, sha256) && here(start.package_path)
                 : start.package_path.empty() && here(start.dir))
-      return start.port;
+      port = start.port;
   }
-  return 0;
+  return port;
 }
 
 // The record of the `start` just launched as `pid`: its port, and a package's path and digest, are taken from now on,
@@ -239,8 +240,13 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   static std::mutex starting;  // where there is no file lock (Windows)
   const std::lock_guard here{starting};
   const RuntimeLock ports("ports.lock");
-  // the station opened again, from this window or another: its host is running, so it is that one, never another
-  if (const int running = running_host(target, package_sha256); running > 0)
+  // the station opened again, from this window or another: its host is running, so it is that one, never another. A
+  // folder changed since it was started is another station: it waits or starts as any changed one.
+  const auto as_started = [&] {
+    return !package_sha256.empty() ||
+           (StationManager::changed_since_start(target).empty() && StationManager::link_leading_out(target).empty());
+  };
+  if (const int running = running_host(target, package_sha256); running > 0 && as_started())
     return respond(200, "application/json",
                    json{{"port", running}, {"url", "ws://localhost:" + std::to_string(running)}}.dump());
   // `asked=1`: a person pressed Start or Run. Without it a flow was opened, and a station written in code starts only

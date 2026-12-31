@@ -2913,6 +2913,16 @@ TEST_CASE("station/start gives starts that arrive together a port each, and one 
   CHECK(start("d/tiny&asked=1") == folder.first);
   CHECK(start("d/tiny") == folder.first);  // it is up: nothing waits for the person
   CHECK(hosts(4).size() == 4);
+  // changed since, it is another station, though the first still runs: it waits, and a person's Start takes a new one
+  std::ofstream(hub / "d" / "tiny" / "descriptor.toml", std::ios::app) << "# another\n";
+  CHECK(start("d/tiny") == 0);
+  const int changed = start("d/tiny&asked=1");
+  REQUIRE(changed > 0);
+  ports.push_back(changed);
+  CHECK(changed != folder.first);
+  CHECK(hosts(5).size() == 5);
+  CHECK(start("d/tiny") == changed);
+  CHECK(hosts(5).size() == 5);
 }
 
 TEST_CASE("the station of a replaced package ends once the new one is up and no window is on it (#657)") {
