@@ -32,7 +32,7 @@ const flow = (value: number, duration = 0.1) => ({
 const block = (p: Page, id: string) => p.locator(`.pg-flow .react-flow__node[data-id="${id}"]`);
 const row = (p: Page, name: string) => p.locator(".hub-fly .file-row").filter({ hasText: name });
 const note = (p: Page, words: string | RegExp) => p.locator(".toast").filter({ hasText: words });
-const banner = (p: Page) => p.locator(".pages.bay > .pb-banner");
+const banner = (p: Page) => p.locator(".bay-lines > .pb-banner");
 const openFlow = (p: Page, name: string) =>
   p.locator(".pg-flow .sum").filter({ hasText: name }).waitFor({ state: "attached" });
 const picture = async (p: Page, name: string) => {

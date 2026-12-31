@@ -24,6 +24,7 @@ test("a window says it is there, with a socket or without one, and knows whether
   const listen = (name: string, then: () => void) => events.set(name, then);
   const was = {
     WebSocket: globalThis.WebSocket,
+    document: globalThis.document,
     location: globalThis.location,
     fetch: globalThis.fetch,
     addEventListener: globalThis.addEventListener,
@@ -40,13 +41,13 @@ test("a window says it is there, with a socket or without one, and knows whether
   const { holdWindow, lastWindow } = await import("../src/serverWindow.ts");
 
   holdWindow();
-  assert.match(sockets[0]!.url, /^ws:\/\/127\.0\.0\.1:30471\/__paperboat\/window\?page=\w+$/);
+  assert.match(sockets[0]!.url, /^ws:\/\/127\.0\.0\.1:30471\/__paperboat\/window\?page=\w+&tab=\w*$/);
   assert.equal(lastWindow(), false, "a server that says nothing, a shared hub's, has nobody asked");
 
   // the socket is refused: a plain request says it instead, at once and then again and again
   sockets[0]!.onclose!();
   await answered();
-  assert.match(asked[0]!, /^\/__paperboat\/window\?page=\w+$/);
+  assert.match(asked[0]!, /^\/__paperboat\/window\?page=\w+&tab=\w*$/);
   assert.equal(lastWindow(), false, "as the server answered");
   t.mock.timers.tick(10_000);
   assert.ok(asked.length > 1);
@@ -73,6 +74,25 @@ test("a window says it is there, with a socket or without one, and knows whether
   // a page that closes while it has no socket says it is gone
   events.get("pagehide")!();
   assert.match(asked.at(-1)!, /&gone=1$/);
+
+  // a window that goes on to another app through the switcher's morph, its card over the page, says so with its socket
+  // up too; back as it was, it says that it is there
+  events.get("pageshow")!();
+  sockets.at(-1)!.onopen!();
+  let card: object | null = {};
+  Object.assign(globalThis, { document: { documentElement: { dataset: {} }, querySelector: () => card } });
+  events.get("beforeunload")!();
+  card = null; // a next page that takes long: the kit has put the card away again
+  events.get("pagehide")!();
+  assert.match(asked.at(-1)!, /&tab=\w*&gone=1&away=1$/);
+  (events.get("pageshow") as (e: { persisted: boolean }) => void)({ persisted: true });
+  assert.match(asked.at(-1)!, /\?page=\w+&tab=\w*$/);
+
+  // closed with no card up, it is gone for good
+  const said = asked.length;
+  events.get("beforeunload")!();
+  events.get("pagehide")!();
+  assert.equal(asked.length, said, "its socket says it");
 });
 
 test("a shared hub's guest says nothing of their window, and is never the last", async (t) => {

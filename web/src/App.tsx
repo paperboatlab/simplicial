@@ -180,10 +180,9 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { type Control, controlsOf } from "./uploadControls.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
-import { lastWindow } from "./serverWindow.ts";
+import { lastWindow, toAnotherApp } from "./serverWindow.ts";
 import { emulatedState, pinBoardOf, targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
-import { useMissingBoard } from "./useMissingBoard.ts";
 import { missingWell, overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
 import { useLeft } from "./useLeft.ts";
@@ -299,7 +298,7 @@ import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
 import type { Waiting } from "./stationRouting.ts";
 import { stationSwitch } from "./stationSwitch.ts";
 import { againForPort, askRun, changedFiles, forgetRun, takeRun, waitsShort, wasAsked, whyFor } from "./waits.ts";
-import { useFileNeeds } from "./fileNeeds.tsx";
+import { useBoardNeed, useFileNeeds } from "./fileNeeds.tsx";
 import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
@@ -465,15 +464,32 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const boardState = useMemo(() => (emulated ? emulatedState(heard) : heard), [emulated, heard]);
   // the board the flow names and the station's catalog hasn't, once the catalog is in: nothing runs in its place
   const lostOn = !board && state.blocks.length ? runSettings.on : undefined;
-  const lost = useMissingBoard(lostOn, state.toolkits);
+  const [file, setFile] = useState<OpenedFile | null>(null);
+  // what the flow needed is installed: the restart that loads it waits for the run's end
+  const [restartDue, setRestartDue] = useState(false);
+  // what installing from a notice over the flow takes of the page (fileNeeds.tsx)
+  const needing = {
+    toolkits: state.toolkits,
+    restart: () => setRestartDue(true),
+    waits: () => runsNow.current,
+    log,
+    showConsole: () => open("console"),
+    failed: (id: MessageId, err: unknown, params?: Values) => failed(id, err, params),
+  };
+  // its package is offered at the top of the bay and in Run settings, as a subsystem's toolkit is
+  const lost = useBoardNeed(
+    lostOn,
+    { file: file?.path, restarting: restartDue || state.connection !== "open", settings: !!runDialog },
+    needing,
+  );
   const well = board ? wellOf(board, boardState, GUEST, emulated) : lost ? missingWell(lost.text) : undefined;
   const underway = running || !!well?.busy;
   // Closing the last window ends the server, and what is under way with it: the browser, or the Paperboat window, asks
-  // first ("is still working", Keep open or Close anyway).
+  // first ("is still working", Keep open or Close anyway). Switching to another app ends nothing: it asks nothing.
   useEffect(() => {
     if (!underway) return;
     const ask = (e: BeforeUnloadEvent) => {
-      if (lastWindow()) e.preventDefault();
+      if (lastWindow() && !toAnotherApp()) e.preventDefault();
     };
     addEventListener("beforeunload", ask);
     return () => removeEventListener("beforeunload", ask);
@@ -492,8 +508,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     toasts: useMemo(() => restartWaits(notes.toasts, restartWhy), [notes.toasts, restartWhy]),
     log: useMemo(() => restartWaits(notes.log, restartWhy), [notes.log, restartWhy]),
   };
-  // what a subsystem needed is installed: the restart that loads it waits for the run's end
-  const [restartDue, setRestartDue] = useState(false);
   const runsNow = useRef(running);
   runsNow.current = running;
   useEffect(() => {
@@ -584,7 +598,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const read = useRef<StationFlow | StationFlow0>(undefined);
   /** The open flow was taken onto this window's station, which isn't the one its file names: Save writes this one. */
   const taken = useRef(false);
-  const [file, setFile] = useState<OpenedFile | null>(null);
   const launchFlow = useRef(false);
   // New flow: the canvas, with no file yet. A window opened on a running station by its address (?station=) starts on its
   // starter, as does an example's (?example=, which runs its starter); one the page started a station for (?start=: a package
@@ -2018,15 +2031,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     [state.remoteVariables, state.pageVariables],
   );
   // what a .pss on the canvas needs and you haven't: the notices at the top of the bay (fileNeeds.tsx)
-  const { check: checkFile, notices: needsNotices } = useFileNeeds({
-    toolkits: state.toolkits,
-    blocks: state.blocks,
-    restart: () => setRestartDue(true),
-    waits: () => runsNow.current,
-    log,
-    showConsole: () => open("console"),
-    failed,
-  });
+  const { check: checkFile, notices: needsNotices } = useFileNeeds({ ...needing, blocks: state.blocks });
   // the subsystem files the Flow holds by link: saved, read, placed, located (flow/subsystemFiles.tsx)
   const {
     savePss,
@@ -2740,63 +2745,53 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               <div className="pages bay">
                 {flyout}
                 {previewWindow}
-                {opened && (
-                  <div style={{ display: "contents" }} data-help={HELP["example-banner"]}>
-                    <ExampleBanner
-                      name={opened.name}
-                      pkg={examplePackage(
-                        examples.find((x) => x.id === opened.id && x.source !== "index") ?? {
-                          package: null,
-                          version: null,
-                        },
-                      )}
-                      folder={opened.to && tilde(opened.to, userHome)}
-                      onCopy={copyExampleTo}
+                {/* every line over the flow stands here, under one rule (app.css .bay-lines): a new one is right
+                    by itself */}
+                <div className="bay-lines">
+                  {opened && (
+                    <div style={{ display: "contents" }} data-help={HELP["example-banner"]}>
+                      <ExampleBanner
+                        name={opened.name}
+                        pkg={examplePackage(
+                          examples.find((x) => x.id === opened.id && x.source !== "index") ?? {
+                            package: null,
+                            version: null,
+                          },
+                        )}
+                        folder={opened.to && tilde(opened.to, userHome)}
+                        onCopy={copyExampleTo}
+                      />
+                    </div>
+                  )}
+                  {astray && !showStart && (
+                    <GoneBanner
+                      onRestore={astray.trash ? () => restore(astray.trash!, file!.path) : undefined}
+                      onSaveAs={() => void saveFileAs()}
+                      onDownload={() => void downloadCopy()}
                     />
-                  </div>
-                )}
-                {astray && !showStart && (
-                  <GoneBanner
-                    onRestore={astray.trash ? () => restore(astray.trash!, file!.path) : undefined}
-                    onSaveAs={() => void saveFileAs()}
-                    onDownload={() => void downloadCopy()}
-                  />
-                )}
-                {needsNotices}
-                {lost && (
-                  <Banner
-                    icon="error"
-                    keys={
-                      lost.command ? (
-                        <Key size="sm" onClick={() => notes.copy(lost.command!, "Command")}>
-                          Copy
-                        </Key>
-                      ) : undefined
-                    }
-                  >
-                    {lost.text}
-                    {lost.command && <CommandLine command={lost.command} copy={false} />}
-                  </Banner>
-                )}
-                {refused && overFlow(refused) && (!refusedNode || nodes.some((n) => n.id === refusedNode)) && (
-                  <Banner
-                    icon="error"
-                    keys={
-                      refused.why === "block" && refusedNode ? (
-                        <Key size="sm" onClick={() => flow.current?.remove(refusedNode)}>
-                          Take it out
-                        </Key>
-                      ) : refused.command ? (
-                        <Key size="sm" onClick={() => notes.copy(refused.command!, "Command")}>
-                          Copy
-                        </Key>
-                      ) : undefined
-                    }
-                  >
-                    {refused.text}
-                    {refused.command && <CommandLine command={refused.command} copy={false} />}
-                  </Banner>
-                )}
+                  )}
+                  {needsNotices}
+                  {lost?.over}
+                  {refused && overFlow(refused) && (!refusedNode || nodes.some((n) => n.id === refusedNode)) && (
+                    <Banner
+                      icon="error"
+                      keys={
+                        refused.why === "block" && refusedNode ? (
+                          <Key size="sm" onClick={() => flow.current?.remove(refusedNode)}>
+                            Take it out
+                          </Key>
+                        ) : refused.command ? (
+                          <Key size="sm" onClick={() => notes.copy(refused.command!, "Command")}>
+                            Copy
+                          </Key>
+                        ) : undefined
+                      }
+                    >
+                      {refused.text}
+                      {refused.command && <CommandLine command={refused.command} copy={false} />}
+                    </Banner>
+                  )}
+                </div>
                 {showStart && (
                   <StationPage
                     name={scratchpad ? SCRATCHPAD_NAME : packaged ? home.name : state.engine}
@@ -3133,6 +3128,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             targets={state.targets}
             target={target}
             flowName={file ? stem(file.path) : undefined}
+            missing={lost}
           />
         )}
         {settings && (

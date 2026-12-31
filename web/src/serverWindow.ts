@@ -4,6 +4,8 @@
 // how many windows are on it. A guest's page of a shared hub says nothing: closing one ends nothing there. It doesn't
 // wait for the page's own code (window.js in index.html, holdWindow.ts), so a page that takes long to load is a window
 // already: it imports nothing.
+// A window that goes on to another app (the switcher's morph, Back through one) says so as it leaves: the server keeps
+// counting it for Settings' "Keep the previous app running", or until its tab is back.
 
 type Held = { paperboatWindows?: number };
 
@@ -11,11 +13,26 @@ type Held = { paperboatWindows?: number };
  *  guest, or with a development server: neither says how many there are. */
 export const lastWindow = () => ((globalThis as Held).paperboatWindows ?? Infinity) <= 1;
 
+/** Whether the window is on its way to another app, where leaving this page ends nothing: the kit's Morph has its
+ *  card over the page. */
+export const toAnotherApp = () => !!globalThis.document?.querySelector(".morph:not(.arriving)");
+
+/** This tab's own word for itself, the same after it went elsewhere and came back. */
+function tabName() {
+  try {
+    const name = sessionStorage.getItem("paperboatTab") ?? Math.random().toString(36).slice(2);
+    sessionStorage.setItem("paperboatTab", name);
+    return name;
+  } catch {
+    return "";
+  }
+}
+
 export function holdWindow(): void {
   const data = globalThis.document?.documentElement.dataset;
   if (data?.guest !== undefined) return; // the gateway's page: the host's computer hears nothing of it
   const base = (data?.base ?? "").replace(/\/+$/, "");
-  const path = `${base}/__paperboat/window?page=${Math.random().toString(36).slice(2)}`;
+  const path = `${base}/__paperboat/window?page=${Math.random().toString(36).slice(2)}&tab=${tabName()}`;
   const heard = (said: unknown) => {
     const windows = (said as { windows?: unknown } | undefined)?.windows;
     if (typeof windows === "number") (globalThis as Held).paperboatWindows = windows;
@@ -23,9 +40,10 @@ export function holdWindow(): void {
   let up = false;
   let leaving = false;
   let served = true;
+  let away = false; // looked at as the page is asked to go: a slow next page may take the card away before it comes
   const ask = (gone = false) => {
     if (served)
-      void fetch(gone ? `${path}&gone=1` : path, {
+      void fetch(gone ? `${path}&gone=1${away ? "&away=1" : ""}` : path, {
         method: "POST",
         headers: { "X-Paperboat-Page": "1" },
         keepalive: gone, // still sent by a page that is closing
@@ -59,12 +77,16 @@ export function holdWindow(): void {
   setInterval(() => {
     if (!up) ask();
   }, 10_000);
+  addEventListener("beforeunload", () => {
+    away = toAnotherApp();
+  });
   addEventListener("pagehide", () => {
     leaving = true;
-    if (!up) ask(true);
+    if (!up || away) ask(true);
   });
-  addEventListener("pageshow", () => {
-    leaving = false;
+  addEventListener("pageshow", (e) => {
+    leaving = away = false;
+    if ((e as PageTransitionEvent | undefined)?.persisted) ask(); // back as it was: its socket may still be up
   });
   open();
 }

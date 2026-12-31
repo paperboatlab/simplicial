@@ -2,7 +2,7 @@
 // names among the station's, how it stands, and what is said of it. What the page knows of a board comes from its target
 // file (catalog.targets). Pure; web/test/target.test.ts.
 import { formatNumber } from "@paperboatlab/ui";
-import type { NeedCheck } from "@paperboatlab/ui/packages";
+import { needMet, needWords, type NeedCheck, type NeedRow } from "@paperboatlab/ui/packages";
 import type { ServerMsg, TargetDef } from "./protocol.ts";
 
 export type TargetState = Extract<ServerMsg, { type: "target.state" }>;
@@ -32,26 +32,24 @@ export const pinBoardOf = (targets: TargetDef[], on: string | undefined) =>
 export const inSentences = <B extends Pick<TargetDef, "short">>(board: B, emulated: boolean | undefined): B =>
   emulated ? { ...board, short: `emulated ${board.short}` } : board;
 
-/** A board the flow names and the station hasn't: what is said of it, and the command that brings it, where one is
- *  known. */
-export type MissingBoard = { text: string; command?: string };
-
-/** What is said of the missing board `id` ("<package>/<board>"), from how `paperboat package check` says its package
- *  stands on this computer; `need` null: nothing is heard, or there is nobody to ask. */
-export function missingBoard(id: string, need: NeedCheck | null): MissingBoard {
+/** What is said of a board the flow names and the station hasn't, `id` being "<package>/<board>"; `need`: its package's
+ *  row (boardNeeds), null while nothing is heard or there is nobody to ask. */
+export function missingBoard(id: string, need: NeedRow | null): string {
   const [pkg, board = id] = id.split("/");
-  if (!need) return { text: `This station has no board ${board} of the package ${pkg}` };
-  const lacking = {
-    missing: "isn't installed",
-    unknown: "isn't installed, and no index you have lists it",
-    unlicensed: "isn't available to you",
-  }[need.state as string];
-  if (!lacking) return { text: `The package ${pkg} is installed, but this station has no board ${board}` };
-  return {
-    text: `The board ${board} is in the package ${pkg}, which ${lacking}${need.why ? `: ${need.why}` : ""}`,
-    ...(need.install ? { command: `paperboat package install ${need.install.package}` } : {}),
-  };
+  if (!need) return `This station has no board ${board} of the package ${pkg}`;
+  if (needMet(need) && !need.work) return `The package ${pkg} is installed, but this station has no board ${board}`;
+  const of = `The board ${board} is in the package ${pkg}`;
+  return need.work ? `${of}: ${need.work.text}` : `${of}, which ${need.detail ?? needWords(need)}`;
 }
+
+/** The rows of its package's check, as the notice over the flow shows them: the board is named under the package. */
+export const boardNeeds = (checks: NeedCheck[], id: string): NeedRow[] =>
+  checks.map((c) => ({
+    ...c,
+    sub: `${c.kind} · its board ${id.split("/")[1] ?? id}`,
+    // why it isn't to be had, where the CLI says
+    ...(c.state === "unlicensed" && c.why ? { detail: `isn't available to you: ${c.why}` } : {}),
+  }));
 
 /** How an emulated board stands. Nothing is plugged in for it, so what the station says of the real one (its port, what
  *  it keeps, what stands in its way) is none of it. */

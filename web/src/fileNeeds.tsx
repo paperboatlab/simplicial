@@ -1,39 +1,59 @@
-// What the subsystem files on the canvas need and you haven't (paperboat#259, #282): the kit's NeedsNotice at the top of
-// the bay, a row per toolkit from `paperboat package check`, each with the one install known to fit (needs.ts makes the
-// rows). It replaces #237's toast. The kit's useNeeds holds the rows per file, runs the installs and keeps their work; a
-// file checked again (opened again) shows it again, and hiding lasts until then. A shared hub's guest gets the rows with
-// no key: the host installs.
-import { NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
-import { useEffect } from "react";
+// What the flow on the canvas needs and you haven't: the kit's NeedsNotice at the top of the bay, a row per toolkit from
+// `paperboat package check`, each with the one install known to fit. Its subsystem files' toolkits (paperboat#259, #282;
+// needs.ts makes the rows; it replaces #237's toast), and the package of the board it runs on (paperboat-ui#1035;
+// target.ts), which Run settings says in the same words with the same Install. The kit's useNeeds holds the rows, runs
+// the installs and keeps their work; a file checked again (opened again) shows it again, and hiding lasts until then. A
+// shared hub's guest gets the rows with no key: the host installs.
+import { Banner, Key } from "@paperboatlab/ui";
+import { needKey, needMet, NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
+import { baseName } from "@paperboatlab/ui/workspace";
+import { useEffect, type ReactNode } from "react";
 import { HELP } from "./docs.ts";
 import { checkNeeds, GUEST, installPackage, openPackages } from "./hubs.ts";
-import type { MessageId, Values } from "./messages.ts";
+import { say, type MessageId, type Values } from "./messages.ts";
 import { guestRows, needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "./needs.ts";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "./protocol.ts";
+import { boardNeeds, missingBoard } from "./target.ts";
 
 /** A row of a .pss's NeedsNotice; `refused`: the CLI refused the whole check (#330), so the notice says it couldn't. */
 type FileNeed = NeedRow & { refused?: boolean };
 
-/** The notices, and `check(what, f)`: ask what the file `f` (named `what`) needs. `toolkits`, `blocks`: the station's;
- *  `restart`: restart the station (a toolkit loads when it starts), once a run that goes has ended (`waits`: one goes);
- *  `log`, `showConsole`: a refusal's Details; `failed`: say an error as a toast. */
-export function useFileNeeds({
-  toolkits,
-  blocks,
-  restart,
-  waits,
-  log,
-  showConsole,
-  failed,
-}: {
+/** What the notices need of the page. `restart`: restart the station (a toolkit loads when it starts), once a run that
+ *  goes has ended (`waits`: one goes); `log`, `showConsole`: a refusal's Details; `failed`: say an error as a toast. */
+type Page = {
   toolkits: ToolkitStatus[];
-  blocks: BlockDef[];
   restart: () => void;
   waits: () => boolean;
   log: (level: "error", text: string) => void;
   showConsole: () => void;
   failed: (id: MessageId, err: unknown, params?: Values) => void;
-}) {
+};
+
+/** A row's install: the station restarts once, after the installs, since a toolkit loads when it starts. */
+function installs({ restart, waits }: Page) {
+  return {
+    install: async (r: NeedRow, { line }: { line: (line: string) => void }) => {
+      await installPackage(r.install!.package, r.install!.version, line);
+      return `installed ${r.install!.version} · ${waits() ? "the station restarts when the run ends" : "restarting the station…"}`;
+    },
+    after: () => restart(),
+  };
+}
+
+/** The notice's keys that aren't its own to run: the Launcher's Packages, and all the CLI said in the Console. */
+function keysOf({ log, showConsole, failed }: Page) {
+  return {
+    onFind: () => void openPackages().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
+    onDetails: (r: NeedRow) => {
+      for (const line of (r.work?.why ?? "").split("\n").filter(Boolean)) log("error", line);
+      showConsole();
+    },
+  };
+}
+
+/** The notices, and `check(what, f)`: ask what the file `f` (named `what`) needs. `toolkits`, `blocks`: the station's. */
+export function useFileNeeds(page: Page & { blocks: BlockDef[] }) {
+  const { toolkits, blocks } = page;
   const fileNeeds = useNeeds<FileNeed, SubsystemFile>({
     check: async (_what, f) => {
       const asked = pssNeeds(f);
@@ -45,21 +65,11 @@ export function useFileNeeds({
       if (!Array.isArray(checks)) return refusedRows(asked, checks.refused).map((r) => ({ ...r, refused: true }));
       return needRows(checks, f, toolkits, blocks);
     },
-    // a toolkit loads when the station starts, so it restarts once, after the installs
-    install: async (r, { line }) => {
-      await installPackage(r.install!.package, r.install!.version, line);
-      return `installed ${r.install!.version} · ${waits() ? "the station restarts when the run ends" : "restarting the station…"}`;
-    },
-    after: () => restart(),
+    ...installs(page),
   });
   // the toolkits changed (an install here or anywhere, the station back after its restart): each notice checked again,
   // so a met row ticks and the line goes once all are; not while one of its installs is at work
   useEffect(() => fileNeeds.recheck(), [toolkits]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** A refusal's Details: all the CLI said, in the Console. */
-  const details = (r: NeedRow) => {
-    for (const line of (r.work?.why ?? "").split("\n").filter(Boolean)) log("error", line);
-    showConsole();
-  };
   return {
     check: (what: string, f: SubsystemFile) => fileNeeds.ask(what, f),
     notices: fileNeeds.notices.map((n) => (
@@ -71,11 +81,101 @@ export function useFileNeeds({
           needs={n.rows}
           onInstall={(r) => void fileNeeds.install(n.key, [r])}
           onInstallAll={(rs) => void fileNeeds.install(n.key, rs)}
-          onFind={() => void openPackages().catch((e) => failed("simplicial.msg.launcher-not-opened", e))}
-          onDetails={details}
+          {...keysOf(page)}
           onHide={() => fileNeeds.hide(n.key)}
         />
       </div>
     )),
+  };
+}
+
+/** A board that the flow names and the station hasn't, as the page says it. */
+export type BoardNeed = {
+  /** The sentence of it: in Run settings, and on the run controls' board. */
+  text: string;
+  /** Over the flow: the notice of its package, or where there is nothing to install the sentence. */
+  over: ReactNode;
+  /** Run settings' keys, the notice's own. */
+  keys: ReactNode;
+};
+
+/** The board `id` ("<package>/<board>") that the flow in `file` (absent: not saved) names and the station hasn't; null
+ *  while it has it. A guest of a shared hub asks nothing, as the computer is the host's: they read that only the host
+ *  installs. `restarting`: the station is on its way back, so what it has isn't known. `settings`: Run settings is open;
+ *  it is asked again as that opens, since a package may have come meanwhile. */
+export function useBoardNeed(
+  id: string | undefined,
+  { file, restarting, settings }: { file: string | undefined; restarting: boolean; settings: boolean },
+  page: Page,
+): BoardNeed | null {
+  const needs = useNeeds<NeedRow, string>({
+    check: async (key) => {
+      const asked = [{ kind: "toolkit", name: key.split("/")[0], range: "" }];
+      const checks = await checkNeeds(asked);
+      if (!checks) return null;
+      return boardNeeds(Array.isArray(checks) ? checks : refusedRows(asked, checks.refused), key);
+    },
+    ...installs(page),
+  });
+  useEffect(() => {
+    needs.keep(id ? [id] : []);
+    if (id && !GUEST) needs.ask(id, id);
+  }, [id, file]); // eslint-disable-line react-hooks/exhaustive-deps -- as the board goes missing, and with each file
+  useEffect(() => {
+    if (!id || GUEST) return;
+    // nothing held while nobody could be asked: asked afresh then
+    if (needs.entries.some((e) => e.key === id)) needs.recheck(id);
+    else needs.ask(id, id);
+  }, [page.toolkits, settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!id) return null;
+  const entry = needs.entries.find((e) => e.key === id);
+  const row = entry?.rows[0];
+  const text = missingBoard(id, row ?? null);
+  const said = GUEST ? `${text}. ${say("simplicial.msg.host-only", { what: "install it" }).title}` : text;
+  const toDo = !!row && (!needMet(row) || !!row.work);
+  const install = () => row && void needs.install(id, [row]);
+  const { onFind, onDetails } = keysOf(page);
+  return {
+    text: said,
+    over: toDo ? (
+      !entry!.hidden && (
+        <div style={{ display: "contents" }} data-help={HELP.needs}>
+          <NeedsNotice
+            title={needsTitle(file ? baseName(file) : "This flow", [row])}
+            text={
+              row.work?.state === "failed" && !row.install
+                ? "Paperboat couldn't check it, so nothing is offered."
+                : "It can't run on that board until it is installed; installing restarts the station to load it."
+            }
+            needs={[row]}
+            onInstall={install}
+            onFind={onFind}
+            onDetails={onDetails}
+            onHide={() => needs.hide(id)}
+          />
+        </div>
+      )
+    ) : restarting ? null : (
+      <Banner icon="error">{said}</Banner>
+    ),
+    keys: toDo && (
+      <>
+        {!row.work && needKey(row) && (
+          <Key size="sm" kind="primary" icon="cloud-download" onClick={install}>
+            {needKey(row)}
+          </Key>
+        )}
+        {!row.work && row.state === "unknown" && (
+          <Key size="sm" kind="quiet" onClick={() => onFind()}>
+            Find in Packages…
+          </Key>
+        )}
+        {row.work?.state === "failed" && row.work.why && (
+          <Key size="sm" onClick={() => onDetails(row)}>
+            Details
+          </Key>
+        )}
+      </>
+    ),
   };
 }
