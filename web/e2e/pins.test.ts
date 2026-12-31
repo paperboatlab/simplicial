@@ -60,17 +60,11 @@ async function list(a: Page, id: string) {
   return said;
 }
 
-/** The rows Ctrl K has for the block, once its list has settled on something. */
-async function found(a: Page) {
+/** A block added with Ctrl K, and the pin it got. The list has other rows until the search has its results. */
+async function added(a: Page) {
   await a.keyboard.press(shortcut("k"));
   await a.locator(".search input").fill("Level on a pin");
-  await a.locator(".search-row").first().waitFor();
-  return a.locator(".search-row", { hasText: "Level on a pin" }).count();
-}
-
-/** A block added with Ctrl K, and the pin it got. */
-async function added(a: Page) {
-  assert.ok(await found(a));
+  await a.locator('.search-row[aria-selected="true"]', { hasText: "Level on a pin" }).waitFor();
   await a.keyboard.press("Enter");
   const block = a.locator('.pg-flow .react-flow__node:not([data-id="a"]):not([data-id="b"]):not([data-id="c"])');
   await block.waitFor();
