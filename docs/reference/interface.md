@@ -238,7 +238,7 @@ The window shows the sign of Simplicial, and under it what it waits for: the sta
 
 One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what you want in your own words: it finds commands, settings, blocks, variables, stations, examples and the pages of this guide, and forgives a typo. A variable that you choose is marked in the **Variables** card.
 
-{kbd}`↑` {kbd}`↓` choose a row and {kbd}`Enter` runs it, or adds the block. A grey row says why it can't run, and sometimes what has to come first, such as **First: Restart station** for the blocks of a toolkit that you have only just installed. [Search](pb:paperboat/reference/interface#search) in the Paperboat guide has the rest.
+{kbd}`↑` {kbd}`↓` choose a row and {kbd}`Enter` runs it, or adds the block. A grey row says why it can't run, and sometimes what has to come first, such as *Its blocks come when the run ends* for a toolkit that you installed during a run. [Search](pb:paperboat/reference/interface#search) in the Paperboat guide has the rest.
 
 Under **Not installed** stand up to three things that you could get: a block of a toolkit, an example or an app. A block asks before it installs its toolkit, and then [[guides/run/install-toolkits#install-a-toolkit-from-the-search|lands on the Flow]].
 

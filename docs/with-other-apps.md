@@ -95,7 +95,7 @@ If the folder is a hub, Malachite also keeps the earlier versions of your flows:
 
 Paperboat installs Simplicial and keeps it up to date. It also has the hubs, the packages and the toolkits, and it runs the Python or Julia of the stations that are written in them. {menu}`Run > Manage runtimes…` opens the page of the Launcher that shows these languages: [Manage runtimes](pb:paperboat/guides/launcher/runtimes).
 
-When somebody installs a toolkit in the Launcher or in a terminal while your station runs, Simplicial tells you. If the station uses the toolkit, the message has the key **Restart station**, which loads it.
+When somebody installs a toolkit in the Launcher or in a terminal while your station runs, Simplicial tells you. A station that takes the toolkit starts again by itself, at once or when the last run ends: the scratchpad takes every toolkit, and another station the ones it asks for.
 
 ## See also
 
