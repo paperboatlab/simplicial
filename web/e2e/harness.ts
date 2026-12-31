@@ -504,6 +504,15 @@ export function spawnBrowser(tmp: string) {
   return child;
 }
 
+/** What a test standing in paperboatd's place answers the requests on `c`: that it keeps the list of what runs, and
+ *  that nothing is on it. With no answer each asker waits 2 s, and a flow opens that much later. */
+export function answerAsPaperboatd(c: net.Socket, data: Buffer) {
+  for (const line of String(data).split("\n").filter(Boolean)) {
+    const { id, op } = JSON.parse(line) as { id?: number; op: string };
+    const result = op === "hello" ? { features: ["holds"] } : op.endsWith(".list") ? [] : {};
+    if (id !== undefined) c.write(`${JSON.stringify({ id, ok: true, result })}\n`);
+  }
+}
 /** A connection to the `paperboatd` of `env`'s PAPERBOAT_RUNTIME_DIR (the page server or a station started it): what
  *  runs is its list, and what a connection holds there lasts as long as the connection (paperboat/docs/control.md). */
 export async function control(env: NodeJS.ProcessEnv) {

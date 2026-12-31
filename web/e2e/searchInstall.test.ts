@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import {
+  answerAsPaperboatd,
   browser,
   missing,
   port,
@@ -117,7 +118,10 @@ test("kalman offers the control package, installs it and adds the block", {
   const daemon = net.createServer((c) => {
     c.on("error", () => {});
     c.on("close", () => told.delete(c));
-    c.on("data", (d) => String(d).includes('"subscribe"') && told.add(c));
+    c.on("data", (d) => {
+      answerAsPaperboatd(c, d);
+      if (String(d).includes('"subscribe"')) told.add(c);
+    });
   });
   await new Promise<void>((up) => daemon.listen(path.join(s.run, "control.sock"), up));
   const env = testEnv(s.tmp, { PAPERBOAT_BIN: s.cli, PAPERBOAT_RUNTIME_DIR: s.run });
