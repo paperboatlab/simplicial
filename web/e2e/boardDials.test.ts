@@ -155,11 +155,16 @@ test("a Slider and a Knob set numbers during a run, and a Gauge and a Level show
     await shows("speed", "2600 rpm", "after the run");
     await shows("heading", "180 °", "after the run");
 
-    // its replay: where each stood at the time looked at
+    // its replay: where each stood at the time looked at. The run panel goes to its first key a frame after it opens;
+    // here that frame comes late, as on a busy computer, with the focus on the line already: it stays there, so Home
+    // reaches the line (paperboat-ui#963)
     const playhead = `document.querySelector('[aria-label="Replay position, s"]')`;
+    await run(`window.held = []; window.realFrame = window.requestAnimationFrame;
+      window.requestAnimationFrame = (f) => window.held.push(f)`);
     if (!(await run<boolean>(`!!document.querySelector(".notch[data-open]")`))) await key(".", "Period", 190, CTRL);
     await until("the replay's line", `!!${playhead}`);
     await run(`${playhead}.focus()`);
+    await run(`window.requestAnimationFrame = window.realFrame; for (const f of window.held) f(performance.now())`);
     await key("Home", "Home", 36);
     await shows("speed", "1200 rpm", "at the replay's start");
     await shows("heading", "30 °", "at the replay's start");
