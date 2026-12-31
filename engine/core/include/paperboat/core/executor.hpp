@@ -352,6 +352,7 @@ class Run {
   // resized while the run lasts; slot 0 is always 0 (an unwired input). zeros_: as many 0s as any node or object has inputs.
   std::vector<double> slots_ = {0.0};
   std::vector<double> zeros_ = {};
+  std::vector<double> model_u_ = {};  // scratch for a Model with per-input feedthrough_from()
   std::vector<toolkit::Entity> frame_entities_ = {};  // a frame's, reused (Run::frame)
   void sample_times();
   // dX/dt at (t, X) for every continuous state, the continuous blocks evaluated there.

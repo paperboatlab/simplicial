@@ -1612,10 +1612,11 @@ bool Run::reads_numbers(Node& node) {
 
 bool Run::reads_anew(Node& node, const Loop* loop) {
   const bool through = node.commented && node.comment_mode == "through";
-  if (!through && node.object && !(node.model && node.model->feedthrough())) return false;
+  if (!through && node.object && !node.model) return false;
   if (!through && node.block && !node.def.feedthrough && node.reads_now.empty()) return false;
   const bool numbers = reads_numbers(node);
   return std::ranges::any_of(node.wired, [&](const Node::Wired& w) {
+    if (!through && node.model && !node.model->feedthrough_from(w.index)) return false;
     if (loop && std::ranges::any_of(loop->blocks, [&](const auto& id) { return g_.nodes.at(id).out == w.from; }))
       return false;
     const auto from = w.from->find(w.from_port);
@@ -1979,16 +1980,51 @@ void Run::give_outputs(Node& node) {
       }
     }
     set_outputs(*node.out, std::move(out));
-  } else if (node.numeric_model) {  // the same as arrays (#258): u read only with feedthrough, else all 0
+  } else if (node.numeric_model) {  // the same as arrays (#258): only inputs with feedthrough_from(), else 0
     const auto& m = *node.numeric_model;
-    const auto u = m.feedthrough() ? numbers_in(node).x : std::span<const double>(zeros_.data(), m.input_ids().size());
+    const std::size_t n = m.input_ids().size();
+    bool any = false, all = true;
+    for (std::size_t i = 0; i < n; ++i) {
+      const bool on = m.feedthrough_from(i);
+      any = any || on;
+      all = all && on;
+    }
+    std::span<const double> u;
+    if (!any) {
+      u = {zeros_.data(), n};
+    } else if (all) {
+      u = numbers_in(node).x;
+    } else {
+      const auto in = numbers_in(node).x;
+      model_u_.assign(n, 0.0);
+      for (std::size_t i = 0; i < n && i < in.size(); ++i)
+        if (m.feedthrough_from(i)) model_u_[i] = in[i];
+      u = model_u_;
+    }
     const auto y = numbers_out(node);
     m.outputs_into(ctx_.t, m.x(), u, y);
     put_numbers(node, y);
     return;
-  } else if (node.model) {  // g(t, x, in) at the pass's time and state (#256); its inputs only with feedthrough
-    set_outputs(*node.out, node.model->outputs(ctx_.t, node.model->x(),
-                                               node.model->feedthrough() ? inputs_of(node) : toolkit::Values{}));
+  } else if (node.model) {  // g(t, x, in) at the pass's time and state (#256); only inputs with feedthrough_from()
+    const auto& m = *node.model;
+    const std::size_t n = node.def.inputs.size();
+    bool any = false, all = true;
+    for (std::size_t i = 0; i < n; ++i) {
+      const bool on = m.feedthrough_from(i);
+      any = any || on;
+      all = all && on;
+    }
+    toolkit::Values in;
+    if (all && n > 0) {
+      in = inputs_of(node);
+    } else if (any) {
+      const auto full = inputs_of(node);
+      for (std::size_t i = 0; i < n; ++i)
+        if (m.feedthrough_from(i))
+          if (const auto it = full.find(node.def.inputs[i].id); it != full.end())
+            in[node.def.inputs[i].id] = it->second;
+    }
+    set_outputs(*node.out, m.outputs(ctx_.t, m.x(), in));
   } else if (node.object) {
     set_outputs(*node.out, node.object->read());
   } else if (auto* numeric = numeric_of(node)) {  // numbers in, numbers out: no map made (#258)
@@ -2237,15 +2273,26 @@ void Run::take_due_events() {
   if (whole_steps_ || g_.has_steps || !continuous_blocks_) return;
   // Into `need`, what gives `node` its inputs; false where one of them can't give its outputs before the first pass, or
   // is `asking` itself: a loop through it runs as it always did.
-  const auto gives = [&](const auto& self, const Node& node, const Node& asking, std::set<const Node*>& need) -> bool {
+  const auto gives = [&](const auto& self, const Node& node, const Node& asking, std::set<const Node*>& need,
+                         bool feedthrough_only = false) -> bool {
     for (const auto& [to, from] : g_.wires) {
       if (to.first != node.id) continue;
+      if (feedthrough_only && node.model) {
+        const auto& inputs = node.def.inputs;
+        const auto it = std::ranges::find(inputs, to.second, &toolkit::PortDef::id);
+        if (it != inputs.end() && !node.model->feedthrough_from(static_cast<std::size_t>(it - inputs.begin())))
+          continue;
+      }
       Node& source = g_.nodes.at(from.first);
       if (&source == &asking || source.commented || source.in_loop) return false;
       if (need.contains(&source)) continue;
       if (source.object) {
         need.insert(&source);
-        if (source.model && source.model->feedthrough() && !self(self, source, asking, need)) return false;
+        if (source.model) {
+          bool any = false;
+          for (std::size_t i = 0; i < source.def.inputs.size(); ++i) any = any || source.model->feedthrough_from(i);
+          if (any && !self(self, source, asking, need, true)) return false;
+        }
       } else if (source.block &&
                  (source.constant || std::ranges::find(continuous_nodes_, &source) != continuous_nodes_.end())) {
         need.insert(&source);

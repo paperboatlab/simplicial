@@ -676,11 +676,30 @@ int32_t pb_system_f(int32_t system, double t, const double* x, const double* u, 
 int32_t pb_system_g(int32_t system, double t, const double* x, const double* u, double* y) {
   return guarded([&] {
     const System& s = system_of(system);
-    // as a run gives them: the inputs only with feedthrough
+    // as a run gives them: only inputs with feedthrough_from()
     if (s.numeric) {  // into y (#258)
       const auto xs = numbers_of_state(s, x);
-      const std::vector<double> zeros(s.numeric->feedthrough() ? 0 : s.inputs.size(), 0.0);
-      const auto us = s.numeric->feedthrough() ? numbers_in(s, u) : std::span<const double>(zeros);
+      const std::size_t n = s.inputs.size();
+      bool any = false, all = true;
+      for (std::size_t i = 0; i < n; ++i) {
+        const bool on = s.numeric->feedthrough_from(i);
+        any = any || on;
+        all = all && on;
+      }
+      std::vector<double> filtered;
+      std::span<const double> us;
+      if (!any) {
+        filtered.assign(n, 0.0);
+        us = filtered;
+      } else if (all) {
+        us = numbers_in(s, u);
+      } else {
+        const auto in = numbers_in(s, u);
+        filtered.assign(n, 0.0);
+        for (std::size_t i = 0; i < n; ++i)
+          if (s.numeric->feedthrough_from(i)) filtered[i] = in[i];
+        us = filtered;
+      }
       if (!s.outputs.empty()) require(y, "y");
       std::fill_n(y, s.outputs.size(), 0.0);
       s.numeric->outputs_into(t, xs, us, {y, s.outputs.size()});
@@ -697,7 +716,23 @@ int32_t pb_system_g(int32_t system, double t, const double* x, const double* u, 
     };
     const auto xs = state_of(s, x);
     const At at(*s.model, xs);
-    const auto out = s.model->outputs(t, xs, s.model->feedthrough() ? inputs_of(s, u) : tk::Values{});
+    const std::size_t n = s.inputs.size();
+    bool any = false, all = true;
+    for (std::size_t i = 0; i < n; ++i) {
+      const bool on = s.model->feedthrough_from(i);
+      any = any || on;
+      all = all && on;
+    }
+    tk::Values in;
+    if (all && n > 0) {
+      in = inputs_of(s, u);
+    } else if (any) {
+      const auto full = inputs_of(s, u);
+      for (std::size_t i = 0; i < n; ++i)
+        if (s.model->feedthrough_from(i))
+          if (const auto it = full.find(s.inputs[i].id); it != full.end()) in[s.inputs[i].id] = it->second;
+    }
+    const auto out = s.model->outputs(t, xs, in);
     write_outputs(s.outputs, out, y);
     return PB_OK;
   });
