@@ -18,6 +18,8 @@ class RateTransition final : public NumericBlock {  // input u, output y
  public:
   RateTransition(bool delay, double initial) : delay_(delay), y_(initial) {}
   bool feedthrough() const override { return !delay_; }
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 1; }
   void outputs_into(std::span<double> out) const override { out[0] = y_; }
   // at its hits (the run holds its output between): hold gives its input now; delay takes it after the pass, so
   // what it gives at a hit is what it took at the previous one

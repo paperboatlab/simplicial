@@ -18,6 +18,7 @@ add_executable(paperboat_core_tests
   station_test.cpp
   moved_blocks_test.cpp
   events_test.cpp
+  chatter_test.cpp
   monitor_test.cpp
   variables_test.cpp
   connection_test.cpp
@@ -46,7 +47,7 @@ add_executable(paperboat_core_tests
   every_block_test.cpp
   pid_flows_test.cpp
   pid_external_gains_test.cpp
-  join_test.cpp
+  station_pins_test.cpp
 )
 target_link_libraries(paperboat_core_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
 target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data" BOOST_MATH_STANDALONE=1)
@@ -93,6 +94,14 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
       PRIVATE PAPERBOAT_CXX="${CMAKE_CXX_COMPILER}" PAPERBOAT_AR="${CMAKE_AR}" PINS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
               PAPERBOAT_PROGRAM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../codegen/program")
   endif()
+endif()
+# The programs without sandbox_guard.cpp give a run made directly folders of its own. WebAssembly's reach no host.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  foreach(program paperboat_core_tests paperboat_codegen_tests paperboat_pins_tests paperboat_plugin_module_tests)
+    if(TARGET ${program})
+      target_sources(${program} PRIVATE own_folders.cpp)
+    endif()
+  endforeach()
 endif()
 if(PAPERBOAT_CORE_ONLY)
   if(TARGET paperboat_codegen_tests)
@@ -222,6 +231,7 @@ target_link_libraries(paperboat_tests
           tomlplusplus::tomlplusplus Catch2::Catch2WithMain paperboat_warnings)
 # server_test's sockets: ixwebsocket's headers only, its code is core's (linking it again doubled its globals)
 target_include_directories(paperboat_tests PRIVATE $<TARGET_PROPERTY:ixwebsocket,INTERFACE_INCLUDE_DIRECTORIES>)
+target_link_libraries(paperboat_tests PRIVATE paperboat::session)  # what_runs.hpp
 # The scratchpad is a standalone-engine target (engine/CMakeLists.txt); test it where it exists.
 if(TARGET paperboat_scratchpad)
   target_sources(paperboat_tests PRIVATE scratchpad_test.cpp)
@@ -239,7 +249,8 @@ if(TARGET paperboat_toolkit_opencv)
 endif()
 target_compile_definitions(paperboat_tests
   PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data" PAPERBOAT_BENCH_RESULTS="${CMAKE_CURRENT_SOURCE_DIR}/../bench/results"
-          SIMPLICIAL_SANDBOX="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/sandbox.sh")
+          SIMPLICIAL_SANDBOX="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/sandbox.sh"
+          PAPERBOAT_STAND_IN_STATION="${CMAKE_CURRENT_SOURCE_DIR}/stand_in_station.py")
 # The e2e tests' solver station (web/e2e): a spring Model on a Scope, the rig's.
 add_executable(paperboat_solver_station solver-station/main.cpp)
 target_link_libraries(paperboat_solver_station PRIVATE paperboat::toolkit paperboat::core paperboat_warnings)
@@ -338,7 +349,7 @@ endif()
 # (the WebAssembly build's, in PAPERBOAT_TEST_WASM_PLUGINS), against the same toolkit compiled in natively under another
 # name. Its cases skip without Wasmtime (PAPERBOAT_WASMTIME) or without the module (scripts/test_wasm_plugins.sh has both).
 set(PAPERBOAT_TEST_WASM_PLUGINS "" CACHE PATH "A folder with abitest.plugin.wasm, for paperboat_wasm_plugin_tests")
-add_executable(paperboat_wasm_plugin_tests wasm_plugin_test.cpp plugins/abi_native.cpp)
+add_executable(paperboat_wasm_plugin_tests wasm_plugin_test.cpp plugins/abi_native.cpp own_folders.cpp)
 target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_TEST_WASM_PLUGINS="${PAPERBOAT_TEST_WASM_PLUGINS}")
 target_link_libraries(paperboat_wasm_plugin_tests PRIVATE paperboat::core paperboat::codegen paperboat::pbr tomlplusplus::tomlplusplus Catch2::Catch2WithMain paperboat_warnings)
 if(PAPERBOAT_WASMTIME)  # the hostile modules' cases build their WAT with Wasmtime's wat2wasm
@@ -373,3 +384,16 @@ add_test(NAME sdk_station_values_deprecation
   COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/deprecation-station
           -DCXX=${CMAKE_CXX_COMPILER} "-DGENERATOR=${CMAKE_GENERATOR}" -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCONFIG=$<CONFIG>
           -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_deprecation_test.cmake)
+
+# The tests that run a station are no Catch2 program, so nothing of theirs can move folders: ctest gives them their own,
+# or a run outside a sandbox would use yours. The runtime folder is a short one: a socket's path has about 100 characters.
+string(MD5 _pb_own "${CMAKE_BINARY_DIR}")
+string(SUBSTRING "${_pb_own}" 0 8 _pb_own)
+set(_pb_home "${CMAKE_CURRENT_BINARY_DIR}/own-folders")
+foreach(test IN ITEMS module_station_runs_natively sdk_new_station)
+  if(TEST ${test})
+    set_tests_properties(${test} PROPERTIES ENVIRONMENT
+      "HOME=${_pb_home}/home;PAPERBOAT_HOME=${_pb_home}/paperboat;PAPERBOAT_RUNTIME_DIR=/tmp/pb-ctest-${_pb_own}/paperboat;XDG_RUNTIME_DIR=/tmp/pb-ctest-${_pb_own}")
+  endif()
+endforeach()
+

@@ -135,7 +135,7 @@ jobs:
   index-entry:
     needs: [tarball, macos-arm]
     uses: paperboatlab/paperboat/.github/workflows/app-index-entry.yml@2a114776efa89c5c43860c27492f8be2f4a5b529
-    with: { requires: ">=0.20.0" }  # the Paperboat this app installs on
+    with: { requires: ">=0.21.0" }  # the Paperboat this app installs on
 
   # the release as a user installs it, with the newest paperboat and apps: nothing is published until its journeys
   # pass (paperboat journeys/), so a failure stops the release here

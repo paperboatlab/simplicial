@@ -205,3 +205,34 @@ test("a pin set in a subsystem's settings is picked from the board's list, on it
   await a.locator('.mask-dialog [aria-label="lamp default"]', { hasText: "D2" }).waitFor();
   assert.deepEqual(errors, []);
 });
+
+test("a block on a pin that another has says so on its plate and its card", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const twice = {
+    ...seed,
+    flow: {
+      nodes: [
+        { id: "a", type: "pin-level", params: { pin: "D2" }, pos: [0, 0] },
+        { id: "b", type: "pin-level", params: { pin: "D2" }, pos: [260, 0] },
+      ],
+      edges: [],
+    },
+  } satisfies StationFlow;
+  const { a, errors } = await opened(t, twice, [board]);
+  const said = "D2 is already used by Level on a pin";
+  const plate = node(a, "b").locator(".compact-block.problem .plate-problem");
+  await plate.waitFor();
+  assert.equal(await plate.textContent(), said);
+  assert.equal(await node(a, "a").locator(".plate-problem").textContent(), said, "neither had the pin first");
+  await node(a, "b").locator(".plate").first().dblclick();
+  await node(a, "b").getByRole("button", { name: "Unfold" }).click();
+  const card = node(a, "b").locator(".block.problem .block-problem");
+  assert.equal(await card.textContent(), said);
+  await node(a, "b").locator('[aria-label="pin"]').click();
+  await a.locator('[role="menu"] .menu-item', { hasText: "D3" }).click();
+  await card.waitFor({ state: "detached" });
+  assert.equal(await a.locator(".pg-flow .problem").count(), 0);
+  assert.deepEqual(errors, []);
+});

@@ -13,6 +13,9 @@ set_target_properties(paperboat_board_line PROPERTIES EXPORT_NAME board_line)
 if(TARGET paperboat_warnings)  # in the engine's own build
   target_link_libraries(paperboat_board_line PRIVATE paperboat_warnings)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_sources(paperboat_board_line PRIVATE ${boards}/src/serial_speed_linux.cpp)
+endif()
 if(APPLE)
   target_link_libraries(paperboat_board_line PRIVATE "-framework CoreFoundation" "-framework IOKit")  # find_boards
 endif()

@@ -322,6 +322,9 @@ std::string Server::start() {
   rb.executable = "";
   rb.ws_url = "ws://localhost:" + std::to_string(state_->port);
   rb.started_at = 0;
+  // a page server's scratchpad says whose it is (StationManager::start_scratchpad)
+  if (const char* page = std::getenv("PAPERBOAT_PAGE_PORT"); page && info.engine == "scratchpad")
+    rb.page_port = std::atoi(page);
   StationManager::register_running_station(rb);
   // a toolkit installed, updated or removed anywhere: each page hears it and offers a restart (paperboat#258)
   state_->packages =
@@ -329,7 +332,7 @@ std::string Server::start() {
                                      [s = state_.get()](const json& event) { s->engine_event(event); });
 
   set_restart_handler([this] {
-    StationManager::unregister_own_station(state_->port);
+    StationManager::unregister_running_station(state_->port);
     state_->server.stop();
     state_->shared.clear();
     state_->wait_ended();  // each run's record and results finished before the process goes
@@ -339,7 +342,7 @@ std::string Server::start() {
 }
 
 void Server::stop() {
-  StationManager::unregister_own_station(state_->port);
+  StationManager::unregister_running_station(state_->port);
   state_->packages.reset();
   set_restart_handler(nullptr);
   state_->server.stop();

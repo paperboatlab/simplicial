@@ -33,17 +33,19 @@ export const Latest = createContext<(block: string) => unknown>(() => undefined)
 /** Where the open flow is saved: From series reads its file from there. null for one not saved in a hub or folder. */
 export const SavedAt = createContext<FlowPlace | null>(null);
 
-/** What the pin settings list (pins.ts): the board the flow runs on, the pins its blocks hold, their types, and which of
- *  a subsystem's settings are pins (`groupPins`). */
+/** What the pin settings list (pins.ts): the board the flow runs on, the pins its blocks hold, their types, which of
+ *  a subsystem's settings are pins (`groupPins`), and what is said of a block on a pin that another has (`takenPins`). */
 export const Pins = createContext<{
   board?: TargetDef;
   held: readonly Held[];
   types: ReadonlySet<string>;
   groups: Readonly<Record<string, PinList>>;
+  taken: ReadonlyMap<string, string>;
 }>({
   held: [],
   types: new Set(),
   groups: {},
+  taken: new Map(),
 });
 
 /** Why the flow can't be edited now (a run is in progress); "" while it can. */

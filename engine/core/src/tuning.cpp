@@ -374,10 +374,13 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
     const auto make_objects = [&] {
       if (objects.empty()) objects = make_station(toolkit::resolve_station(station, catalog, vars), catalog);
     };
-    // A loop may close through the station behind the flow's pins: the wires of that are followed too.
-    if (std::ranges::any_of(graph.at("nodes"), [&](const json& n) { return pin_block_of(n, catalog).has_value(); })) {
+    // A loop may close through a station's pins: the wires of that are followed too.
+    if (std::ranges::any_of(graph.at("nodes"), [&](const json& n) {
+          const auto* entry = catalog.find(n.value("type", ""));
+          return (entry && entry->linked) || pin_block_of(n, catalog).has_value();
+        })) {
       make_objects();
-      if (auto joined = join_pins(graph, catalog, objects)) graph = std::move(joined->graph);
+      if (auto joined = with_pin_blocks(graph, catalog, objects)) graph = std::move(*joined);
     }
     const Prepare prepare = [&](const json& part) {
       const bool of_station = std::ranges::any_of(part.at("nodes"), [&](const json& n) {

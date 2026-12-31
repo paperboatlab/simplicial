@@ -257,6 +257,22 @@ bool StationManager::port_free(int port) {
   return bound && !is_port_listening(port);
 }
 
+int StationManager::any_free_port() {
+  net_init();
+  sock_t sock = socket(AF_INET, SOCK_STREAM, 0);
+  if (sock == kNoSock) return 0;
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  socklen_t size = sizeof(addr);
+  int port = 0;
+  if (bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0 &&
+      getsockname(sock, reinterpret_cast<sockaddr*>(&addr), &size) == 0)
+    port = ntohs(addr.sin_port);
+  close_sock(sock);
+  return port;
+}
+
 int StationManager::find_free_port(int start_port, int end_port) {
   net_init();
   const auto starting = list_starting_stations();  // a start on its way has its port, though nothing listens on it yet

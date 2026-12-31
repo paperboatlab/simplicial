@@ -29,9 +29,8 @@ struct RunningStation {
   std::string executable;
   std::string ws_url;
   int64_t started_at = 0;
-  // A page's server, not a station (serve_files): Julix finds it by its record to share its variables; no station
-  // list has it.
-  bool page = false;
+  // A scratchpad's: the page server it was started for, whose station list alone has it. 0: nobody's.
+  int page_port = 0;
 };
 
 // Why a start nobody asked for is refused: the station waits for a person (by_itself.cpp). A start record with it
@@ -93,8 +92,8 @@ struct StationRunOptions {
   std::string results = "";  // --results <file>: a headless run's results file there (simplicial#465)
   std::string command = "";  // the command line, as the record names it
   bool by_itself = false;  // nobody asked for this start (a flow was opened): see starts_by_itself
-  // A package's station that a newer export has taken the place of (superseded) ends once nothing has been connected to
-  // it for this long: more than a page takes to load again, and than a run goes on with nobody there (SharedRuns)
+  // A station that a newer one has taken the place of (superseded) ends once nothing has been connected to it for this
+  // long: more than a page takes to load again, and than a run goes on with nobody there (SharedRuns)
   std::chrono::milliseconds unused = std::chrono::minutes(1);
 };
 
@@ -194,27 +193,34 @@ class StationManager {
   /** Stops a user unit only when its main process is `ours` (a record of ours names it); false otherwise. */
   static bool stop_user_service(const std::string& unit_name, int ours);
 
-  // Runtime registry (<runtime dir>/station-<port>.json): paperboat's runtime dir, paperboatd's
-  // (platform::runtime_dir()), so a Paperboat with a runtime dir of its own sees only its stations
+  // What runs (paperboat/docs/control.md, "What runs"): the stations are entries of paperboatd's list, of its runtime
+  // dir (platform::runtime_dir()), so a Paperboat with a runtime dir of its own sees only its stations. Each is held by
+  // a process that lives as long as what it names, so it goes with it, however that ends: nothing is written to disk.
   static std::filesystem::path runtime_dir();
-  static std::filesystem::path runtime_record_path(int port);
   static void register_running_station(const RunningStation& station);
+  // Only what this process said: what a station does as it ends, also one that never got its port
   static void unregister_running_station(int port);
-  // The same, only for a record this process wrote: what a station does as it ends, also one that never got its port
-  static void unregister_own_station(int port);
   static std::vector<RunningStation> list_running_stations();
-  static bool page_server_running();  // one with a record (RunningStation::page), so not one that has taken its away
-  // Stations being started (runtime_dir()/starting-<pid>.json), dead or stale ones pruned: a record
-  // whose process is gone, or a failed one older than a minute.
-  static std::filesystem::path start_record_path(int pid);
+  // Stations being started, and ones that failed a moment ago; one entry for a port, a later start's.
   static void write_start_record(StartingStation& station);  // stamps updated_at_ms
   // The record of a start just launched as `station.pid`, so its port and package are taken before that process has
-  // written anything: it writes over this one, and one it already wrote stays.
+  // said anything: it is nothing once that process has said its own.
   static void claim_start_record(StartingStation& station);
   // A Python or Julia host reports its runtime lifecycle through the same status record the page polls.
   static bool update_start_stage(int port, std::string_view stage, int pid);
   static void remove_start_record(int pid);
   static std::vector<StartingStation> list_starting_stations();
+  // Whether the station on `port` was started after `ms` (a start's started_at_ms).
+  static bool started_after(int port, int64_t ms);
+  // Why the Paperboat here can't keep what runs (an older one), or "" (also where there is none): nothing is started
+  // that couldn't be ended.
+  static std::string cant_hold();
+  // This page server's session in the list, held while it lives. `idle`: its last window left a while ago and it is one
+  // a person started, which stays; called on the list's thread.
+  static void hold_session(int port, const std::filesystem::path& folder, std::function<void()> idle);
+  static void session_windows(int count);
+  // The processes of the stations this session started.
+  static std::vector<int> session_processes();
   // Whether the station of a later start is up from another export at the same path: every window that opens the package
   // is given that one, never this one again (#657).
   static bool superseded(const StartingStation& start);
@@ -232,6 +238,18 @@ class StationManager {
   // with a multi-config generator, .exe on Windows), or the sibling prebuilt binary next to the
   // running executable in an installed prefix; empty when neither exists.
   static std::filesystem::path scratchpad_binary(const std::filesystem::path& root);
+  struct Scratchpad {
+    int port = 0;
+    int pid = 0;
+  };
+  // Starts the scratchpad, on `port` or, where that is 0, on a free one, and waits until it listens. A page server's
+  // (`page_port`) takes the port its last one had while that is free, so that an address holding it stays good across a
+  // restart. {} when none was started: PAPERBOAT_NO_SCRATCHPAD, no scratchpad here, or `port` is taken.
+  static Scratchpad start_scratchpad(int port, int page_port = 0);
+  // Ends it, and takes its record away.
+  static void stop_scratchpad(const Scratchpad& pad);
+  // This process serves the page of `port`: another page server's scratchpad is none of its stations.
+  static void serving_page(int port);
 
   // Paperboat's station host (paperboat#301), which runs a C++ station from its module: $PAPERBOAT_STATION, else
   // paperboat-station on the PATH, else beside the paperboat CLI ($PAPERBOAT_BIN); empty when there is none.
@@ -332,6 +350,8 @@ class StationManager {
   static int find_free_port(int start_port = 18765, int end_port = 18999);
   // Nothing has `port` now: it can be bound and nothing listens on it.
   static bool port_free(int port);
+  // A port of this computer the system gives, with nothing on it now; 0 when there is none.
+  static int any_free_port();
   // Optional toolkit packages compiled into this binary (opencv, optimization): the CLI sets
   // this before check_station, so a descriptor that imports one is validated statically.
   static void set_registry_extension(std::function<void(toolkit::Registry&)> extension);

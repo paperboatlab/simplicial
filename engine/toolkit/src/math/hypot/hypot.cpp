@@ -18,7 +18,8 @@ void add_hypot(Registry& registry) {
                                 return std::make_unique<NumericStateless>(
                                     [](const Context&, std::span<const double> in, std::span<double> out) {
                                       out[0] = std::hypot(in[0], in[1]);  // a, b (unwired: 0)
-                                    });
+                                    },
+                                    0, NumericStateless::Crossings{}, 2);
                               },
                               "Computes the Euclidean distance hypot(a, b) = sqrt(a*a + b*b).",
                               {.compact = true, .glyph = "hypot"}),

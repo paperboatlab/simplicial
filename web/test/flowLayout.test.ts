@@ -151,6 +151,31 @@ test("a port a person moved stays, and a turned block's sides are its own", () =
   assert.deepEqual(data(next, "error").ports, { left: ["a"], top: ["b"], right: ["out"] });
 });
 
+test("a Note is told to Arrange as a note, and stays on its side of the flow; a block without ports is not a note", () => {
+  const nodes = [
+    block("set", [], ["out"], { x: 0, y: 0 }),
+    block("motor", ["in"], ["out"], { x: 300, y: 400 }),
+    block("note", [], [], { x: 0, y: -100 }, { type: "comment", params: { text: "Why" } }),
+    block("told", [], [], { x: 300, y: 600 }, { type: "comment", params: { text: { var: "why" } } }),
+    block("view", [], [], { x: 0, y: 500 }, { type: "view3d" }),
+  ];
+  const edges = wires("set.out>motor.in");
+  assert.deepEqual(
+    read(nodes, edges).blocks.map((b) => [b.id, b.note ?? false]),
+    [
+      ["set", false],
+      ["motor", false],
+      ["note", true],
+      ["told", false],
+      ["view", false],
+    ],
+  );
+  const next = press(nodes, edges);
+  const top = Math.min(...next.filter((n) => n.id === "set" || n.id === "motor").map((n) => n.position.y));
+  assert.ok(by(next, "note").position.y + 77 <= top - 32, "a row gap over the flow");
+  assert.equal(press(next, edges), next);
+});
+
 test("a frame's blocks are placed in it, under its head, and it stays as wide as its name needs", () => {
   const inside = { parentId: "frame" };
   const nodes = [

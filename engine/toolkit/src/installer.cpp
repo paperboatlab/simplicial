@@ -253,6 +253,28 @@ fs::path toolkit_folder(const fs::path& source, std::string_view name) {
   return {};
 }
 
+// The oldest Simplicial a toolkit's own manifest asks for, `engine = "0.17.0"` (#164): why this one doesn't take the
+// toolkit, naming both versions; empty when it does, as for a manifest that asks for none. One that isn't TOML is
+// said where it is read.
+std::string engine_refusal(std::string_view name, const fs::path& manifest) {
+  std::string asked;
+  try {
+    const toml::table doc = toml::parse_file(manifest.string());
+    const toml::node* node = doc.get("engine");
+    if (!node) return {};
+    asked = node->value<std::string>().value_or(std::string{});
+  } catch (const toml::parse_error&) {
+    return {};
+  }
+  const std::string quoted = "toolkit \"" + std::string(name) + "\" was not installed: ";
+  const auto oldest = parse_version(asked);
+  if (!oldest) return quoted + "its toolkit.toml has an `engine` that isn't a version, like engine = \"0.17.0\"";
+  if (*parse_version(PAPERBOAT_SDK_VERSION) >= *oldest) return {};
+  return quoted + "it needs Simplicial " + oldest->str() +
+         " or newer, and this is " PAPERBOAT_SDK_VERSION
+         ". Update Simplicial with `paperboat app update simplicial`, then install it again";
+}
+
 // A board's package may be its board alone, the targets and the library they name: no block, so no C++ to compile.
 bool board_only(const fs::path& toolkit_dir) {
   std::error_code ec;
@@ -1537,6 +1559,12 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
     return {false, "\"" + entry.name + "\" links outside itself (" + out +
                        "), so it was not installed: it links outside its folder"};
   }
+  if (const fs::path dir = toolkit_folder(stage_dir, entry.name); !dir.empty()) {
+    if (auto why = engine_refusal(entry.name, dir / "toolkit.toml"); !why.empty()) {
+      fs::remove_all(stage_dir, ec);
+      return {false, std::move(why)};
+    }
+  }
   const fs::path prev_backup = toolkits_dir(root) / ".toolkit-cache" / ("prev-" + entry.name);
   fs::remove_all(prev_backup, ec);
   if (fs::exists(target_dir)) {
@@ -1843,6 +1871,13 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
   }
   const ToolkitEntry* entry = find_entry(entries, name);
   if (entry->builtin) return {false, "cannot install built-in toolkit"};
+  // From a folder, a toolkit that asks for a newer Simplicial is refused before anything is written; a clone is asked
+  // once it is here (install_files).
+  std::error_code fec;
+  if (const fs::path dir = fs::is_directory(fs::path(source), fec) ? toolkit_folder(source, name) : fs::path{};
+      !dir.empty()) {
+    if (auto too_old = engine_refusal(name, dir / "toolkit.toml"); !too_old.empty()) return {false, std::move(too_old)};
+  }
   // A checkout compiles toolkits into its engine; an installed paperboat builds each as a plugin (pb#354).
   const bool checkout = toolkits_dir(root) == root / "engine" / "toolkit";
 #ifdef _WIN32

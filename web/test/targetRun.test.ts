@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Graph, TargetDef } from "../src/protocol.ts";
 import type { TargetState } from "../src/target.ts";
-import { HOSTS, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
+import { HOSTS, HOSTS_EMULATED, missingWell, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
 
 const rover = { id: "rover/mk2", short: "Mk2" } as TargetDef;
 const stands = (more: Partial<TargetState> = {}): TargetState => ({
@@ -46,6 +46,36 @@ test("the well says how the board stands", () => {
   });
 });
 
+test("with no board plugged in, Run offers the board's emulator, and Upload says what it did", () => {
+  const emulated = { ...rover, emulator: true };
+  const offer = "Plug in the Mk2, or choose Emulated Mk2 in Run settings";
+  const out = wellOf(emulated, stands({ plugged: false, ports: [] }), false);
+  assert.deepEqual([out.why, out.runWhy], ["No Mk2 is plugged in", offer]);
+  assert.equal(wellOf(emulated, stands({ plugged: false, ports: [], uploaded: 1 }), false).runWhy, offer);
+  // no offer where there is none to take, or something else is to be done first
+  const chip = [{ port: "/dev/ttyUSB0", name: "USB serial", board: false }];
+  const command = { why: "unplugged" as const, text: "A program has taken the chip", command: "sudo true" };
+  for (const none of [
+    wellOf(rover, stands({ plugged: false, ports: [] }), false), // no emulator
+    wellOf(emulated, stands({ ports: [] }), false), // plugged in
+    wellOf(emulated, stands({ plugged: false, ports: chip }), false), // a copy, maybe: its port is to be chosen
+    wellOf(emulated, stands({ plugged: false, ports: [], refused: command }), false),
+    wellOf(emulated, stands({ plugged: false, ports: [] }), true), // a guest's Run is the host's
+    wellOf(emulated, stands({ plugged: false, ports: [] }), false, true), // emulated already
+    wellOf(emulated, null, false),
+  ])
+    assert.equal(none.runWhy, undefined);
+});
+
+test("a board the station hasn't got greys the keys with what is said of it", () => {
+  assert.deepEqual(missingWell("No such board"), {
+    state: "away",
+    says: "Not installed",
+    busy: false,
+    why: "No such board",
+  });
+});
+
 test("a program left running: when it was, with the board out too", () => {
   const at = new Date(2026, 11, 28, 20, 31).getTime() / 1000;
   assert.equal(wellOf(rover, stands({ uploaded: at }), false).says, "Uploaded 20:31");
@@ -80,6 +110,8 @@ test("a guest sees the board and can't use it", () => {
   const w = wellOf(rover, stands(), true);
   assert.deepEqual([w.state, w.says, w.why], ["ready", "Ready", HOSTS]);
   assert.equal(wellOf(rover, stands({ plugged: false }), true).why, HOSTS);
+  // an emulated board is plugged into nothing, and is still the host's
+  assert.equal(wellOf(rover, stands(), true, true).why, HOSTS_EMULATED);
 });
 
 test("the program's key: the blocks, settings, wires, variables and steps, not where the blocks stand", () => {

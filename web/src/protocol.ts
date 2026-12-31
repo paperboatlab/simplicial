@@ -24,6 +24,8 @@ export type PortDef = {
   if?: string;
   /** A signal port that carries a matrix. It doesn't join a number's input. Absent: false. */
   matrix?: boolean;
+  /** A station's port that is a pin of its board, the port's id the pin (D9): what the pin does. An input the board drives: pwm_out (a share, 0 to 1) or digital_out (on above a half). An output the board reads: analog_in (0 to 1), digital_in (0 or 1) or pullup_in (with the pull-up: the model gives the level, and the flow 1 where the pin is low). Absent: no pin. */
+  pin?: "pwm_out" | "digital_out" | "analog_in" | "digital_in" | "pullup_in";
   /** A port that counts only in a simulation; a block with one is a block for hardware. An input takes what stands in for the pin on this computer (a model's signal): on a board it takes nothing, and blocks that only feed it are left out of the program. An output gives a model what goes to the pin. Absent: false. */
   stand_in?: boolean;
 };
@@ -696,7 +698,7 @@ export type RunSettings = {
   keep?: boolean;
   /** With `on`: the board's emulator runs the program in the board's place, on this computer. Nothing is sent, so there is no upload, and it has no real pins (`behind`). */
   emulated?: boolean;
-  /** What is behind the pins, for a flow with pin blocks on a station whose inputs and outputs are called like pins (D9, A0): absent, the station, a model of what they are wired to (a board's program then runs with it behind its pins, which stay off); real, a board's own pins. This computer has no real pins: real is refused there. A flow without a pin block, or a station without such ports, takes no notice of it. */
+  /** What is behind the pins, where a station's ports say which pins they are (D9, A0) and the flow has a pin block or the station's block: absent, the station, a model of what they are wired to (a board's program then runs with it behind its pins, which stay off); real, a board's own pins. This computer has no real pins: real is refused there. Elsewhere it is taken no notice of. */
   behind?: "real";
   /** The run's solver options (#196); each left out keeps the station's. */
   solver_options?: {

@@ -5,7 +5,18 @@ import { test } from "node:test";
 import { initial, reduce } from "../src/engine.ts";
 import type { TargetDef } from "../src/protocol.ts";
 import { solverOf, varies } from "../src/runSettings.ts";
-import { kilobytes, nextTarget, portChoices, seconds, stepRefusal, stepSays, type TargetState } from "../src/target.ts";
+import {
+  emulatedState,
+  inSentences,
+  kilobytes,
+  missingBoard,
+  nextTarget,
+  portChoices,
+  seconds,
+  stepRefusal,
+  stepSays,
+  type TargetState,
+} from "../src/target.ts";
 
 const rover: TargetDef = {
   id: "rover/mk2",
@@ -96,6 +107,55 @@ test("on a board a solver whose steps vary gives way to one with fixed steps, fo
     ["rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida"].filter((s) => varies(s as "rk4")),
     ["rk45", "cvode", "ida"],
   );
+});
+
+test("an emulated board is called so, and nothing of a real one's port is its", () => {
+  assert.equal(inSentences(rover, true).short, "emulated Mk2");
+  assert.equal(inSentences(rover, undefined), rover);
+  assert.equal(
+    stepRefusal(rover, 0.5, true),
+    "A run's step has to be shorter than 500 ms",
+    "there is no upload to take it",
+  );
+  assert.equal(emulatedState(null), null);
+  // what the station says of the real board, asked after: not there, or there with a program left on it
+  const out = state({ plugged: false, refused: { why: "unplugged", text: "No Mk2 is found" } });
+  assert.deepEqual(emulatedState(out), state({ ports: [] }));
+  const left = state({ port: "/dev/ttyACM0", uploaded: 7, refused: { why: "rights", text: "No access" } });
+  assert.deepEqual(emulatedState(left), state({ ports: [] }));
+  // what the run itself met stays said
+  const met = { why: "stopped" as const, text: "the emulated Mk2 stopped: see the Console" };
+  assert.deepEqual(emulatedState(state({ refused: met, late: 2 })), state({ ports: [], refused: met, late: 2 }));
+});
+
+test("a run on an emulated board is known by the board being there on no port", () => {
+  const started = (board: Partial<TargetState>) =>
+    reduce(reduce(initial, state({ state: "sending", ...board })), {
+      type: "run.started",
+      run: "1",
+      duration: 1,
+    }).run;
+  assert.deepEqual([started({})?.board, started({})?.emulated], ["rover/mk2", true]);
+  assert.equal(started({ port: "/dev/ttyACM0" })?.emulated, undefined);
+  assert.equal(started({ plugged: false })?.emulated, undefined);
+  assert.equal(started({ state: "ready" })?.board, undefined, "this computer's run");
+});
+
+test("a board the flow names and the station hasn't is said by name, with what installs it", () => {
+  assert.deepEqual(missingBoard("rover/mk2", null), { text: "This station has no board mk2 of the package rover" });
+  const need = { kind: "toolkit" as const, name: "rover", range: "", have: null, from: null, install: null };
+  const install = { package: "rover", version: "1.2.0", update: false };
+  assert.deepEqual(missingBoard("rover/mk2", { ...need, state: "missing", install }), {
+    text: "The board mk2 is in the package rover, which isn't installed",
+    command: "paperboat package install rover",
+  });
+  assert.deepEqual(missingBoard("rover/mk2", { ...need, state: "unlicensed", why: "it needs a licence" }), {
+    text: "The board mk2 is in the package rover, which isn't available to you: it needs a licence",
+  });
+  // the package is there, and names its board otherwise now
+  assert.deepEqual(missingBoard("rover/mk2", { ...need, state: "ok", have: "2.0.0" }), {
+    text: "The package rover is installed, but this station has no board mk2",
+  });
 });
 
 test("the page keeps the boards the station lists and how the watched one stands", () => {

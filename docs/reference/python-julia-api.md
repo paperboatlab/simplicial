@@ -166,6 +166,7 @@ A port is a name such as `"pump"`, or a dictionary with these keys:
 | `dimension` | whole number | any | How many elements or coordinates there are, when they need no names. |
 | `broadcast` | true, false | false | For a `"signal"`: it takes a vector as well, and your code gets a list. |
 | `matrix` | true, false | false | For a `"signal"`: it carries a matrix, as a list of its rows. |
+| `pin` | `"pwm_out"`, `"digital_out"`, `"analog_in"`, `"digital_in"`, `"pullup_in"` | none | For a port of an object's block that is a pin of a board: what the pin does. See [[#Objects]]. |
 
 ### Params and properties
 
@@ -202,7 +203,7 @@ When a default says it all, there is a shorter form: `{"low": 0.3, "high": 0.5}`
 
 | `solver` | `"discrete"` | none | For a `"model"` that works in steps: once each clock step, `derivatives` gives the next state. Without it, the [[reference/run-settings#solver\|solver]] of the run integrates the object. |
 
-An object's inputs and outputs may be called like the pins of a board, such as `D9` or `A0`, in any language of station. In a flow with [[reference/blocks/pins/index|pin blocks]], each of them is then joined to the one that is called like its pin, with no wire drawn: an encoder or a distance sensor by the first of its two pins. A wire that the flow has into an input of the object wins. A model that the flow wires to a block's `sim` input makes way for the object, and the run says which pins that is. A `D` or an `A` and a number counts as a pin, and an input with such a name that no block drives is open, and reads -1. So a station with pins calls nothing else that way: a disturbance called `D1` or an area called `A1` would be taken for a pin. Where a [[reference/blocks/pins/digital_in|Digital input]] block reads a pin with `pull_up` on, an open input of that pin reads -2 instead of -1: the board holds the pin high. So take any value below 0 as open. As the output of a digital pin, give the level on it, 1 for high and 0 for low: a closed switch to ground gives 0, and the block with its pull-up on gives 1 for it, as on a board. A flow without a pin block leaves every input and output as it is.
+A station with a board in it says on the ports of an object's block which pins they are, with `pin` in the [[#Ports|port]], and the port's `id` is the pin, such as `D9` or `A0`. An input that the board drives is `"pwm_out"` or `"digital_out"`, and an output that it reads is `"analog_in"`, `"digital_in"` or `"pullup_in"`. In a flow with that block, people wire straight to the pins, and each one does what the [[reference/blocks/pins/index|pin block]] of its kind does: your `"pwm_out"` input gets 0 to 1 and your `"digital_out"` input 0 or 1, and one that nothing drives gets 0. As an `"analog_in"` output give 0 to 1, as a `"digital_in"` one 0 or 1, and as a `"pullup_in"` one the level on the pin, 1 for high and 0 for low: a closed switch to ground gives 0, and the flow gets 1 for it, as on a board.
 
 ## Blocks
 

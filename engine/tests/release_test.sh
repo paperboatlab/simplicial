@@ -36,8 +36,9 @@ port=$((20000 + $$ % 10000))  # below the ephemeral range (32768+), clear of Pap
 (cd "$here/elsewhere" && exec "$here/simplicial/bin/paperboat-scratchpad" --port $port) > "$here/running.log" 2>&1 &
 running=$!
 trap 'kill $running 2>/dev/null' EXIT
-for i in $(seq 200); do [ -f "$here/rt/station-$port.json" ] && break; sleep 0.1; done
-[ -f "$here/rt/station-$port.json" ] || { echo "the running scratchpad didn't start"; cat "$here/running.log"; exit 1; }
+up() { bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" 2> /dev/null; }
+for i in $(seq 200); do up && break; sleep 0.1; done
+up || { echo "the running scratchpad didn't start"; cat "$here/running.log"; exit 1; }
 echo '{"paperboat":1,"station":{"name":"scratchpad"},"flow":{"nodes":[],"edges":[]}}' > "$here/lab/live.psf"
 cd "$here/lab"
 # --port: not 51301, a running Simplicial's own. With no toolkit list from paperboat (`false`), the command says so, and

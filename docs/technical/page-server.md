@@ -170,7 +170,7 @@ What another program writes into the file meanwhile counts as one more step, and
 
 While the file is in the trash, the server answers a step with the status 410 and writes nothing. The windows keep their changes, and send them when the file is back.
 
-`hub/presence` tells who is in the hub and which flow each person has open. A person who isn't heard of for 15 s counts as away, and is taken off the list after two minutes. If the flow of the window that asks has left its place, the answer has `away` too: `{"trash": <id>}` for a flow in the trash, `{"moved": <path>}` for one that came back under another name, and `{"lost": true}` if nobody knows.
+`hub/presence` tells who is in the hub and which flow each person has open. A person who isn't heard of for 15 s counts as away, and is taken off the list after two minutes. If the flow of the window that asks has left its place, the answer has `away` too: `{"trash": <id>}` for a flow in the trash, `{"moved": <path>}` for one that came back under another name, and `{"lost": true}` if nobody knows. `files` is a stamp of the names of the hub's files and folders, another once one comes or goes and the same after a save: a window lists its **Files** again when it changes, so what a run or another program writes there shows by itself.
 
 ### Guests
 

@@ -194,6 +194,8 @@ class Lti : public NumericBlock {
     else if (order_ > 0) y = s_[0];
     return y;
   }
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 1; }
   void outputs_into(std::span<double> out) const override { out[0] = held(); }
 
   // y = D u + C x without advancing x (an algebraic loop's solver). Not for a sampled z block: that needs the step

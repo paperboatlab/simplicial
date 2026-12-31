@@ -42,6 +42,7 @@
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -60,7 +61,7 @@ using Def = nlohmann::ordered_json;
 
 std::string where(const std::string& name, const std::string& field) { return name + ": " + field; }
 
-// A port: "u", or {id, type?, unit?, dimension?, components?}.
+// A port: "u", or {id, type?, unit?, dimension?, components?, broadcast?, matrix?, pin?}.
 tk::PortDef port_from_json(const std::string& at, const Def& item) {
   tk::PortDef port;
   if (item.is_string()) {
@@ -79,6 +80,7 @@ tk::PortDef port_from_json(const std::string& at, const Def& item) {
                                               : tk::VectorComponent{c.value("id", ""), c.value("unit", "")});
   port.broadcast = item.value("broadcast", false);
   port.matrix = item.value("matrix", false);
+  port.pin = item.value("pin", "");
   return port;
 }
 
@@ -437,10 +439,14 @@ int open_control() {
   if (d.empty())
     throw std::runtime_error("paperboatd not found: install Paperboat (the paperboat-cli package) or set PAPERBOATD");
   fs::create_directories(sock.parent_path());
-  if (const pid_t pid = fork(); pid == 0) {
+  // made before the fork: the child of a program with threads may not allocate (a lock another thread held stays held)
+  const std::string log = (sock.parent_path() / "paperboatd.log").string();
+  const pid_t pid = fork();
+  if (pid == 0) {
     setsid();
-    const std::string log = (sock.parent_path() / "paperboatd.log").string();
-    const int out = ::open(log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
+    int out = ::open(log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
+    // never the caller's: paperboatd outlives it, and whoever reads the caller's output would wait for paperboatd
+    if (out < 0) out = ::open("/dev/null", O_WRONLY);
     const int in = ::open("/dev/null", O_RDONLY);
     if (in >= 0) dup2(in, 0);
     if (out >= 0) dup2(out, 1), dup2(out, 2);
@@ -455,8 +461,10 @@ int open_control() {
   for (int i = 0; i < 200; ++i) {  // up to 20 s: a first start probes podman and docker
     std::this_thread::sleep_for(100ms);
     if (const int fd = connect_unix(sock); fd >= 0) return fd;
+    int status = 0;  // a program that didn't run at all won't come: not waited for
+    if (pid > 0 && ::waitpid(pid, &status, WNOHANG) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 127) break;
   }
-  throw std::runtime_error("paperboatd did not start; see " + (sock.parent_path() / "paperboatd.log").string());
+  throw std::runtime_error("paperboatd did not start; see " + log);
 }
 
 // A start's progress uses its own subscription connection. The lease connection must stay un-subscribed:

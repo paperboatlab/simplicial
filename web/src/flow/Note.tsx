@@ -2,16 +2,10 @@
 // Double-click it, or press Enter on it, and write; Escape leaves the text as it was, Ctrl Enter or a press outside
 // keeps it.
 import { composing, commandKey } from "@paperboatlab/ui";
-import { isRef } from "@paperboatlab/ui/canvas";
 import { useReactFlow, type NodeProps } from "@xyflow/react";
 import { useContext, useRef, useState } from "react";
-import { NOTE } from "./drawn.ts";
 import { Lock } from "./flowContexts.ts";
 import type { BlockNode, Wire } from "./flowModel.ts";
-
-/** Drawn as its text: a Note the station knows. One whose text a variable gives keeps its card, which shows which. */
-export const isNote = ({ def, params, missing }: BlockNode["data"]) =>
-  def.type === NOTE && !missing && !isRef(params.text);
 
 export function Note({ id, data, selected }: NodeProps<BlockNode>) {
   const { updateNodeData } = useReactFlow<BlockNode, Wire>();
@@ -23,7 +17,7 @@ export function Note({ id, data, selected }: NodeProps<BlockNode>) {
   return (
     <div
       ref={paper}
-      className={`flow-note${selected ? " selected" : ""}${data.commented ? " commented" : ""}`}
+      className={`flow-note${selected ? " selected" : ""}${data.commented ? " commented" : ""}${was === null ? "" : " writing"}`}
       role={was === null ? "button" : undefined} // a key to write; while written, only paper around the field
       tabIndex={was === null ? 0 : -1}
       title={[data.comment, lock || "Double-click to write in it"].filter(Boolean).join("\n")}

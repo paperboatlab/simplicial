@@ -39,7 +39,8 @@ import {
 import { isPinParam, pinNote, pinOptions } from "./pins.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasPlate, hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
-import { isNote, Note } from "./Note.tsx";
+import { isNote } from "./drawn.ts";
+import { Note } from "./Note.tsx";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
@@ -247,6 +248,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       name={missing ? def.type : def.label}
       kind={missing && !gone ? "" : def.kind} // a waiting block's kind is not known yet
       state={gone ? "missing" : word}
+      problem={pins.taken.get(id)}
       commented={commented ? (commentMode === "through" ? "through" : "out") : undefined}
       linked={def.linked}
       linkedId={def.linked ? id : undefined}
@@ -308,6 +310,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       selected={!!selected}
       commented={commented}
       word={word}
+      problem={pins.taken.get(id)}
       card={card}
       connectors={connectors}
       live={live}

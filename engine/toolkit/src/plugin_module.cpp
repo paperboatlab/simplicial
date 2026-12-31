@@ -402,6 +402,12 @@ int32_t pb_plugin_make(const uint8_t* in, size_t size) {
     }
     const int32_t handle = g_next++;
     g_result.assign(1, static_cast<char>(i.step ? PB_PLUGIN_STEP : i.numeric ? PB_PLUGIN_NUMERIC : PB_PLUGIN_BLOCK));
+    if (i.numeric) {  // what it reads and writes by place, so the host refuses fewer ports where it sets them (#328)
+      wire::Writer w;
+      w.u32(static_cast<uint32_t>(i.numeric->inputs_read()));
+      w.u32(static_cast<uint32_t>(i.numeric->outputs_written()));
+      g_result += w.bytes();
+    }
     instances().emplace(handle, std::move(i));
     return handle;
   });

@@ -81,7 +81,16 @@ import {
   type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { BoardPanel } from "./board/BoardPanel.tsx";
 import { dropBrowserLayout, openingLayout, useBoardLayout } from "./board/boardLayout.ts";
 import { boardPicture } from "./board/boardPicture.ts";
@@ -131,9 +140,8 @@ import {
   remember,
   sameRunningStation,
   connectedSharedScratchpad,
-  SCRATCHPAD_PORT,
-  scratchpadTaken,
   stationPortOf,
+  stationUrl,
   type Found,
 } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
@@ -144,7 +152,7 @@ import { SavedAt } from "./flow/flowContexts.ts";
 import { FlowPanel } from "./flow/FlowPanel.tsx";
 import { selectOnly, shownLevel } from "./flow/pickBlock.ts";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
-import { packageNames, subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
+import { hubCards, packageNames, subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { filledIn, toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { resolveMasks } from "./flow/pss.ts";
@@ -172,9 +180,11 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { type Control, controlsOf } from "./uploadControls.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
-import { pinBoardOf, targetOf } from "./target.ts";
+import { lastWindow } from "./serverWindow.ts";
+import { emulatedState, pinBoardOf, targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
-import { overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
+import { useMissingBoard } from "./useMissingBoard.ts";
+import { missingWell, overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
 import { useLeft } from "./useLeft.ts";
 import { changed, solverOf } from "./runSettings.ts";
@@ -189,6 +199,7 @@ import {
   clearRecent,
   writeFlowText,
   listSubsystems,
+  hubSubsystems,
   findStation,
   getWorkspace,
   listedAt,
@@ -271,7 +282,6 @@ import {
   hostStationNotice,
   notThisNotice,
   openStationNotice,
-  otherScratchpadNotice,
   otherStationNotice,
   startedOtherNotice,
 } from "./flowNotices.ts";
@@ -299,6 +309,7 @@ const address = fromSearch(location.search);
  *  page server names it as it names a file, with a slash at its end (`?open=:<folder>/`). */
 const INSIDE = address.open && !address.open.hub && address.open.path.endsWith("/") ? address.open.path : "";
 const requested = INSIDE ? { ...address, open: undefined } : address;
+/** The port of this window's own scratchpad: its page server's, or its hub's (data-station, page_server.cpp). */
 const stationPort = document.documentElement.dataset.station;
 const OPENING = GUEST
   ? {
@@ -319,8 +330,12 @@ const WHY = WAITS ? whyFor(sessionStorage, OPENING.open!) : { changed: [] };
 const RUN_AFTER = !WITHOUT && takeRun(sessionStorage, OPENING.open);
 /** The window's address names no station, flow or start: `paperboat app open` and `example open`'s. */
 const BARE = !OPENING.station && !OPENING.open && !OPENING.start && !WITHOUT;
-/** The station: ?station=ws://host:port, else the page's own host (the engine serves the page and the socket on one port). */
-const URL_ = WITHOUT ? "" : (OPENING.station ?? (location.host ? `ws://${location.host}` : "ws://localhost:51301"));
+/** The station: ?station=ws://host:port, else the window's own scratchpad, else the page's own host (a station that
+ *  serves the page itself). */
+const URL_ = WITHOUT
+  ? ""
+  : (OPENING.station ??
+    (stationPort ? stationUrl(Number(stationPort)) : location.host ? `ws://${location.host}` : "ws://localhost:51301"));
 const PORT = stationPortOf(URL_);
 /** This window's station was started for it: no other on its port is taken. */
 const OURS = OPENING.start ? () => ownStation(URL_) : undefined;
@@ -400,10 +415,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     dispatch({ type: "dialogs/close", dialog });
   // the window's layout (src/state/layout.ts): the view mode, Navigator's page, the panels each mode hides; kept
   const { mode, page, hidden, setMode, setPage } = useLayout();
-  const [shelf, setShelf] = useState<SubsystemCard[]>([]); // its Subsystems shelf, read each time it opens
-  useEffect(() => {
-    if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s)));
-  }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
   const [confirming, setConfirming] = useState<Control[] | null>(null); // the Board's controls, before an Upload
   const [tuneOf, setTuneOf] = useState<string | null>(null); // the PID whose Tune window is open
@@ -411,7 +422,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const station = state.stationView.visible !== false;
   const shownPage: Page = !station && page === "station" ? "flow" : page;
   const [runSettings, setRunSettings] = useState<RunSettings>({});
-  useTargetWatch(send, state.connection === "open", state.targets.length > 0, runSettings.on, runSettings.port);
+  useTargetWatch(
+    send,
+    state.connection === "open",
+    state.targets.length > 0,
+    runSettings.on,
+    runSettings.port,
+    runSettings.emulated,
+  );
   const [booted, setBooted] = useState(WITHOUT); // the splash has handed over (at once without a station)
   const [retrying, setRetrying] = useState(false); // the first try found no station
   useEffect(() => {
@@ -442,9 +460,24 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the board the flow is for, if its station lists it; a program on its way there is under way as a run is
   const board = targetOf(state.targets, runSettings.on);
   const target = GUEST ? withoutCommand(state.target) : state.target;
-  const boardState = board && target?.on === board.id ? target : null;
-  const well = board && wellOf(board, boardState, GUEST);
+  const emulated = !!board && !!runSettings.emulated;
+  const heard = board && target?.on === board.id ? target : null;
+  const boardState = useMemo(() => (emulated ? emulatedState(heard) : heard), [emulated, heard]);
+  // the board the flow names and the station's catalog hasn't, once the catalog is in: nothing runs in its place
+  const lostOn = !board && state.blocks.length ? runSettings.on : undefined;
+  const lost = useMissingBoard(lostOn, state.toolkits);
+  const well = board ? wellOf(board, boardState, GUEST, emulated) : lost ? missingWell(lost.text) : undefined;
   const underway = running || !!well?.busy;
+  // Closing the last window ends the server, and what is under way with it: the browser, or the Paperboat window, asks
+  // first ("is still working", Keep open or Close anyway).
+  useEffect(() => {
+    if (!underway) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      if (lastWindow()) e.preventDefault();
+    };
+    addEventListener("beforeunload", ask);
+    return () => removeEventListener("beforeunload", ask);
+  }, [underway]);
   // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
   // restart ends the run, yours or another person's
   const restartWhy = GUEST
@@ -613,6 +646,27 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           root: flowRoot,
           hub: { id: "", name: baseName(flowRoot.folder!), place: "local" as const, path: flowRoot.folder! },
         });
+  // the library's Subsystems shelf, read each time it opens: the .pss files of the flow's hub or folder, else of the open
+  // one (#243), then those packages installed; the library doesn't wait for either
+  const libraryRoot = flowRoot ?? rootOf(ws);
+  const libraryKey = libraryRoot ? (libraryRoot.hub ?? `folder:${libraryRoot.folder}`) : "";
+  const [hubShelf, setHubShelf] = useState<SubsystemCard[]>([]);
+  const [packageShelf, setPackageShelf] = useState<SubsystemCard[]>([]);
+  useEffect(() => {
+    if (!library) return;
+    let left = false;
+    void listSubsystems().then((s) => setPackageShelf(subsystemCards(s)));
+    if (libraryRoot)
+      void hubSubsystems(libraryRoot).then((files) => {
+        const cards = hubCards(files, libraryRoot.hub ? "This hub" : "This folder");
+        if (!left) startTransition(() => setHubShelf(cards)); // thousands of cards don't hold up typing
+      });
+    return () => {
+      left = true;
+      setHubShelf([]); // another hub's files are never shown for this one
+    };
+  }, [library, libraryKey]); // eslint-disable-line react-hooks/exhaustive-deps -- the root by what it names
+  const shelf = useMemo(() => [...hubShelf, ...packageShelf], [hubShelf, packageShelf]);
   const fileName = file ? baseName(file.path) : "";
   // where the flow is saved: a From series block reads its file from there
   const place = useMemo(() => {
@@ -722,6 +776,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     away,
     shared: atShare,
     setShared: setAtShare,
+    files: hubNames,
   } = useHubPresence({
     hub,
     flow: hub && file?.hub === hub ? file.path : null,
@@ -1211,13 +1266,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       } catch {
         /* The desktop path must resolve the exact running station before taking this flow. */
       }
+    // This window's own station is one of that name, whatever is listed: with no paperboatd to ask, nothing is.
+    if (!GUEST && (!f || !("found" in f)) && !made.path && !made.version && !made.sha256)
+      mine ||= made.name === state.engine;
     if (dropped()) return;
     if (!mine) {
       if (!f || !("found" in f)) {
-        const taken = made.name === "scratchpad" && (await scratchpadTaken());
-        if (dropped()) return;
-        if (taken)
-          return project.tell(otherScratchpadNotice(name, SCRATCHPAD_PORT, () => without(at, () => drop(asked))));
         if (unpackaged)
           return project.tell(hostStationNotice(made, unpackaged.command, () => without(at, () => drop(asked))));
         return cantFind(doc, at, f, asked);
@@ -1652,9 +1706,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (GUEST && !WITHOUT) place = await sharedPlaceIn(root);
       else if (PORT) {
         // none found: by name
-        place = await stationIn(root, sameFile ? { path } : { name: state.engine, version: ref.version }, PORT).catch(
-          () => null,
-        );
+        const which = sameFile ? { path } : { name: state.engine, version: ref.version };
+        place = await stationIn(root, which, PORT, home).catch(() => null);
       }
       if (!ticket.current()) return false;
       const before = sameFile && original && !taken.current ? original : undefined;
@@ -1866,7 +1919,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // a waiting station's Run starts it
   const cantRun = (running: boolean) =>
     whyNoRun({ running, opening: pending || openingFlow, connected: state.connection === "open", nodes });
-  const whyNot = WAITS ? "" : well?.why || cantRun(underway);
+  const whyNot = WAITS ? "" : well?.runWhy || well?.why || cantRun(underway);
   /** Arrange the Board, in view: its page in Navigator, its drawer open in Commander. */
   const arrangeBoard = () => {
     if (!arranging && mode === "navigator") setPage("board");
@@ -1950,6 +2003,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [refusal]);
   const [runAfter, setRunAfter] = useState(RUN_AFTER);
   useEffect(() => {
+    // a run asked for as the station started is dropped where the flow's board isn't there: the page says why, and
+    // nothing runs by itself once the board is back
+    if (runAfter && lost) setRunAfter(false);
     if (!runAfter || !file || whyNot || openingFlow) return;
     setRunAfter(false);
     run();
@@ -1975,6 +2031,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     savePss,
     openLinks,
     placePss,
+    pickedPss,
     placeCopy,
     locate,
     element: subsystemPicker,
@@ -1994,9 +2051,20 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes,
     failed,
   });
-  /** A package's subsystem from the library: a copy, as a file from outside the hub (the package keeps the original). */
-  const placeShelved = (c: SubsystemCard, at?: { x: number; y: number }) =>
-    placeCopy(c.pss, c.id, `From the package ${c.package}: a copy, so it stays as it is when the package changes`, at);
+  /** A card of the library's Subsystems shelf picked (at `at`: dropped there). A file of the hub or folder is linked, as
+   *  Place a subsystem file… links it. A copy: a package's (it keeps the original), and any while the flow has no place
+   *  to link from. */
+  const placeShelved = (c: SubsystemCard, at?: { x: number; y: number }) => {
+    if (c.path === undefined)
+      return placeCopy(
+        c.pss,
+        c.id,
+        `From the package ${c.package}: a copy, so it stays as it is when the package changes`,
+        at,
+      );
+    if (flowRoot) return void pickedPss(c.path, at);
+    placeCopy(c.pss, c.id, "The flow isn't saved yet, so it isn't linked", at);
+  };
   // another person's run is stopped after asking; your own, from whichever window, at once
   const cancel = () => {
     const run = going;
@@ -2041,6 +2109,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   } = useHubFiles({
     sharedView,
     people: sharedView?.files ?? filePeople,
+    names: hubNames,
     ws,
     recent,
     shared,
@@ -2463,16 +2532,20 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
   const span =
     !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
-  const targetControls: TargetControls | undefined = board &&
+  // what stands in the player's place: the flow's board, or that the station hasn't got it
+  const wellBoard = board ?? (lostOn ? { name: lostOn, short: lostOn } : undefined);
+  const targetControls: TargetControls | undefined = wellBoard &&
     well && {
-      def: board,
+      def: wellBoard,
+      emulated: !!runSettings.emulated,
       well,
       port: boardState?.port,
       live: followed,
       alone,
       cantUpload,
       onUpload: upload,
-      onEnd: () => send({ type: "target.end", on: board.id, ...(runSettings.port ? { port: runSettings.port } : {}) }),
+      onEnd: () =>
+        board && send({ type: "target.end", on: board.id, ...(runSettings.port ? { port: runSettings.port } : {}) }),
       onSettings: WITHOUT ? undefined : () => open("runSettings"),
     };
   const pinChoice: PinChoice | undefined = choosable
@@ -2689,6 +2762,21 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   />
                 )}
                 {needsNotices}
+                {lost && (
+                  <Banner
+                    icon="error"
+                    keys={
+                      lost.command ? (
+                        <Key size="sm" onClick={() => notes.copy(lost.command!, "Command")}>
+                          Copy
+                        </Key>
+                      ) : undefined
+                    }
+                  >
+                    {lost.text}
+                    {lost.command && <CommandLine command={lost.command} copy={false} />}
+                  </Banner>
+                )}
                 {refused && overFlow(refused) && (!refusedNode || nodes.some((n) => n.id === refusedNode)) && (
                   <Banner
                     icon="error"
@@ -2915,6 +3003,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                         state.target,
                         nodes,
                         runSettings.dt ?? state.runDefaults.dt ?? ENGINE.dt,
+                        runSettings.emulated,
                       )}
                       saveResults={{
                         why: resultsWhy,
@@ -3014,7 +3103,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             monitors={Object.keys(monitors)}
             flowPath={file?.path}
             fidelity={fidelity(runSettings, state.runDefaults)}
-            board={targetOf(state.targets, state.run.board ?? "")?.short ?? state.run.board}
+            board={
+              state.run.board &&
+              `${state.run.emulated ? "emulated " : ""}${targetOf(state.targets, state.run.board)?.short ?? state.run.board}`
+            }
             ask={resultsAsk}
             onSave={writeResults}
             onClose={() => setResultsAsk(null)}

@@ -67,40 +67,38 @@ void process_buffer_lines(std::string& buffer, std::string_view stream_name, con
   }
 }
 
-// What a child is started with, worked out before the fork: a forked child of a threaded process must take no lock.
+// What a child is started with, worked out before the fork: a forked child of a threaded process may make only
+// async-signal-safe calls until its exec, so it takes no lock and allocates nothing.
 struct Launch {
   std::string program;  // args[0] found as a tool is (platform::find_tool); empty when there is none: exit 127
   std::vector<std::string> env;
+  std::vector<char*> argv, envp;  // into the args launch_of took and into `env`, each ending in null
 };
 
+// `args` outlives the result: its argv points into them.
 Launch launch_of(const std::vector<std::string>& args, const Env& env) {
-  return {platform::find_tool(args[0]).string(), platform::tool_environment(env)};
+  Launch launch{platform::find_tool(args[0]).string(), platform::tool_environment(env), {}, {}};
+  for (const auto& a : args) launch.argv.push_back(const_cast<char*>(a.c_str()));
+  launch.argv.push_back(nullptr);
+  for (auto& s : launch.env) launch.envp.push_back(s.data());
+  launch.envp.push_back(nullptr);
+  return launch;
 }
 
-// In a forked child: move to `cwd`, then replace the process with `args`. Never returns.
-[[noreturn]] void exec_child(const std::vector<std::string>& args, const fs::path& cwd, Launch& launch) {
+// In a forked child: move to `cwd`, then replace the process with what `launch` names. Never returns.
+[[noreturn]] void exec_child(const fs::path& cwd, Launch& launch) {
   if (!cwd.empty()) {
     std::error_code ec;
     fs::current_path(cwd, ec);
   }
 
-  std::vector<char*> envp;
-  envp.reserve(launch.env.size() + 1);
-  for (auto& s : launch.env) envp.push_back(s.data());
-  envp.push_back(nullptr);
-
-  std::vector<char*> argv;
-  argv.reserve(args.size() + 1);
-  for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
-  argv.push_back(nullptr);
-
 #ifdef __APPLE__
   // macOS has no execvpe: we are the forked child, so swap in the new environment and let
   // execvp search PATH
-  environ = envp.data();
-  execvp(launch.program.c_str(), argv.data());
+  environ = launch.envp.data();
+  execvp(launch.program.c_str(), launch.argv.data());
 #else
-  execvpe(launch.program.c_str(), argv.data(), envp.data());
+  execvpe(launch.program.c_str(), launch.argv.data(), launch.envp.data());
 #endif
   _exit(127);
 }
@@ -174,7 +172,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
     close(pipe_out[1]);
     close(pipe_err[1]);
     close_inherited();
-    exec_child(args, cwd, launch);
+    exec_child(cwd, launch);
   }
 
   close(pipe_out[1]);
@@ -441,6 +439,10 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
   if (args.empty()) return -1;
 
   Launch launch = launch_of(args, env);
+  if (!log_file.empty()) {  // here: the child makes no folder, which allocates
+    std::error_code ec;
+    fs::create_directories(log_file.parent_path(), ec);
+  }
   pid_t pid = fork();
   if (pid < 0) return -1;
   if (pid > 0) {
@@ -460,12 +462,9 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
   }
 
   int out_fd = -1;
-  if (!log_file.empty()) {
-    std::error_code ec;
-    fs::create_directories(log_file.parent_path(), ec);
+  if (!log_file.empty())
     out_fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW,
                   0600);  // never through a planted link (#176)
-  }
   if (out_fd < 0) {
     out_fd = open("/dev/null", O_WRONLY);
   }
@@ -477,7 +476,7 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
   }
   close_inherited();  // nothing else is inherited: a server's listening socket would outlive it in the detached process
 
-  exec_child(args, cwd, launch);
+  exec_child(cwd, launch);
 }
 
 void ProcessRunner::reap_detached() {

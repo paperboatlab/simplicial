@@ -67,6 +67,8 @@ test("a Note is its text and is written in place; a Display says its last value,
     // Escape: as it was, and no change; the Note keeps the focus, and Enter writes in it
     await mouse(`${node("note")}.firstElementChild`, 2);
     await until("the field", `document.activeElement === ${field}`);
+    const behind = `getComputedStyle(${node("note")}.querySelector(".flow-note > div")).visibility`;
+    assert.equal(await run(behind), "hidden", "the text under the field");
     await type("Something else");
     assert.equal(await run(`${field}.value`), "Something else");
     await key("Escape", "Escape", 27);

@@ -139,6 +139,37 @@ While a flow runs on the board, the two talk over its serial port. `simplicial_p
 
 The Rover's `computer.begin` does nothing, because no board is there to talk to.
 
+## A model behind the pins
+
+The written program can run on the board with a model of what is wired to it: what the program reads comes from the computer, what it writes goes there, and no pin is set up. For this, name the files of your library that touch the pins:
+
+```toml
+[library]
+folder = "lib"
+pins = ["simplicial_pins.cpp"]  # files of `folder`
+```
+
+Simplicial then leaves these files out of the build and puts `simplicial_pins_line.cpp`, a file of its own, in their place. It defines every function and class of [[#The pins]], so declare them in `simplicial.h` as that file defines them. A board whose file has no `pins` refuses such a run.
+
+The other half of the library has to do its part:
+
+- Give whatever it calls in the files under `pins` an empty weak form, as the Rover's `simplicial_core.cpp` does for `outputs_off`.
+- Take the pins' values from the line and send back what the program writes. `simplicial_protocol.h` has the messages, and four functions that only a build with a model defines: `sbp::pinsByte`, `sbp::pinsClockless`, `sbp::pinsUsed` and `sbp::pinsWritten`. Ask `if (sbp::pinsByte)` before you call one.
+- Where an analog reading takes time, say how long in `simplicial.h`, as in `#define SIMPLICIAL_ANALOG_IN_US 112`, and define `sbp::waitMicroseconds`. The step then takes as long as with the real pins.
+
+### An emulator of the chip
+
+With a model behind the pins, the program can also run on an emulator of your chip, on the computer, with no board plugged in. Name the emulator under `[commands]`, from one of the tools:
+
+```toml
+[commands]
+emulate = ["{rover-emu}/bin/rover-emu", "{image}", "{line}"]
+```
+
+`{image}` is what `image` made. `{line}` is a terminal that stands for the board's serial port: the emulator runs the program with it as that port, and ends when it hangs up. What it prints when it quits goes to the Console. It keeps the chip to the computer's clock, as a board keeps its own: **Run settings** say that the emulated board runs in real time.
+
+**Runs on** then lists your board a second time, under it, with **Emulated** before its `short` name. In a flow's run settings that is `on`, the board, and `emulated`, `true`. Nothing is sent to a board, and there are no real pins. With no model behind the pins, a run says once in the Console which blocks read 0, and with nothing plugged in, **Run** names the emulated board beside plugging yours in.
+
 ## Test it
 
 Simplicial's tests build each pin block, and flows that use several, for the board that you give them. Build Simplicial with its tests ([[technical/development|Work on the code]]), then:

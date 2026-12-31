@@ -8,7 +8,7 @@
 add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/station.cpp
   src/graph.cpp
-  src/join.cpp
+  src/station_pins.cpp
   src/cache.cpp
   src/run.cpp
   src/executors.cpp
@@ -102,7 +102,7 @@ set_target_properties(paperboat_core PROPERTIES EXPORT_NAME core)
 target_link_libraries(paperboat_core
   PUBLIC paperboat::run paperboat::toolkit_host nlohmann_json::nlohmann_json
   PRIVATE ixwebsocket $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_pbr paperboat_trash paperboat_local
-          paperboat_shares paperboat_warnings)
+          paperboat_session paperboat_shares paperboat_warnings)
 if(WIN32)
   target_link_libraries(paperboat_core PRIVATE ws2_32 iphlpapi)  # port checks in station_manager
 endif()

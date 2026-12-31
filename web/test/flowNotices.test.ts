@@ -6,7 +6,6 @@ import {
   hostStationNotice,
   notThisNotice,
   openStationNotice,
-  otherScratchpadNotice,
   otherStationNotice,
   startedOtherNotice,
 } from "../src/flowNotices.ts";
@@ -35,13 +34,6 @@ test("a shared hub's unpackaged station: the host's to use, with the command tha
   const bare = hostStationNotice({ name: "py" }, undefined, none);
   assert.deepEqual(bare.text, ["Only the host can use it."]);
   assert.equal(bare.command, undefined);
-});
-
-test("another Simplicial's scratchpad on the port: it says so and what to do", () => {
-  const n = otherScratchpadNotice("f.psf", 51301, none);
-  assert.equal(n.title, "Another scratchpad is using port 51301");
-  assert.match(n.text[0], /^f\.psf needs .* Stop the other one, then restart Simplicial\.$/);
-  assert.deepEqual(labels(n), ["Open without a station", "Cancel"]);
 });
 
 test("E5 for a flow this window may take: Open on its station stands between New window and Switch", () => {

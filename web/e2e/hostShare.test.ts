@@ -8,6 +8,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { chromium, type Locator, type Page } from "playwright-core";
 import type { GraphNode, StationFlow } from "../src/protocol.ts";
 import {
@@ -20,6 +21,8 @@ import {
   missing,
   port,
   removeTemp,
+  running,
+  sleep,
   spawnServer,
   spawnStation,
   stopAll,
@@ -153,11 +156,12 @@ esac
     } catch {
       assert.fail(`the share didn't start:\n${said}`);
     }
-    return async (signal: "SIGTERM" | "SIGKILL") => {
+    const end = async (signal: "SIGTERM" | "SIGKILL") => {
       child.kill(signal);
       await exited(child, 40_000);
       assert.ok(child.exitCode !== null || child.signalCode !== null, "the share didn't end");
     };
+    return Object.assign(end, { pid: child.pid! });
   }
   async function window(url: string, cookie?: { name: string; value: string; url: string }) {
     const context = await chrome.newContext({ viewport: { width: 1440, height: 900 } });
@@ -197,6 +201,22 @@ esac
     share,
     /** The host's own window, on their own page server and station. */
     host: () => window(`http://127.0.0.1:${web}/?open=${HUB.id}:flow.psf&station=ws://localhost:${station}`),
+    /** A link that makes its opener the host, as `paperboat share` gives one. (Made before `share`, which reads the
+     *  hub's people as it starts.) */
+    async hostLink() {
+      const { PeopleStore } = await import(pathToFileURL(path.join(source(), "apps/share/src/people.ts")).href);
+      return `${origin}/join#${PeopleStore.open(home, HUB.id).hostLink().code}`;
+    },
+    /** `link` opened in a browser of its own, and Join pressed. */
+    async join(link: string, name: string) {
+      const p = await (await chrome.newContext()).newPage();
+      p.setDefaultTimeout(15_000);
+      await p.goto(link);
+      await p.getByRole("textbox").first().fill(name);
+      const joined = p.waitForResponse((r) => r.url() === `${origin}/join` && r.request().method() === "POST");
+      await p.getByRole("button", { name: "Join" }).click();
+      assert.equal((await joined).status(), 200);
+    },
     /** A guest's window: signed in at the share, their flow joins by itself. */
     async guest(name: string) {
       const r = await fetch(`${origin}${base}/auth/sign-in`, {
@@ -640,6 +660,33 @@ test("a host who opens the app once the share runs is in its flow, with what the
   await inFile(() => w.values(), { a: 101, b: 202, c: 303 });
 });
 
+// Until the host joins by their link, the share calls their window "Host"; from then on it is the person the link made.
+test("the host's window stays in its flow when they join by their link, and writes with every word", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const link = await w.hostLink();
+  await w.share();
+  const host = await w.host();
+  await live(host, 1);
+  const enter = await typing(host, "b", "102");
+  const answers: number[] = [];
+  host.on("response", (r) => {
+    if (r.url().includes("/__paperboat/hub/live")) answers.push(r.status());
+  });
+  await w.join(link, "Ada");
+  // the window says it is here every few seconds: two of those come after the join
+  answers.length = 0;
+  await waitFor("the window's next requests", () => answers.length >= 2);
+  assert.deepEqual([...new Set(answers)], [200]);
+  await enter();
+  await setValue(host, "a", "101");
+  await host.keyboard.press(shortcut("s"));
+  await inFile(() => w.values(), { a: 101, b: 102, c: 3 });
+  await live(host, 1);
+});
+
 for (const [signal, how] of [
   ["SIGTERM", "stopped"],
   ["SIGKILL", "killed"],
@@ -986,6 +1033,37 @@ test("a share that ends right after a rename the window hasn't heard of leaves i
   assert.equal(fs.existsSync(path.join(w.root, "flow.psf")), false, "no file came back under the old name");
 });
 
+test("a guest's Files lists what another program writes in the hub, and drops what goes, with nobody touching it", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  await w.share();
+  const ada = await w.guest("Ada");
+  await ada.locator(".ws-well").click();
+  const row = (name: string) => ada.locator(".hub-fly .file-row").filter({ hasText: name });
+  await row("flow.psf").waitFor();
+  fs.writeFileSync(path.join(w.root, "run.csv"), "0\n");
+  await row("run.csv").waitFor();
+  fs.rmSync(path.join(w.root, "run.csv"));
+  await row("run.csv").waitFor({ state: "detached" });
+});
+
+test("a guest's block library has the hub's subsystems, and places one as a link", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  fs.writeFileSync(path.join(w.root, "part.pss"), subsystem);
+  await w.share();
+  const ada = await w.guest("Ada");
+  await live(ada, 1);
+  await ada.locator(".pg-flow .key").filter({ hasText: "Add block" }).click();
+  await ada.locator('.lib-nav .tk-row[data-toolkit="This hub"]').click();
+  await ada.locator(".lib-cards .tk-block", { hasText: "part" }).click();
+  await waitFor("the link in the file", () => w.disk().flow.groups?.[0]?.source?.path === "part.pss");
+});
+
 test("a share that ends leaves a linked subsystem's blocks in place", { skip, timeout: 120_000 }, async (t) => {
   const w = await lab(t);
   fs.writeFileSync(path.join(w.root, "part.pss"), subsystem);
@@ -1235,4 +1313,55 @@ test("a guest gets no Open on their station, nor does the host while a guest has
   assert.equal(saved().station.path, "stations/rig.pst");
   assert.equal(await question(host).count(), 0);
   assert.equal(await host.locator(".pg-flow .dirty").count(), 0);
+});
+
+// #1157: closing a window ends nothing in a share. What it runs ends when the host stops sharing.
+test("the last guest leaving ends nothing of the share, and stopping the share ends it all", {
+  skip: skip || (!fs.existsSync(HOST) && "no replacement station (PAPERBOAT_BUILD_TESTS)"),
+  timeout: 240_000,
+}, async (t) => {
+  const w = await lab(t);
+  // the station host a share runs a guest's package with: the one beside its `paperboat`
+  fs.symlinkSync(HOST, path.join(w.tmp, "paperboat-station"));
+  const sha256 = packStation(w.tmp, path.join(w.root, "stations/rig.pst"), w.env);
+  writeFlow(w.root, "rig.psf", { name: "tiny", version: "0.1.0", sha256, path: "stations/rig.pst" });
+  const share = await w.share("--run-code");
+  /** What the share runs: its page server, its station and the hosts of the packages its guests started. */
+  const programs = () =>
+    execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" })
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/))
+      .filter(
+        ([, parent, program]) =>
+          parent === String(share.pid) && /\/apps\/simplicial\/bin\/|station$/.test(program ?? ""),
+      )
+      .map(([pid]) => Number(pid))
+      .sort((a, b) => a - b);
+  assert.equal(programs().length, 2, "its page server and its station");
+  const guest = await w.guest("Ada");
+  // a share's server says no count of windows, so a guest is asked nothing when they close
+  assert.equal(await guest.evaluate(() => (globalThis as { paperboatWindows?: number }).paperboatWindows), undefined);
+  // the guest takes their window to the package, which the share starts
+  await guest.keyboard.press(shortcut("o"));
+  const picker = guest.getByRole("dialog", { name: /^Open a flow or a station/ });
+  await picker.locator('[data-path="rig.psf"]').click();
+  await picker.getByRole("button", { name: "Open", exact: true }).click();
+  await guest.getByRole("dialog", { name: "Another station" }).getByRole("button", { name: "Switch" }).click();
+  await guest.locator(".pg-flow .sum", { hasText: "rig.psf" }).waitFor();
+  await waitFor("the share to run the guest's package", () => programs().length === 3);
+  const before = programs();
+  // the share is what lives and dies: its server is no session on the list, only the host's own page server is
+  assert.equal((await running(w.env, "session.list")).length, 1);
+  await guest.context().close();
+  await sleep(25_000); // past the time a session is given after its last window
+  assert.deepEqual(programs(), before);
+  await share("SIGTERM");
+  await waitFor("what the share ran to end", () => {
+    const still = execFileSync("ps", ["-A", "-o", "pid="], { encoding: "utf8" }).split("\n").map(Number);
+    assert.deepEqual(
+      before.filter((pid) => still.includes(pid)),
+      [],
+    );
+    return true;
+  });
 });

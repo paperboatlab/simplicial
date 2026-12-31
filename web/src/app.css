@@ -266,11 +266,13 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .flow-note > * { grid-area: 1 / 1; margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .flow-note i { font-style: normal; color: var(--text-muted); }
 .flow-note textarea { all: unset; grid-area: 1 / 1; box-sizing: border-box; width: 0; min-width: 100%; height: 0; min-height: 100%; overflow: hidden; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
-.flow-note:has(textarea) > div { visibility: hidden; }
+/* the note being written is classed for it: a `:has()` naming a tag (`textarea`) has the browser style the whole window
+   again for every such element added, anywhere */
+.flow-note.writing > div { visibility: hidden; }
 .flow-note:hover { border-color: var(--line-ink); }
 .flow-note.commented { opacity: 0.45; border-style: dashed; }
 .flow-note.selected { outline: var(--select-outline); outline-offset: var(--select-offset); }
-.flow-note:focus-visible, .flow-note:has(textarea) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.flow-note:focus-visible, .flow-note:where(.writing) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .port-pill .react-flow__handle.outer { opacity: 0; pointer-events: none; }
 /* the breadcrumb when a subsystem or story is open: Flow › its name (editable), its kind */
 .react-flow__panel.crumbs { display: flex; align-items: center; gap: 4px; margin: 12px; padding: 3px 10px 3px 6px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-1); font-size: var(--size-sm); }
@@ -392,6 +394,9 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 /* a name is read whole: its tag goes under it when both don't fit, and a longer one wraps (mytools/level-controller) */
 .lib-cards .tk-block-name { flex-wrap: wrap; row-gap: 2px; }
 .lib-cards .tk-block-name b { white-space: normal; overflow-wrap: anywhere; }
+/* a hub may have thousands of .pss files (#243): a card out of sight is laid out when it comes into sight; the selected
+   one's ring is just outside it */
+.lib-cards .tk-block { content-visibility: auto; contain-intrinsic-size: auto 96px; overflow-clip-margin: 1px; }
 .lib-empty { margin: 24px 2px; font-size: var(--size-sm); color: var(--text-muted); }
 .lib-absent { max-width: 720px; display: flex; flex-direction: column; gap: var(--gutter); }
 body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events: none; transition: opacity var(--motion); }

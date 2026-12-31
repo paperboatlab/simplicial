@@ -263,28 +263,6 @@ inline std::string cmake_failure(const ProcessResult& r) {
   return "cmake gave no output (exit " + std::to_string(r.exit_code) + "); is CMake 3.25+ installed and on PATH?";
 }
 
-// When a process started (Linux: /proc/<pid>/stat field 22, clock ticks since boot; macOS: proc_pidinfo's start time,
-// in microseconds since the epoch); 0 where unknown. A record keeps it, so a PID reused by another process after ours
-// died is never taken for ours.
-inline long long process_start(int pid) {
-#ifdef __APPLE__
-  struct proc_bsdinfo info{};
-  if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != static_cast<int>(sizeof info)) return 0;
-  return static_cast<long long>(info.pbi_start_tvsec) * 1000000 + static_cast<long long>(info.pbi_start_tvusec);
-#elif defined(__linux__)
-  std::ifstream in("/proc/" + std::to_string(pid) + "/stat");
-  const std::string stat((std::istreambuf_iterator<char>(in)), {});
-  const auto end = stat.rfind(')');  // the name in (...) may hold spaces: count the fields after it, from field 3
-  if (end == std::string::npos) return 0;
-  std::istringstream fields(stat.substr(end + 1));
-  std::string field;
-  for (int i = 3; i <= 22 && fields >> field; ++i)
-    if (i == 22) return std::strtoll(field.c_str(), nullptr, 10);
-#endif
-  (void)pid;
-  return 0;
-}
-
 #ifdef _WIN32
 constexpr char kPathSep = ';';
 #else
@@ -334,7 +312,10 @@ inline ProcessResult run_packer(const std::vector<std::string>& args, const fs::
 
 // The runtime dir, made if missing: the user's alone (0700), as paperboatd makes it (records.cpp).
 fs::path made_runtime_dir();
-// The process a record of ours (a station's, a page server's) says holds `port`; 0 when none does (records.cpp).
+// The process the list of what runs names for `port` (a station, a page server); 0 when none does (records.cpp).
 int recorded_pid(int port);
+// What a `start` adds to the environment of the station's process it launches, which holds the entry itself once it
+// serves (records.cpp).
+std::pair<std::string, std::string> told_to_station(const StartingStation& start);
 
 }  // namespace paperboat::core::station_manager_detail

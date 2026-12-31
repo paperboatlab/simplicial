@@ -28,6 +28,7 @@
 #include "paperboat/toolkit/platform.hpp"
 #include "page_post.hpp"
 #include "test_port.hpp"
+#include "what_runs.hpp"
 
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
@@ -334,9 +335,8 @@ TEST_CASE("cli: Restart station loads the code as it is now, also when opening a
   CHECK(StationManager::starts_by_itself(dir));  // what it loaded is what a person last started here
 }
 
-TEST_CASE("the scratchpad a page server started goes with the last page server, one a person started stays (#616)") {
-  constexpr int kScratchpad = 51301;
-  if (StationManager::is_port_listening(kScratchpad)) SKIP("something on this computer has port 51301");
+TEST_CASE("each page server has a scratchpad of its own, on a free port, which goes with it (#1157)") {
+  constexpr int kEngines = 51301;  // the engine's default station port, which a page server's scratchpad leaves alone
   const Computer pc("scratchpad");
   const fs::path app = pc.root / "app", run = pc.root / "run";
   write(app / "web" / "dist" / "index.html", "<!doctype html>");
@@ -347,52 +347,66 @@ TEST_CASE("the scratchpad a page server started goes with the last page server, 
   const fs::path program = app / "engine" / "build" / "scratchpad" / "paperboat-scratchpad";
   write(program,
         "#!/usr/bin/env python3\nimport socket, sys, time\n"
-        "s = socket.create_server(('127.0.0.1', int(sys.argv[sys.argv.index('--port') + 1])))\ntime.sleep(60)\n");
+        "s = socket.create_server(('127.0.0.1', int(sys.argv[sys.argv.index('--port') + 1])))\ntime.sleep(120)\n");
   fs::permissions(program, fs::perms::owner_all);
 
   const std::vector<std::pair<std::string, std::string>> env = {
       {"PAPERBOAT_ROOT", app.string()}, {"PAPERBOAT_RUNTIME_DIR", run.string()}, {"PAPERBOAT_BIN", "false"}};
-  const int port = test_port(3);  // and the two after it
+  const what_runs::Daemon started(run / "control.sock");  // the one the page servers start, where there is one
+  const int port = test_port(2);  // and the one after it
   const auto until = [](const auto& done) {
-    for (int i = 0; i < 100 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (int i = 0; i < 150 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return done();
   };
+  // the port of the scratchpad of the page server on `at`, as it keeps it for its next start
+  const auto pad = [&](int at) {
+    int kept = 0;
+    std::ifstream(run / ("scratchpad-" + std::to_string(at) + ".port")) >> kept;
+    return kept;
+  };
+  const auto up = [](int at) { return StationManager::is_port_listening(at); };
   const auto server = [&](int at) {
     const int pid = core::ProcessRunner::run_detached(
         {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(at), "--folder", pc.root.string()}, app, env,
         pc.root / "web.log");
-    // it writes its record once it serves
-    const fs::path record = run / ("station-" + std::to_string(at) + ".json");
-    REQUIRE(until([&] { return read(record).find("\"pid\": " + std::to_string(pid) + ",") != std::string::npos; }));
+    REQUIRE(until([&] { return pad(at) > 0 && up(pad(at)); }));  // it serves, its scratchpad listening by then
     return pid;
   };
   const auto stop = [&](int pid) {
     ::kill(pid, SIGTERM);
     CHECK(until([&] { return !core::ProcessRunner::is_alive(pid); }));
   };
-  const auto scratchpad_up = [] { return StationManager::is_port_listening(kScratchpad); };
+
+  // a person's own, on the engine's port: no page server takes it for its own, or ends it
+  const bool taken = up(kEngines);
+  const int own = taken ? 0 : core::ProcessRunner::run_detached({program.string(), "--port", std::to_string(kEngines)});
+  REQUIRE(until([&] { return up(kEngines); }));
 
   const int first = server(port);
-  REQUIRE(until(scratchpad_up));
-  server(port + 1);  // finds it there
-  stop(first);
-  CHECK(scratchpad_up());  // the second one's windows are on it
-  const int third = server(port + 1);  // in the second one's place: it has a scratchpad too
-  CHECK(until(scratchpad_up));
-  stop(third);
-  CHECK_FALSE(scratchpad_up());
+  const int second = server(port + 1);
+  const int one = pad(port), two = pad(port + 1);
+  REQUIRE(one > 0);
+  REQUIRE(two > 0);
+  CHECK(one != two);
+  CHECK(one != kEngines);
+  CHECK(two != kEngines);
+  CHECK(up(one));
+  CHECK(up(two));
 
-  // a person's: `simplicial start` waits on it, with its record on the port
-  const int own = core::ProcessRunner::run_detached({program.string(), "--port", std::to_string(kScratchpad)});
-  REQUIRE(until(scratchpad_up));
-  const std::string at = std::to_string(kScratchpad);
-  write(run / ("station-" + at + ".json"),
-        "{\"port\": " + at + ", \"pid\": " + std::to_string(own) + ", \"domain\": \"scratchpad\"}");
-  write(run / ("starting-" + std::to_string(::getpid()) + ".json"),
-        "{\"port\": " + at + ", \"pid\": " + std::to_string(::getpid()) + ", \"state\": \"starting\"}");
-  stop(server(port + 2));
-  CHECK(scratchpad_up());
-  core::ProcessRunner::kill_pid(own);
+  stop(first);
+  CHECK_FALSE(up(one));
+  CHECK(up(two));
+
+  const int again = server(port);  // as before, so that an address with it stays good
+  CHECK(pad(port) == one);
+  CHECK(up(one));
+
+  stop(again);
+  stop(second);
+  CHECK_FALSE(up(one));
+  CHECK_FALSE(up(two));
+  CHECK(up(kEngines));
+  if (own > 0) core::ProcessRunner::kill_pid(own);
 }
 
 TEST_CASE("the page server starts a changed station only when a person asks") {

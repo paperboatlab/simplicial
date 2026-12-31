@@ -192,3 +192,35 @@ test("the window's station in a hub is the copy it runs, not the newest of its n
     globalThis.fetch = real;
   }
 });
+
+test("a new file is on the window's own package, whatever else has its name (#657)", async () => {
+  const real = globalThis.fetch;
+  const asked: string[] = [];
+  try {
+    globalThis.fetch = (async (url: string) => {
+      const u = new URL(url, "http://page");
+      asked.push(u.pathname.split("/").pop()!);
+      if (u.pathname.endsWith("/find")) return Response.json({ missing: { name: "tiny" }, looked: [] });
+      return Response.json([
+        { path: "a/tiny.pst", kind: "file", station: { name: "tiny", sha256: "new" } },
+        { path: "b/tiny.pst", kind: "file", station: { name: "tiny" } },
+      ]);
+    }) as typeof fetch;
+    const hub = { hub: "furuta" };
+    // the window's package: exported again since, and its station calls itself otherwise than the package
+    const own = { where: "path" as const, path: "a/tiny.pst", name: "tiny", sha256: "old", port: 51302, at: hub };
+    assert.deepEqual(await stationIn(hub, { name: "rig" }, 51302, own), own);
+    assert.deepEqual(asked.splice(0), ["files"]);
+    // not this window's, not of this hub, not there any more, and a flow's own Save: asked as before
+    for (const other of [
+      { ...own, port: 51303 },
+      { ...own, at: { hub: "lab" } },
+      { ...own, path: "gone/tiny.pst" },
+    ])
+      assert.equal(await stationIn(hub, { name: "tiny" }, 51302, other), null);
+    assert.equal(await stationIn(hub, { path: "flows/loop.psf" }, 51302, own), null);
+    assert.deepEqual(asked.splice(0), ["find", "find", "files", "find", "find"]);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

@@ -60,8 +60,8 @@ struct RunSettings {
   bool stop_when_late = false;  // run.late "stop", else "count"
   bool keep = false;            // keep the written program beside the flow
   bool emulated = false;        // on's emulator at the end of the line, and no board
-  // What is behind the pins of a station whose inputs and outputs are called like pins (core::join_pins): empty, the
-  // station, the model of what they are wired to; "real", a board's own pins.
+  // What is behind the pins of a station with a board in it (graph.hpp's has_station_pins): empty, the station, the
+  // model of what they are wired to; "real", a board's own pins.
   std::string behind = {};
 };
 

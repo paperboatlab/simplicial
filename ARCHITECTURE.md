@@ -91,7 +91,7 @@ includes a host header. The guide says more:
 | `paperboat::run` (run core) | `engine/core/` | `station.cpp`, `graph.cpp` (sorting, loops), `run.cpp` and `executors.cpp` (the run loop), `cache.cpp`, `analysis.cpp`, `sample.cpp`, `system.cpp` (the station ABI), `page.cpp` (what the page asks a station to compute), `flow_file.cpp` |
 | `paperboat::toolkit_host` (host) | `engine/toolkit/` | `installer.cpp` (toolkit and app installs), `platform.cpp`, `plugin.cpp` (optional toolkits as plugins), `wasm_plugin.cpp` (loads a toolkit's `<name>.plugin.wasm` on Wasmtime when the build has `PAPERBOAT_WASMTIME`), `self.cpp`, `update.cpp` |
 | `paperboat::toolkit_plugin_module` | `engine/toolkit/` | `plugin_module.cpp`: a toolkit built as a WebAssembly plugin, `<name>.plugin.wasm`, exporting the toolkit plugin ABI (`include/paperboat/plugin.h`; its wire format in `plugin_wire.cpp`, in the run core) |
-| `paperboat::core` (host) | `engine/core/` | `session.cpp` and `serve.cpp` (the `paperboat/0` session and a station's WebSocket and HTTP server), `web/` (the page server, `page_server.cpp`, with its routes by subject: `hub_routes.cpp`, `package_routes.cpp`, `pbr_routes.cpp` (the page's requests about results files, passed on to Paperboat's results service), `station_routes.cpp`, `trash_routes.cpp`, `workspace_routes.cpp`; and `http.hpp`, what both servers' HTTP answers share), `mesh_files.cpp` (which files of a station a page may ask for with `file.get`, and their bytes), `record.cpp`, `results_sink.cpp` (every run's results file, among Simplicial's kept runs: `results.hpp`), `process.cpp` and `process_win.cpp` (child processes), `station_manager/` (StationManager's functions, a file per subject: `ports.cpp`, `records.cpp` (running and starting stations' records, `status`), `builds.cpp` (C++ stations, the station host), `environments.cpp` (Python and Julia), `lifecycle.cpp` (finding, running, stopping a station), `web_app.cpp`, `check.cpp`, `package.cpp`; `common.hpp`, what they share), `remote.cpp` (Julia and Python stations), `hubs.cpp`, `workspace.cpp`, `examples.cpp`, `subsystems.cpp`, `main.cpp` (a station's command line) |
+| `paperboat::core` (host) | `engine/core/` | `session.cpp` and `serve.cpp` (the `paperboat/0` session and a station's WebSocket and HTTP server), `web/` (the page server, `page_server.cpp`, with its routes by subject: `hub_routes.cpp`, `package_routes.cpp`, `pbr_routes.cpp` (the page's requests about results files, passed on to Paperboat's results service), `station_routes.cpp`, `trash_routes.cpp`, `workspace_routes.cpp`; and `http.hpp`, what both servers' HTTP answers share), `mesh_files.cpp` (which files of a station a page may ask for with `file.get`, and their bytes), `record.cpp`, `results_sink.cpp` (every run's results file, among Simplicial's kept runs: `results.hpp`), `process.cpp` and `process_win.cpp` (child processes), `station_manager/` (StationManager's functions, a file per subject: `ports.cpp`, `records.cpp` (what runs: the running and starting stations and the page server's session in paperboatd's list, each held by its process, and `status`), `builds.cpp` (C++ stations, the station host), `environments.cpp` (Python and Julia), `lifecycle.cpp` (finding, running, stopping a station), `web_app.cpp`, `check.cpp`, `package.cpp`; `common.hpp`, what they share), `remote.cpp` (Julia and Python stations), `hubs.cpp`, `workspace.cpp`, `examples.cpp`, `subsystems.cpp`, `main.cpp` (a station's command line) |
 | `paperboat::codegen` | `engine/codegen/` | `codegen.cpp`: a flow as a board's program, from what its blocks write (`toolkit/code.hpp`); `codegen.hpp` is all that is asked of it |
 | `paperboat::boards` (host) | `engine/boards/` | `board_build.cpp` (a target's commands over a program's folder, Keep the sketch), `board_link.cpp` (the line's protocol), `serial_port.cpp`, `find_boards.cpp`. It knows no flow |
 | `paperboat::board_run` (host) | `engine/board_run/` | `board_session.cpp`: `target.*` for one session (`core/include/paperboat/core/boards.hpp`). A program that serves pages links it and calls `use_boards()` |
@@ -122,7 +122,7 @@ the Board ([engine/toolkit/README.md](engine/toolkit/README.md)).
 
 ## The page
 
-`web/src/main.tsx` loads the settings and the toolkits' web parts, then renders `App.tsx`.
+`web/src/main.tsx` loads the settings and the toolkits' web parts, then renders `App.tsx`. `window.js` (`holdWindow.ts`), loaded beside it and waiting for none of it, tells the page server that the window is there. A shared hub's server counts no window: closing one ends nothing there.
 
 | Module | Owns |
 | --- | --- |
@@ -174,6 +174,12 @@ tests in `web/e2e/` drive the built page in a headless Chromium against the engi
 station, page server and browser with `startApp` from `web/e2e/harness.ts`, and stops them with its `stop`. They wait
 on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` for a file or a server; a fixed
 `sleep` is only for "nothing must happen in this time", and says so.
+
+No test runs with your own folders, run directly or not: every test and helper that starts something imports
+`web/test/ownFolders.ts` (`web/test/ownFolders.test.ts` fails for one that doesn't), which gives a direct run a `HOME`,
+a Paperboat home and runtime folders of its own where they would be yours. The C++ test programs do the same with
+`engine/tests/own_folders.cpp`, or refuse to start outside a sandbox (`sandbox_guard.cpp`); ctest gives the two script
+tests that run a station folders of their own.
 
 ## Rules the code keeps
 

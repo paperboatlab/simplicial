@@ -1563,7 +1563,8 @@ TEST_CASE("A flow that asks more of a board than it has is refused in one senten
         "it: pin 4 isn't free: Wired on the board");
   CHECK(said(flow(json::array({node("it", "two", {{"a", "2"}, {"b", "2"}})}), {}), 0.01, run) ==
         "it: two of its settings are pin 2");
-  CHECK(said(flow({node("out", "drive"), node("it", "two")}, {}), 0.01, run) == "it: pin 3 is used by out");
+  CHECK(said(flow({node("out", "drive"), node("it", "two")}, {}), 0.01, run) ==
+        "it: invalid graph: 3 is already used by PWM pin");
   // taken only while the flow has the block that takes it
   CHECK(said(flow(json::array({node("out", "drive", {{"pin", "9"}})}), {}), 0.01, run) == "");
   CHECK(said(flow({node("out", "drive", {{"pin", "9"}}), node("it", "two")}, {}), 0.01, run) ==

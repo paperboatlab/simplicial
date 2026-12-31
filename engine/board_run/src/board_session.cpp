@@ -9,6 +9,8 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -44,18 +46,28 @@ BoardFiles own_files() { return {{"simplicial_math.h", kSimplicialMath}}; }
 // The solvers whose steps vary: a board steps only every clock step.
 bool varies(const std::string& solver) { return solver == "rk45" || solver == "cvode" || solver == "ida"; }
 
-// Whether the job's run has a model behind the pins: the station has ports that the flow's pins are joined to by name,
-// and Real pins wasn't chosen. A flow or a station that can't be read has none: the writing says what is wrong with it.
+// Whether the job's run has a model behind the pins: the station's ports say which pins they are, the flow has a pin
+// block or the station's block, and Real pins wasn't chosen. A flow or a station that can't be read has none: the
+// writing says what is wrong with it.
 bool behind_model(const BoardJob& job) {
   if (job.kind != BoardJob::Kind::run || job.settings.behind == "real" || !job.spec) return false;
   try {
     const toolkit::Catalog& catalog = *job.spec->catalog;
     const toolkit::Variables variables(job.variables);
-    return has_pin_ports(toolkit::resolve_graph(job.graph, catalog, variables), catalog,
-                         make_station(toolkit::resolve_station(job.station, catalog, variables), catalog));
+    return has_station_pins(toolkit::resolve_graph(job.graph, catalog, variables), catalog,
+                            make_station(toolkit::resolve_station(job.station, catalog, variables), catalog));
   } catch (const std::exception&) {
     return false;
   }
+}
+
+// The job's flow with the pin blocks at its station's pins, as its program has them: the model's side is made of it.
+json with_station_pins(const BoardJob& job) {
+  const toolkit::Catalog& catalog = *job.spec->catalog;
+  const toolkit::Variables variables(job.variables);
+  const auto joined = with_pin_blocks(job.graph, catalog,
+                                      make_station(toolkit::resolve_station(job.station, catalog, variables), catalog));
+  return joined ? *joined : job.graph;
 }
 
 // What the formulas typed into the Board's blocks come to, as a run says them as it starts (core/run.hpp). The program
@@ -64,6 +76,22 @@ json formulas_of(const BoardJob& job) {
   const toolkit::Catalog& catalog = *job.spec->catalog;
   const json resolved = toolkit::resolve_graph(job.graph, catalog, toolkit::Variables(job.variables));
   return board_formulas(job.graph, resolved, catalog);
+}
+
+// Nothing is wired to an emulated board, so what a program reads of its pins with no model behind them stays 0. The run
+// says so once, with the blocks that read, or nothing where it reads none.
+std::optional<json> unwired(const toolkit::Target& target, const Program& program) {
+  std::vector<std::string> blocks;  // each once: an encoder reads two pins
+  for (const ProgramPin& pin : program.reads)
+    if (std::ranges::find(blocks, pin.node) == blocks.end()) blocks.push_back(pin.node);
+  if (blocks.empty()) return std::nullopt;
+  std::string names;
+  for (const std::string& block : blocks) names += (names.empty() ? "" : ", ") + block;
+  return json{{"type", "log"},
+              {"level", "warn"},
+              {"node", blocks.front()},
+              {"text", names + ": nothing is behind the emulated " + target.short_name + "'s pins, so " +
+                           (blocks.size() == 1 ? "it reads 0" : "they read 0")}};
 }
 
 // The board sends its signals every this many steps: about a hundred frames a second, and two where it has none to show.
@@ -621,7 +649,9 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   const bool worked_on = !program.inputs.empty();
   json started = {{"type", "run.started"}, {"run", id}, {"duration", duration}};
   if (json formulas = formulas_of(job); !formulas.empty()) started["formulas"] = std::move(formulas);
+  const std::optional<json> note = emulated ? unwired(target, program) : std::nullopt;
   host.emit(started);
+  if (note) host.emit(*note);
   started_running(job, target, std::move(program), false);
 
   double reached = 0, counted = 0;  // the run's time the board has said, and what the page was last told of it
@@ -743,6 +773,16 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
   const bool clockless = slowest >= seconds(dt);
   came.reset();
   answered(0, clockless, nothing);  // the board reads at go how its steps are to run
+  // Every answer before go says step 0, as step 0's own does, and a board that started slowly is still answering what
+  // waited for it. It answers in order, so once it acknowledges this, none of those is on its way any more. (No
+  // program has a value 255: the board sets nothing by it.)
+  link.set(255, 0);
+  for (auto heard = line.now(); !over() && !link.settled();) {
+    came.reset();
+    if (!(there = link.poll(20ms))) break;
+    if (came) heard = line.now();
+    silent = !link.settled() && line.now() - heard > 2s + seconds(dt);
+  }
   if (stop.stop_requested()) return;
   if (!there) throw BoardRefusal("lost", gone(target, job.settings.emulated));
   if (over()) throw BoardRefusal("send", silent_after(target, job.settings.emulated));
@@ -754,6 +794,9 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
 
   const std::vector<std::pair<std::string, std::string>> signals = program.signals;
   const std::size_t reads = program.reads.size(), writes = program.writes.size();
+  // what the board says of a block, the model's run doesn't say again where the block stands on both sides
+  std::set<std::pair<std::string, std::string>> boards(signals.begin(), signals.end());
+  for (const ProgramInput& input : program.inputs) boards.insert({input.node, "in"});
   json finished;  // the model's run.finished, said here once the board has stopped
   const json formulas = formulas_of(job);
   const Emit emit = [&](const json& m) {
@@ -765,7 +808,7 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
       if (!formulas.empty()) started["formulas"] = formulas;
       host.emit(started);
       started_running(job, target, std::move(program), true);
-    } else {
+    } else if (type != "signal" || !boards.contains({m.value("node", ""), m.value("port", "in")})) {
       host.emit(m);
     }
   };
@@ -815,7 +858,7 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
     return true;
   };
 
-  const json side = model_side(job.graph, program);
+  const json side = model_side(with_station_pins(job), program);
   const std::stop_source unstopped;  // the board's steps say when the model's run is over
   job.page->run(id, side, job.station, job.variables, settings, emit, nullptr,
                 {.keys = held, .tune = changed, .paced = false, .board = exchange}, unstopped.get_token());

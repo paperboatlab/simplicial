@@ -12,6 +12,7 @@
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -681,6 +682,28 @@ TEST_CASE(
   }
   CHECK(row("flows/sketch.psf")["station"]["name"] == "scratchpad");
   CHECK(row("flows/lost.psf").value("warn", "") == "pendulum 0.2.0 not found");
+}
+
+TEST_CASE("the hub's subsystems come in one answer: every .pss with what it holds, none a guest doesn't see (#243)") {
+  SharedHub shared;
+  shared.host();
+  const std::string tank = R"({"paperboat":1,"kind":"subsystem","name":"tank"})";
+  shared.flow("tank.pss", tank);
+  shared.flow("lib/deep/valve.pss", R"({"paperboat":1,"kind":"subsystem","name":"valve"})");
+  shared.flow("lib/broken.pss", "not json");
+  shared.flow(".kept/hidden.pss", tank);
+  shared.flow("flows/sketch.psf");
+  const auto listed = [](int port, const std::string& who) {
+    const Reply reply = ask(port, "GET", "/__paperboat/hub/subsystems?hub=lab", "", who);
+    REQUIRE(reply.status == 200);
+    std::map<std::string, std::string> names;  // by path
+    for (const json& row : json::parse(reply.body))
+      names[row.at("path").get<std::string>()] = row.at("pss").at("name").get<std::string>();
+    return names;
+  };
+  const std::map<std::string, std::string> both = {{"lib/deep/valve.pss", "valve"}, {"tank.pss", "tank"}};
+  CHECK(listed(shared.port, shared.who) == both);
+  CHECK(listed(shared.host_port, "") == both);  // the host's own page
 }
 
 std::string read_all(const fs::path& file) {
@@ -1563,6 +1586,29 @@ TEST_CASE("what one person deletes in a shared hub is in the hub's Trash for eve
   CHECK(gone.msg == "simplicial.msg.file-gone");
 }
 
+TEST_CASE("presence says another stamp of the hub's names once a file comes or goes, and not for a save") {
+  const SharedHub shared;
+  shared.flow("loops/pid.psf", "the first");
+  const auto stamp = [&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));  // a look at the hub holds for a while
+    const Reply r = At{shared, "Ada"}.send("POST", "/__paperboat/hub/presence?hub=lab", json{{"window", "w"}}.dump());
+    INFO(r.body);
+    REQUIRE(r.status == 200);
+    return json::parse(r.body).at("files").get<std::uint32_t>();
+  };
+  const auto first = stamp();
+  std::ofstream(shared.hub / "loops" / "pid.psf") << "saved";
+  std::ofstream(shared.hub / "loops" / "pid.psf.tmp") << "on its way";
+  std::ofstream(shared.hub / "loops" / ".hidden") << "";
+  CHECK(stamp() == first);
+  std::ofstream(shared.hub / "loops" / "run.csv") << "0\n";
+  CHECK(stamp() != first);
+  fs::remove(shared.hub / "loops" / "run.csv");
+  CHECK(stamp() == first);
+  fs::create_directory(shared.hub / "results");
+  CHECK(stamp() != first);
+}
+
 TEST_CASE("a file comes back beside a new one of its name, and neither is written over") {
   SharedHub shared;
   const At ada{shared, "Ada"}, ben{shared, "Ben"};
@@ -2243,6 +2289,41 @@ TEST_CASE("the host's live settings come to a page over a socket, and a guest's 
                                         {"X-Paperboat-Person-Id", "p1"},
                                         {"X-Paperboat-Person-Name", "Ada"}};
   CHECK(Socket(shared.port, settings, ada).close_code() == 4403);
+}
+
+TEST_CASE("a window stays with its sign-in, whoever the share calls that") {
+  SharedHub shared;
+  std::ofstream(shared.hub / "motor.psf") << kFlow;
+  // The host's own window is one sign-in of the share's: "Host" until their link makes them a person of the hub
+  const auto as = [](const std::string& session, const std::string& person, const std::string& name) {
+    return "X-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: lab\r\nX-Paperboat-Hub-Name: Lab\r\n"
+           "X-Paperboat-Session-Id: " +
+           session + "\r\nX-Paperboat-Person-Id: " + person + "\r\nX-Paperboat-Person-Name: " + name + "\r\n";
+  };
+  const std::string before = as("door", "host", "Host"), after = as("door", "p7", "Ada"), other = as("s2", "p2", "Bo");
+  const auto live = [&](const std::string& who, json body) {
+    body["window"] = "w";
+    return ask(shared.port, "POST", shared.at + "live?hub=lab&path=motor.psf", body.dump(), who);
+  };
+  const auto present = [&](const std::string& who) {
+    return ask(shared.port, "POST", "/__paperboat/hub/presence?hub=lab",
+               json{{"window", "w"}, {"flow", "motor.psf"}}.dump(), who);
+  };
+  const Reply joined = live(before, {{"route", "join"}});
+  REQUIRE(joined.status == 200);
+  const json here = {{"route", "here"}, {"session", json::parse(joined.body)["session"]}};
+  CHECK(live(other, here).status == 403);
+  CHECK(live(after, here).status == 200);
+  const Reply told = present(after);
+  REQUIRE(told.status == 200);
+  const json people = json::parse(told.body)["participants"];
+  REQUIRE(people.size() == 1);
+  CHECK(people[0]["name"] == "Ada");
+  CHECK(present(other).status == 403);
+  // no sign-in id is no sign-in: a guest without the header has nothing of somebody else's window
+  const std::string unnamed =
+      "X-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: lab\r\nX-Paperboat-Person-Id: p9\r\n";
+  CHECK(present(unnamed).status == 403);
 }
 
 #endif

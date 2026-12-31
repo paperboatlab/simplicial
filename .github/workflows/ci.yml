@@ -14,9 +14,10 @@ on:
   workflow_dispatch:
   workflow_call:  # tag.yml's, for a tag whose commit has no green full run
 
-# A pull request and the merge queue run the quick jobs and `ready`; main, the nightly and Run workflow run everything,
-# the slow jobs too (Run workflow on a branch is how to run those before a merge), and so does a tag whose commit has no
-# green run of these (tag.yml).
+# A pull request and the merge queue run the quick jobs and `ready`; the nightly and Run workflow run everything, the slow
+# jobs too (Run workflow on a branch is how to run those before a merge), and so does a tag whose commit has no green run
+# of main, the nightly or Run workflow (tag.yml). Main runs the slow jobs and `check`, and leaves out the other quick ones
+# when the queue's run of the very commit was green (job `changes`); any other commit there runs everything.
 
 # A pull request's newer push cancels its older run. A running run of main is never cancelled: GitHub keeps one more
 # waiting, and a newer one takes its place, so several merges get one full run. A tag's and a queue entry's run is its
@@ -36,28 +37,46 @@ jobs:
     name: Changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read        # ci.yml's runs, for `tested`
+      pull-requests: read  # the labels, for changed.sh
     outputs:
       engine: ${{ steps.c.outputs.engine }}
+      # main: the merge queue's run of this very commit was green
+      queued: ${{ steps.tested.outputs.queued }}
+      # false: a pull request into main that changes only what no engine test reads. `rest` lists what may be left out, so
+      # that a new file runs them; the blocks' pages are read from some of it. The queue always runs them
+      engine_tests: ${{ !(github.event_name == 'pull_request' && github.base_ref == 'main' && !startsWith(github.head_ref, 'together/') && steps.c.outputs.rest == 'false' && steps.c.outputs.pages == 'false') }}
+      # false: a pull request that changes nothing the blocks' pages are made of
+      pages: ${{ !(github.event_name == 'pull_request' && steps.c.outputs.pages == 'false') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { fetch-depth: 2 }
+      - id: tested
+        uses: paperboatlab/paperboat/.github/actions/tested@1e0634e351013aa0ee822d97d713fcececc4f648
       - id: c
         continue-on-error: true  # if it fails, its outputs are empty and every job runs: never skipped by an error
         env:
           GH_TOKEN: ${{ github.token }}  # the pull request's labels (full-ci), read when the run starts: a re-run sees a new one
           BASE: ${{ github.event.merge_group.base_sha }}  # empty off the merge queue
         run: |
-          scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows,.github/actions"
+          scripts/changed.sh \
+            "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows,.github/actions" \
+            "rest=:!web/src,:!web/test,:!web/e2e,:!shots,:!docs,:!tsconfig.json,:!biome.jsonc" \
+            "pages=engine/toolkit,engine/tools,web/scripts,web/src/flow,web/src/docs.ts,web/src/messages.ts,docs/reference/blocks,package-lock.json,.github/workflows"
 
-  # the engine's ctest (quick) and, below, its browser tests (slow), each in two halves side by side, each building the
+  # the engine's ctest (quick) and, below, its browser tests (slow), each in three parts side by side, each building the
   # engine from main's ccache (a warm build is under a minute; after a change to the core's headers, 4). One job of
-  # ctest then takes 11 minutes, over the quick jobs' 10, so it is two: every other test, the other ones.
+  # ctest takes over 15 minutes, over the quick jobs' 10, so it is three: every third test.
   engine-tests:
-    name: Engine tests (${{ matrix.shard }}/2)
+    name: Engine tests (${{ matrix.shard }}/3)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.queued != 'true' && needs.changes.outputs.engine_tests != 'false' }}
     strategy:
-      fail-fast: false  # every test runs, whatever the other half found
+      fail-fast: false  # every test runs, whatever another part found
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 30  # a hang fails, with its log, rather than run for hours
     env:  # ccache for the nested builds too: the toolkits' install, the cart-pole example
@@ -65,7 +84,6 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: { fetch-depth: 2 }  # a pull request's base too, for changed.sh
       - if: ${{ matrix.shard == 1 }}
         run: python3 scripts/test_package_station.py -v
       - name: Install build tools
@@ -87,7 +105,7 @@ jobs:
         run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat-index.git "$GITHUB_WORKSPACE/../paperboat-index"
       # with TMPDIR behind a link, as a Mac's sandbox has it: a test that compares its own path with the one the engine
       # resolved fails here too
-      - run: scripts/sandbox.sh -- bash -c 'mkdir -p "$TMPDIR/r" && ln -sfn r "$TMPDIR/l" && TMPDIR="$TMPDIR/l" exec scripts/test.sh -I ${{ matrix.shard }},,2'
+      - run: scripts/sandbox.sh -- bash -c 'mkdir -p "$TMPDIR/r" && ln -sfn r "$TMPDIR/l" && TMPDIR="$TMPDIR/l" exec scripts/test.sh -I ${{ matrix.shard }},,3'
       # an example's read-only lease against a real paperboatd (paperboat#85): native only, so no image to pull
       - name: Read-only example (paperboatd 0.2.0-beta.9)
         if: ${{ matrix.shard == 1 }}
@@ -102,40 +120,67 @@ jobs:
           PAPERBOATD="$RUNNER_TEMP/pb/usr/bin/paperboatd" scripts/sandbox.sh -- engine/build/tests/paperboat_tests "an example's station can't write into the example*"
       # the guide's pages of the built-in blocks (docs/reference/blocks) are made from the blocks' catalogs and the texts
       # beside their code: here, where paperboat-catalog is built, it fails when a page isn't what they make now, or a
-      # block, port or param has no text. Skipped when nothing they are made of changed (package-lock.json: the kit,
-      # which draws the blocks; flowModel.ts: which ports a block has; docs.ts: its help id)
-      - id: pages
-        if: ${{ !cancelled() && matrix.shard == 1 }}
-        continue-on-error: true  # if it fails, its output is empty and the pages are checked
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.merge_group.base_sha }}
-        run: scripts/changed.sh "blocks=engine/toolkit,engine/tools,web/scripts,web/src/flow/flowModel.ts,web/src/docs.ts,docs/reference/blocks,package-lock.json,.github/workflows"
-      - if: ${{ !cancelled() && matrix.shard == 1 && steps.pages.outputs.blocks != 'false' }}
+      # block, port or param has no text. A pull request skips it when nothing they are made of changed (job `changes`:
+      # package-lock.json is the kit, which draws the blocks; web/src/flow says which ports a block has; docs.ts its help id)
+      - if: ${{ !cancelled() && matrix.shard == 1 && needs.changes.outputs.pages != 'false' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22, cache: npm }
       - name: The blocks' pages are up to date
-        if: ${{ !cancelled() && matrix.shard == 1 && steps.pages.outputs.blocks != 'false' }}
+        if: ${{ !cancelled() && matrix.shard == 1 && needs.changes.outputs.pages != 'false' }}
         run: npm ci && npm run docs:blocks -- --check --engine engine/build/tools/paperboat-catalog
       - if: ${{ !cancelled() }}
         run: ccache -s
-      # both halves build the same: one saves it
+      # every part builds the same: one saves it
       - if: ${{ always() && matrix.shard == 1 && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-engine-tests-${{ github.sha }}
 
-  # end to end: the engine just built, the page, and the runner's Chrome; the test files split in two by Node.
+  # main runs no engine tests the queue ran on the same commit, so their ccache is saved here, as soon as the engine is
+  # built: from their last one, which holds what the tests themselves compile too (a full run of them saves that)
+  engine-cache:
+    name: Engine build for the tests' ccache
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.queued == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-engine-tests-${{ github.sha }}
+          restore-keys: |
+            ccache-engine-tests-
+            ccache-engine-
+      - uses: ./.github/actions/cmake-downloads
+      - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
+      - run: scripts/build_pbr_service.sh >> "$GITHUB_ENV"
+      - if: ${{ !cancelled() }}
+        run: ccache -s
+      - if: ${{ steps.ccache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-engine-tests-${{ github.sha }}
+
+  # end to end: the engine just built, the page, and the runner's Chrome; the test files split in three by Node.
   # A slow job, as are the two below: not on a pull request or in the merge queue, except on a bundle of reviewed
   # changes (branch together/…), which runs them before it goes in
   engine-e2e:
     name: Engine end to end
     if: ${{ startsWith(github.head_ref, 'together/') || (github.event_name != 'pull_request' && github.event_name != 'merge_group') }}
     strategy:
-      fail-fast: false  # every file runs, whatever the other half found
+      fail-fast: false  # every file runs, whatever another part found
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -182,7 +227,7 @@ jobs:
         working-directory: engine/build/_deps/paperboat_src-src
       - run: npm run e2e
         env:
-          E2E_SHARD: ${{ matrix.shard }}/2
+          E2E_SHARD: ${{ matrix.shard }}/3
         timeout-minutes: 20  # each test has its own limit (--test-timeout), and a file ends with its tests (--test-force-exit)
       # when a test lost its browser (#241): the harness says how Chromium ended and what it said; this is what the runner says
       - name: What the runner says of a lost browser
@@ -448,6 +493,8 @@ jobs:
 
   protocol:
     name: Protocol types current
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.queued != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -485,6 +532,8 @@ jobs:
   # as on your machine, so both give the same answer. Fails on lint errors only; warnings are the baseline to fix.
   checks:
     name: Checks (format, lint, types)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.queued != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -495,7 +544,9 @@ jobs:
       - run: npm run check
 
   web:
-    name: Page (typecheck, tests, build)
+    name: Page (tests, build)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.queued != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -503,7 +554,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run typecheck
       # docs/export and the engine's said.hpp as the code makes them (paperboat-ui docs/export.md)
       - run: npm run docs:export -- --check
       - run: npm test
@@ -516,6 +566,8 @@ jobs:
   # anchor); then that export read with no connection (scripts/docs-offline.ts)
   docs:
     name: Docs (hub export, offline)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.queued != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -528,7 +580,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: { name: docs, path: web/dist/docs, if-no-files-found: error, include-hidden-files: true }
 
-  # the one check a pull request and the merge queue require: every quick job passed. A new quick job goes in `needs`
+  # the one check a pull request and the merge queue require: every quick job passed, or was left out on purpose. A new
+  # quick job goes in `needs`
   ready:
     name: ready
     needs: [changes, engine-tests, check, protocol, checks, web, docs]
@@ -540,8 +593,13 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           ENGINE: ${{ needs.changes.outputs.engine }}
+          ENGINE_TESTS: ${{ needs.changes.outputs.engine_tests }}
+          QUEUED: ${{ needs.changes.outputs.queued }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
-          # skipped counts only where a path filter left a job out on purpose: the bare-host check
-          jq -e --arg engine "$ENGINE" 'all(to_entries[]; .value.result == "success"
-            or (.key == "check" and .value.result == "skipped" and $engine == "false"))' <<< "$NEEDS" > /dev/null
+          # skipped counts only where a job was left out on purpose: after the queue's run, or by a path filter
+          jq -e --arg engine "$ENGINE" --arg tests "$ENGINE_TESTS" --arg queued "$QUEUED" '
+            all(to_entries[]; .value.result == "success" or (.value.result == "skipped" and (
+              (.key != "changes" and $queued == "true")
+              or (.key == "check" and $engine == "false")
+              or (.key == "engine-tests" and $tests == "false"))))' <<< "$NEEDS" > /dev/null

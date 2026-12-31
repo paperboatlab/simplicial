@@ -29,6 +29,8 @@ export type PresenceResponse = {
   away?: Away;
   /** The host's window while the hub is shared: the open flow is live at the share, where its windows join it. */
   shared?: boolean;
+  /** A stamp of the hub's names: another once a file or folder came or went. */
+  files?: number;
 };
 
 export type HubPresence = {
@@ -85,8 +87,16 @@ export function useHubPresence({
   hub: string | undefined;
   flow: string | null;
   intervalMs?: number;
-}): { people: HubPresence[]; away: Away | undefined; shared: boolean; setShared: (shared: boolean) => void } {
+}): {
+  people: HubPresence[];
+  away: Away | undefined;
+  shared: boolean;
+  setShared: (shared: boolean) => void;
+  /** The last `files` told: it outlives a lost line, so one that is back says whether anything came or went. */
+  files: number;
+} {
   const [snapshot, setSnapshot] = useState<{ hub: string; flow: string | null; data: PresenceResponse }>();
+  const [files, setFiles] = useState(0);
   useEffect(() => {
     if (!hub) return;
     let alive = true;
@@ -95,6 +105,7 @@ export function useHubPresence({
       try {
         const data = await postPresence(hub, { window: WINDOW_ID, flow, action: "heartbeat" });
         if (alive) setSnapshot(data ? { hub, flow, data } : undefined);
+        if (alive && data?.files !== undefined) setFiles(data.files);
       } catch {
         if (alive) setSnapshot(undefined);
       } finally {
@@ -119,12 +130,13 @@ export function useHubPresence({
     (shared: boolean) => setSnapshot((s) => s && { ...s, data: { ...s.data, shared } }),
     [],
   );
-  if (!snapshot || snapshot.hub !== hub) return { people: [], away: undefined, shared: false, setShared };
+  if (!snapshot || snapshot.hub !== hub) return { people: [], away: undefined, shared: false, setShared, files };
   const { self, participants, away, shared } = snapshot.data;
   return {
     people: buildPresence(self.actor, flow, participants),
     away: snapshot.flow === flow ? away : undefined,
     shared: snapshot.flow === flow && !!shared,
     setShared,
+    files,
   };
 }

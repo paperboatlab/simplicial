@@ -727,24 +727,24 @@ const core::Station& rig_station() {
 
 const json kRigObjects = {{"objects", {{{"id", "rig"}, {"type", "motor_rig"}}}}};
 
-// A P controller of the shaft's speed, all on pins, with a Scope on what it reads.
+// A P controller of the shaft's speed, wired straight to the rig's pins, with a Scope on what it reads and one on what
+// only the model has: the shaft's speed, with a push on the shaft.
 json rig_flow() {
   return {{"nodes",
-           {node("want", "constant", {{"value", 40}}), node("sum", "sum", {{"signs", "+-"}}),
-            node("gain", "gain", {{"k", 0.01}}), node("pwm", "pwm_out", {{"pin", "D9"}}),
-            node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}}), node("dial", "analog_in", {{"pin", "A0"}}),
-            node("scope", "scope", {{"inputs", 3}})}},
+           {node("want", "constant", {{"value", 0.4}}), node("sum", "sum", {{"signs", "+-"}}),
+            node("gain", "gain", {{"k", 1}}), node("rig", "motor_rig"), node("scope", "scope", {{"inputs", 3}}),
+            node("push", "constant", {{"value", 2}}), node("shaft", "scope", {{"inputs", 1}})}},
           {"edges",
-           {wire("want.y", "sum.a"), wire("shaft.speed", "sum.b"), wire("sum.y", "gain.u"), wire("gain.y", "pwm.u"),
-            wire("shaft.speed", "scope.a"), wire("dial.y", "scope.b"), wire("shaft.angle", "scope.c")}},
+           {wire("want.y", "sum.a"), wire("rig.A0", "sum.b"), wire("sum.y", "gain.u"), wire("gain.y", "rig.D9"),
+            wire("rig.A0", "scope.a"), wire("rig.D2", "scope.b"), wire("sum.y", "scope.c"), wire("push.y", "rig.load"),
+            wire("rig.speed", "shaft.a")}},
           {"flow", "signal"}};
 }
 
-// What rig_flow()'s program does, on the stand-in board: the duty from the speed at the encoder's B, and its Scope.
+// What rig_flow()'s program does, on the stand-in board: the duty from A0, and its Scope.
 fake_board::Board::Step p_controller(const std::map<std::string, float>& pins) {
-  const float speed = pins.at("D3");
-  return {.written = {std::clamp(0.01f * (40.0f - speed), 0.0f, 1.0f)},
-          .signals = {speed, pins.at("A0"), pins.at("D2")}};
+  const float speed = pins.at("A0"), error = 0.4f - speed;
+  return {.written = {std::clamp(error, 0.0f, 1.0f)}, .signals = {speed, pins.at("D2"), error}};
 }
 
 // The samples of each signal: "scope.a".
@@ -803,14 +803,14 @@ TEST_CASE(
   CHECK(finished[0]["status"] == "done");
 
   const auto board = samples(rig.all("signal")), here = samples(simulated);
-  for (const char* port : {"scope.a", "scope.b", "scope.c"}) {
+  for (const char* port : {"scope.a", "scope.b", "scope.c", "shaft.a"}) {
     REQUIRE(board.at(port).size() == here.at(port).size());
     for (std::size_t i = 0; i < here.at(port).size(); ++i) {
       INFO(port << " " << i);
       CHECK_THAT(board.at(port)[i], Catch::Matchers::WithinAbs(here.at(port)[i], 1e-4));
     }
   }
-  CHECK(board.at("scope.a").back() > 10);  // the loop closes: the shaft turns
+  CHECK(board.at("scope.a").back() > 0.1);  // the loop closes: the shaft turns
 
   std::lock_guard lock(rig.board->mutex);
   // before go, one that waits for the board, twenty that time the line and one that says how the steps go; then a set
@@ -821,12 +821,48 @@ TEST_CASE(
   for (std::uint32_t k = 1; k <= 20; ++k) CHECK(std::ranges::find(steps, k) != steps.end());
   CHECK(rig.board->goes == 1);
   CHECK(rig.board->stops == 1);
-  CHECK(rig.board->program_text().find("simplicial_pins[] = {3, ") != std::string::npos);
+  CHECK(rig.board->program_text().find("simplicial_pins[] = {2, ") != std::string::npos);
   // the sketch kept beside the flow is the one that runs by itself, with the real pins behind it
   std::ifstream beside(rig.package.flows / "rig" / "rig.ino");
   const std::string sketch(std::istreambuf_iterator<char>(beside), {});
   CHECK(sketch.find("void loop()") != std::string::npos);
   CHECK(sketch.find("simplicial_pins[]") == std::string::npos);
+}
+
+TEST_CASE("No answer a board sent before go is taken for step 0's, however late it comes") {
+  std::vector<json> simulated;
+  const core::Emit kept = [&](const json& m) {
+    if (m.value("type", "") == "signal") simulated.push_back(m);
+  };
+  REQUIRE(core::run("sim", rig_flow(), kRigObjects, rig_station(), kept, [] { return tk::KeySet{}; }, {}) == "done");
+
+  ModelRig rig;
+  rig.board->starts_after = 4;
+  SECTION("a board that answers at once when it is up") {}
+  SECTION("a slow board") { rig.board->apart = 40ms; }
+  // what it answers before go is of the zeros it was sent: marked, so that one taken for step 0's answer shows
+  rig.board->program_step = [&board = *rig.board](const std::map<std::string, float>& pins) {
+    fake_board::Board::Step made = p_controller(pins);
+    if (!board.running) std::ranges::fill(made.signals, -1.0f);
+    return made;
+  };
+  for (int run = 1; run <= 2; ++run) {  // the second run in a row starts as the first does
+    INFO("run " << run);
+    const std::size_t before = rig.all("signal").size();
+    rig.session->start(rig.model_job());
+    CHECK_FALSE(rig.done().contains("refused"));
+
+    const std::vector<json> said = rig.all("signal");
+    const auto board = samples({said.begin() + static_cast<std::ptrdiff_t>(before), said.end()}),
+               here = samples(simulated);
+    for (const char* port : {"scope.a", "scope.b", "scope.c"}) {
+      REQUIRE(board.at(port).size() == here.at(port).size());
+      for (std::size_t i = 0; i < here.at(port).size(); ++i) {
+        INFO(port << " " << i);
+        CHECK_THAT(board.at(port)[i], Catch::Matchers::WithinAbs(here.at(port)[i], 1e-4));
+      }
+    }
+  }
 }
 
 TEST_CASE("A library without the lines for a model behind the pins is said to need its package's update") {
@@ -929,6 +965,50 @@ TEST_CASE("An emulator that ends by itself ends the run, and its words are in th
   CHECK(last["refused"]["text"] == "the emulated Mk2 stopped: see the Console");
   std::lock_guard lock(rig.mutex);
   CHECK(std::ranges::find(rig.console, "rover-emu: no such chip") != rig.console.end());
+}
+
+TEST_CASE("A run on an emulated board with nothing behind its pins says once which blocks read 0") {
+  EmulatedRig rig;
+  const auto notes = [&](core::BoardJob job) {
+    {
+      std::lock_guard lock(rig.mutex);
+      rig.said.clear();
+    }
+    job.settings.emulated = true;
+    rig.session->start(std::move(job));
+    const json last = rig.done();
+    INFO(last.dump());
+    CHECK_FALSE(last.contains("refused"));
+    std::vector<json> out;
+    for (const json& m : rig.all("log"))
+      if (m["level"] == "warn") out.push_back(m);
+    return out;
+  };
+  // a station with no ports for the flow's pins: the encoder reads two pins and is named once
+  const json on_pin_blocks = {
+      {"nodes",
+       {node("want", "constant", {{"value", 40}}), node("sum", "sum", {{"signs", "+-"}}),
+        node("gain", "gain", {{"k", 0.01}}), node("pwm", "pwm_out", {{"pin", "D9"}}),
+        node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}}), node("dial", "analog_in", {{"pin", "A0"}}),
+        node("scope", "scope", {{"inputs", 3}})}},
+      {"edges",
+       {wire("want.y", "sum.a"), wire("shaft.speed", "sum.b"), wire("sum.y", "gain.u"), wire("gain.y", "pwm.u"),
+        wire("shaft.speed", "scope.a"), wire("dial.y", "scope.b"), wire("shaft.angle", "scope.c")}},
+      {"flow", "signal"}};
+  core::BoardJob alone = rig.job(core::BoardJob::Kind::run, on_pin_blocks);
+  alone.spec = &rig_station();  // its blocks, with none of the objects on it
+  const std::vector<json> said = notes(alone);
+  REQUIRE(said.size() == 1);
+  const std::string text = said[0]["text"];
+  CHECK_THAT(text, Catch::Matchers::ContainsSubstring(": nothing is behind the emulated Mk2's pins, so they read 0"));
+  CHECK_THAT(text, Catch::Matchers::ContainsSubstring("shaft"));
+  CHECK_THAT(text, Catch::Matchers::ContainsSubstring("dial"));
+  CHECK(text.find("shaft") == text.rfind("shaft"));
+  CHECK_THAT(text, !Catch::Matchers::ContainsSubstring("pwm"));  // it writes its pin
+  CHECK((said[0]["node"] == "shaft" || said[0]["node"] == "dial"));
+
+  CHECK(notes(rig.job(core::BoardJob::Kind::run)).empty());  // a flow that reads no pin
+  CHECK(notes(rig.model_job()).empty());  // a model is behind them
 }
 
 TEST_CASE("What an emulated board can't do is refused in one sentence") {

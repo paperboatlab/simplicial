@@ -22,7 +22,7 @@ const RIG: BlockDef = {
   type: "test-rig",
   label: "Rig",
   kind: "function",
-  inputs: [{ id: "D3", type: "signal" }],
+  inputs: [{ id: "D2", type: "signal", pin: "pwm_out" }],
   outputs: [],
   params: [],
   group: "pins",
@@ -115,5 +115,83 @@ test("where a flow with pins runs and what is behind them, chosen in the run con
   if (!(await popover(a).count())) await chip(a).click();
   await choice(a, "Runs on", "Mk2").click();
   await name(a).getByText("Mk2 · Model").waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test("an emulated board in the run controls: called so, with no real pins and no Upload", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const w = await windows(t, flow);
+  const board = await standInBoard(w.a, w.station, [{ ...ROVER, emulator: true }], [LEVEL, RIG], [RIGS]);
+  // no board is plugged in
+  board.now({ plugged: false, port: undefined, ports: [] });
+  const { a, errors } = w;
+  await a.goto(w.url);
+  await taken(a);
+  await a.keyboard.press(shortcut("."));
+  const sent = () => board.asked.filter((m) => m.type === "target.run" || m.type === "target.upload");
+  const run = notch(a).getByRole("button", { name: "Run", exact: true });
+
+  await chip(a).click();
+  assert.deepEqual(await popover(a).getByRole("radiogroup", { name: "Runs on" }).getByRole("radio").allTextContents(), [
+    "This computer",
+    "Mk2",
+    "Emulated Mk2",
+  ]);
+  // the board itself isn't there
+  await choice(a, "Runs on", "Mk2").click();
+  await well(a).getByText("Not plugged in").waitFor();
+  assert.ok(await run.isDisabled());
+
+  // its emulator needs none
+  if (!(await popover(a).count())) await name(a).click();
+  await choice(a, "Runs on", "Emulated Mk2").click();
+  await name(a).getByText("Emulated Mk2 · Model").waitFor();
+  await well(a).getByText("Ready").waitFor();
+  assert.equal(await upload(a).count(), 0);
+  assert.equal(
+    await name(a).getAttribute("title"),
+    "Emulated Rover Mk2. Opens where the flow runs and what is behind its pins",
+  );
+  if (!(await popover(a).count())) await name(a).click();
+  const real = choice(a, "Behind the pins", "Real pins");
+  assert.ok(await real.isDisabled());
+  assert.equal(await real.getAttribute("title"), "An emulated board has no real pins");
+  await a.keyboard.press("Escape");
+  await popover(a).waitFor({ state: "detached" });
+  await waitFor("Run to open", async () => !(await run.isDisabled()));
+  assert.match((await run.getAttribute("title")) ?? "", /^Run: runs the flow on the emulated Mk2, /);
+  await run.click();
+  await waitFor("the flow to go to the emulated board", () => sent().length === 1);
+  const asked = sent()[0];
+  assert.ok(asked.type === "target.run");
+  assert.deepEqual(
+    [asked.settings?.on, asked.settings?.emulated, asked.settings?.behind, asked.settings?.port],
+    [ROVER.id, true, undefined, undefined],
+  );
+  assert.deepEqual(errors, []);
+});
+
+test("a flow with pins whose board isn't here: the run controls name it, and offer the way out", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  // the package names its board otherwise now
+  const w = await windows(t, { ...flow, run: { on: "rover/mk9" } });
+  await standInBoard(w.a, w.station, [ROVER], [LEVEL, RIG], [RIGS]);
+  const { a, errors } = w;
+  await a.goto(w.url);
+  await taken(a);
+  await a.keyboard.press(shortcut("."));
+  await name(a).getByText("rover/mk9 · Model").waitFor();
+  await well(a).getByText("Not installed").waitFor();
+  const run = notch(a).getByRole("button", { name: "Run", exact: true });
+  assert.ok(await run.isDisabled());
+
+  await name(a).click();
+  await choice(a, "Runs on", "This computer").click();
+  await chip(a).getByText("Simulation").waitFor();
+  await waitFor("Run to open", async () => !(await run.isDisabled()));
   assert.deepEqual(errors, []);
 });

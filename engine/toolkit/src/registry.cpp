@@ -7,6 +7,30 @@ namespace paperboat::toolkit {
 
 void register_manifest_packages(Registry& registry);
 
+namespace {
+
+// A pin port (PortDef::pin): a kind that goes the port's way, on a port that carries one number.
+void check_pin_ports(const std::string& object, const BlockDef& def) {
+  const auto check = [&](const std::vector<PortDef>& ports, std::initializer_list<std::string_view> kinds,
+                         std::string_view side) {
+    for (const auto& p : ports) {
+      if (p.pin.empty()) continue;
+      const std::string at = "station template " + object + ": " + p.id;
+      if (std::ranges::find(kinds, p.pin) == kinds.end()) {
+        std::string known;
+        for (const auto kind : kinds) known += (known.empty() ? "" : ", ") + std::string(kind);
+        throw std::invalid_argument(at + " is an " + std::string(side) + ", which is no \"" + p.pin + "\" pin (" +
+                                    known + ")");
+      }
+      if (p.type != "signal" || p.matrix) throw std::invalid_argument(at + " is a pin, which carries one number");
+    }
+  };
+  check(def.inputs, {"pwm_out", "digital_out"}, "input");
+  check(def.outputs, {"analog_in", "digital_in", "pullup_in"}, "output");
+}
+
+}  // namespace
+
 void Registry::add(Template t) {
   if (find(t.name)) throw std::invalid_argument("duplicate template: " + t.name);
   if (t.make)  // a NumericBlock made from the template knows its ports (#258), whoever makes it
@@ -20,6 +44,7 @@ void Registry::add(Template t) {
 
 void Registry::add(StationTemplate t) {
   if (find_object(t.name)) throw std::invalid_argument("duplicate station template: " + t.name);
+  if (t.def.block) check_pin_ports(t.name, *t.def.block);
   objects_.push_back(std::move(t));
 }
 

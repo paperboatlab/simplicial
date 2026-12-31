@@ -10,8 +10,10 @@
 #include <cstdlib>
 #include <deque>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -159,10 +161,21 @@ void expire() {
   std::erase_if(hub_windows, [](const auto& entry) { return entry.second.empty(); });
 }
 
+// Whether `window` is another's than the one asking. A window stays with its sign-in, whoever the share calls that: the
+// host's own is "Host" until they join by their link, and from then on the person the link made of them. No sign-in id
+// (the host's page on their own server) is no sign-in: then only the person counts.
+bool others(const fs::path& root, const std::string& window, const ActorIdentity& who) {
+  const auto hub = hub_windows.find(root);
+  if (hub == hub_windows.end()) return false;
+  const auto it = hub->second.find(window);
+  if (it == hub->second.end() || it->second.actor == who.actor) return false;
+  return who.session_id.empty() || it->second.session_id != who.session_id;
+}
+
 bool touch_presence(const fs::path& root, const std::string& window, const ActorIdentity& who,
                     const std::string& flow) {
+  if (others(root, window, who)) return false;
   auto& map = hub_windows[root];
-  if (const auto it = map.find(window); it != map.end() && it->second.actor != who.actor) return false;
   auto& w = map[window];
   w.actor = who.actor;
   w.session_id = who.session_id;
@@ -833,11 +846,7 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
   if (const auto to = moved_to(root, path); to && (!a.gateway.active || guest_path_allowed(root, *to, true)))
     return reply(409, {{"moved", *to}});
   const ActorIdentity who = actor_of(a, root);
-  if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
-    if (const auto existing = wit->second.find(window);
-        existing != wit->second.end() && existing->second.actor != who.actor)
-      return reply(403);
-  }
+  if (others(root, window, who)) return reply(403);
   // Canvas presence uses the same membership checks as edits but neither
   // reads the document nor advances its revision or writes a history entry.
   if (route == "canvas") {
@@ -1036,19 +1045,37 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
 
 namespace {
 
+// A stamp of the names in the hub, as its Files lists them: another once a file or folder came or went, the same after a
+// save (a program's .tmp on its way is none). Every window asks every second, so the hub is looked at once for them all,
+// and less often the longer a look takes.
+std::uint32_t names_stamp(const fs::path& root) {
+  static std::mutex mutex;
+  static std::map<fs::path, std::pair<Clock::time_point, std::uint32_t>> looks;  // by hub: good until, and the stamp
+  const std::lock_guard lock(mutex);
+  auto& [until, stamp] = looks[root];
+  if (const auto began = Clock::now(); began >= until) {
+    std::string names;
+    for (const auto& entry : hubs::files(root)) {
+      const std::string path = entry["path"];
+      if (!path.ends_with(".tmp")) names += path + (entry["kind"] == "folder" ? "/\n" : "\n");
+    }
+    stamp = static_cast<std::uint32_t>(std::hash<std::string>{}(names));
+    const auto now = Clock::now();
+    until = now + std::max<Clock::duration>(std::chrono::milliseconds(500), 20 * (now - began));
+  }
+  return stamp;
+}
+
 // The windows of a hub as this server has them: who has what open, and where the file a window had open went.
 ix::HttpResponsePtr presence_here(const Ask& a, const json& request, const std::string& hub, const fs::path& root) {
   const auto window = request.value("window", "");
   const auto action = request.value("action", "heartbeat");
+  const auto files = names_stamp(root);  // before the locks: a look takes a while in a big hub
   std::scoped_lock lock(file_writer, workspace_lock);
   if (!has_open(hub, root)) return reply(403);
   expire();
   const ActorIdentity who = actor_of(a, root);
-  if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
-    if (const auto existing = wit->second.find(window);
-        existing != wit->second.end() && existing->second.actor != who.actor)
-      return reply(403);
-  }
+  if (others(root, window, who)) return reply(403);
   if (action == "leave") {
     if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
       wit->second.erase(window);
@@ -1122,7 +1149,8 @@ ix::HttpResponsePtr presence_here(const Ask& a, const json& request, const std::
     }
   }
   json out = {{"self", {{"actor", who.actor}, {"name", who.name}, {"color", who.color}}},
-              {"participants", std::move(participants)}};
+              {"participants", std::move(participants)},
+              {"files", files}};
   if (!away.is_null()) out["away"] = std::move(away);
   return reply(200, out);
 }

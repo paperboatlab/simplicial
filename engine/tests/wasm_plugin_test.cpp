@@ -176,6 +176,18 @@ TEST_CASE("a WebAssembly plugin's templates are the toolkit's own", "[wasm-plugi
   CHECK_THROWS_WITH(tank.check(bare, {}), "tank needs a param");
 }
 
+TEST_CASE("a WebAssembly plugin's block with too few ports is refused where they are set (#328)", "[wasm-plugin]") {
+  if (!ready()) return;
+  for (const tk::Registry* registry : {&native_registry(), &wasm_registry()}) {
+    const auto made = registry->find("abitest/amplify")->make({}, {});
+    auto& block = dynamic_cast<tk::NumericBlock&>(*made);
+    CHECK(block.inputs_read() == 1);
+    CHECK(block.outputs_written() == 1);
+    CHECK_THROWS_WITH(block.set_ports({}, {"y"}), "the block has 0 inputs, and its code reads 1");
+    CHECK_NOTHROW(block.set_ports({"u"}, {"y"}));
+  }
+}
+
 TEST_CASE("a flow with a WebAssembly plugin's blocks gives the native plugin's records, bit for bit", "[wasm-plugin]") {
   if (!ready()) return;
   const Run native = run(native_registry(), signal_flow(), 1.0);

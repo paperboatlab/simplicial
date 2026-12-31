@@ -19,7 +19,7 @@ A name in italics or in braces stands for what the message fills in. These are t
 
 | About | Messages |
 | --- | --- |
-| The station | [It can't start](messages.md#simplicial.msg.station-not-started), [it starts with your first run](messages.md#simplicial.msg.station-waits), [the station of a folder waits](messages.md#simplicial.msg.folder-station-waits), [its files have changed](messages.md#simplicial.msg.station-changed), [it is lost](messages.md#simplicial.msg.station-lost), [another scratchpad uses its port](messages.md#simplicial.msg.other-scratchpad) |
+| The station | [It can't start](messages.md#simplicial.msg.station-not-started), [it starts with your first run](messages.md#simplicial.msg.station-waits), [the station of a folder waits](messages.md#simplicial.msg.folder-station-waits), [its files have changed](messages.md#simplicial.msg.station-changed), [it is lost](messages.md#simplicial.msg.station-lost) |
 | Opening a flow | [Its station has another version](messages.md#simplicial.msg.flow-other-version), [some of its changes don't fit](messages.md#simplicial.msg.flow-misfits), [it opened without a station](messages.md#simplicial.msg.flow-without-station) |
 | Runs | [The run failed](messages.md#simplicial.msg.run-failed), [a toolkit is missing](messages.md#simplicial.msg.missing-toolkits), [the results aren't kept any more](messages.md#simplicial.msg.results-gone) |
 | Subsystems | [The file isn't found](messages.md#simplicial.msg.subsystem-missing), [it was moved](messages.md#simplicial.msg.subsystem-moved), [it has changed](messages.md#simplicial.msg.subsystem-changed) |

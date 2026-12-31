@@ -2,10 +2,12 @@
 // Upload can be pressed and why not, and whether what the board runs alone is still this flow. Pure;
 // web/test/targetRun.test.ts.
 import { clockTime, type NotchWellState } from "@paperboatlab/ui";
+import { emulatedName } from "./behindPins.ts";
 import type { Graph, RunSettings, TargetDef, Variables } from "./protocol.ts";
 import type { TargetState } from "./target.ts";
 
 export const HOSTS = "The board is plugged into the host's computer: only the host can run a flow on it.";
+export const HOSTS_EMULATED = "An emulated board runs on the host's computer: only the host can run a flow on it.";
 
 export type Well = {
   state: NotchWellState;
@@ -16,6 +18,8 @@ export type Well = {
   busy: boolean;
   /** Why Run, Upload and End it can't be pressed, or "". */
   why: string;
+  /** What Run says instead, where it has a way on that Upload hasn't: the board's emulator. */
+  runWhy?: string;
 };
 
 const ON_ITS_WAY = {
@@ -44,15 +48,25 @@ export function withoutCommand(state: TargetState | null): TargetState | null {
   return { ...state, refused };
 }
 
+/** The well of a board that the flow names and the station hasn't; `why`: what is said of it. */
+export const missingWell = (why: string): Well => ({ state: "away", says: "Not installed", busy: false, why });
+
 /** How the board's well stands. `state`: what the station last said of this board, null until it has. A guest of a
  *  shared hub sees it, and can't use it. */
-export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean): Well {
+export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean, emulated?: boolean): Well {
   const blocked = inTheWay(state);
   // The station watches a port's rights and whether a board is there, and takes those back by itself: they grey the
   // keys. Whether another program has the port it learns only by opening it, which starts the board again: that is what
   // the last press met, and the next one tries again.
   const unplugged = state && !state.plugged ? `No ${def.short} is plugged in` : "";
-  const why = guest ? HOSTS : blocked?.why === "busy" ? unplugged : (blocked?.text ?? unplugged);
+  const hosts = emulated ? HOSTS_EMULATED : HOSTS;
+  const why = guest ? hosts : blocked?.why === "busy" ? unplugged : (blocked?.text ?? unplugged);
+  // With nothing on any serial port there is no board to look for, and the emulator needs none. Where the station has
+  // a command that clears the way to a port, its own sentence stands.
+  const offer =
+    def.emulator && !emulated && !guest && state && !state.plugged && !state.ports?.length && !blocked?.command
+      ? { runWhy: `Plug in the ${def.short}, or choose ${emulatedName(def.short)} in Run settings` }
+      : {};
   if (!state) return { state: "away", says: "", busy: false, why };
   if (state.state === "running") return { state: "busy", says: "", busy: true, why };
   if (state.state !== "ready") {
@@ -64,8 +78,9 @@ export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean
   }
   if (blocked && blocked.why !== "unplugged")
     return { state: "away", says: blocked.why === "busy" ? "Port busy" : "No access", busy: false, why };
-  if (state.uploaded) return { state: "holds", says: `Uploaded ${clockTime(state.uploaded * 1000)}`, busy: false, why };
-  if (!state.plugged) return { state: "away", says: "Not plugged in", busy: false, why };
+  if (state.uploaded)
+    return { state: "holds", says: `Uploaded ${clockTime(state.uploaded * 1000)}`, busy: false, why, ...offer };
+  if (!state.plugged) return { state: "away", says: "Not plugged in", busy: false, why, ...offer };
   return { state: "ready", says: "Ready", busy: false, why };
 }
 

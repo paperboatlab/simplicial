@@ -193,6 +193,17 @@ struct Board {
   std::vector<std::uint8_t> pin_flags;  // and its flags
   std::map<std::string, float> pins_came;  // the last values
   std::uint32_t ends_at = 0;  // not 0: the board stops by itself in place of answering this step
+  // Not 0: it starts slowly. The first values it is sent wait in its buffer, this many, and from then on it answers what
+  // came in the order it came, one a read and `apart` from one another, so what it says is that far behind.
+  std::size_t starts_after = 0;
+  std::chrono::milliseconds apart{0};
+  bool up = false;
+  std::chrono::steady_clock::time_point answered_at{};
+  std::deque<std::vector<std::uint8_t>> answers;
+  void answer(const std::vector<std::uint8_t>& body) {
+    if (starts_after) answers.push_back(body);
+    else say(body);
+  }
 
   std::string program_text() const { return text_of(sketch); }
   std::uint32_t program() const {
@@ -294,7 +305,7 @@ struct Board {
         std::memcpy(&bits, &v, 4);
         put32(answer, bits);
       }
-    say(answer);
+    this->answer(answer);
   }
   void take(const std::uint8_t* body) {
     if (body[0] == sbp::PINS) take_pins(body);
@@ -309,7 +320,7 @@ struct Board {
       float v;
       std::memcpy(&v, body + 3, 4);
       sets.emplace_back(body[2], v);
-      say({sbp::ACK, body[1]});
+      answer({sbp::ACK, body[1]});
     }
     if (body[0] == sbp::STOP) {
       running = false;
@@ -329,6 +340,8 @@ struct Port final : core::BoardPort {
     ++board->opens;
     board->out.clear();
     board->running = false;
+    board->up = false;  // it starts again
+    board->answers.clear();
     board->hello();
   }
   int read(std::uint8_t* to, int n, std::chrono::milliseconds wait) override {
@@ -336,6 +349,13 @@ struct Port final : core::BoardPort {
     std::lock_guard lock(board->mutex);
     if (board->gone) return -1;
     if (board->running && board->out.empty() && !board->model()) board->frame();
+    board->up = board->up || (board->starts_after && board->answers.size() >= board->starts_after);
+    const auto now = std::chrono::steady_clock::now();
+    if (board->up && board->out.empty() && !board->answers.empty() && now - board->answered_at >= board->apart) {
+      board->say(board->answers.front());
+      board->answers.pop_front();
+      board->answered_at = now;
+    }
     int got = 0;
     while (got < n && !board->out.empty()) {
       to[got++] = board->out.front();

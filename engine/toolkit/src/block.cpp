@@ -863,6 +863,16 @@ Values NumericBlock::values_of(const std::vector<double>& y) const {
   return out;
 }
 
+void NumericBlock::check_ports(std::size_t inputs, std::size_t outputs) const {
+  const auto refuse = [](std::size_t has, std::size_t takes, const std::string& port, const std::string& does) {
+    if (has < takes)
+      throw std::runtime_error("the block has " + integer_text(has) + " " + port + (has == 1 ? "" : "s") +
+                               ", and its code " + does + " " + integer_text(takes));
+  };
+  refuse(inputs, inputs_read(), "input", "reads");
+  refuse(outputs, outputs_written(), "output", "writes");
+}
+
 namespace {
 void need_ports(const std::vector<std::string>& inputs, const std::vector<std::string>& outputs) {
   if (inputs.empty() && outputs.empty())

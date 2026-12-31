@@ -65,6 +65,11 @@ struct PortDef {
   // input takes a model's signal in place of the pin, its output gives a model what goes to the pin. On this computer
   // it is a port like any other; what a board's program leaves of it is in codegen/codegen.hpp.
   bool stand_in = false;
+  // A station's port that is a pin of its board, the port's id the pin ("D9"): what the pin does. An input, which the
+  // board drives: "pwm_out" (a share, 0 to 1) or "digital_out" (on above a half). An output, which the board reads:
+  // "analog_in" (0 to 1), "digital_in" (0 or 1) or "pullup_in" (with the pin's pull-up, as the model's level: the flow
+  // is given 1 where the pin is low). "": no pin.
+  std::string pin = {};
 };
 
 // Why a wire may not join output `from` to input `to`, if it may not.
@@ -109,9 +114,6 @@ struct ParamDef {
   // "interrupt"). The page offers that list's pins, and a program gets the text only if the list has it (Code::pin).
   // "": no pin.
   std::string pins = {};
-  // A boolean setting that puts on the pull-up of the pin its block reads: on, the pin is held high and the block gives
-  // 1 while it is low. A station behind the pins is told, and its reading is turned round (core::join_pins).
-  bool pull_up = false;
 
   bool is_number() const { return type == "number" || type == "boolean"; }
   // An enum's choice by name, or -1.
@@ -629,8 +631,15 @@ class NumericBlock : public Block {
   virtual void zero_crossings_into(const Context& /*ctx*/, std::span<const double> /*in*/,
                                    std::span<double> /*g*/) const {}
 
-  // Its ports' ids, for the Values forms: set by whoever makes it (the engine, from the instance's BlockDef).
+  // The least inputs and outputs its code reads and writes by their place: an instance with fewer would go past them,
+  // so set_ports refuses it (#328). 0, as by default: it takes what its instance has.
+  virtual std::size_t inputs_read() const { return 0; }
+  virtual std::size_t outputs_written() const { return 0; }
+
+  // Its ports' ids, for the Values forms: set by whoever makes it (the engine, from the instance's BlockDef). Fewer
+  // than it reads or writes: std::runtime_error.
   void set_ports(std::vector<std::string> inputs, std::vector<std::string> outputs) {
+    check_ports(inputs.size(), outputs.size());
     inputs_ = std::move(inputs);
     outputs_ = std::move(outputs);
     ++ports_version_;
@@ -653,6 +662,7 @@ class NumericBlock : public Block {
   // `in` as numbers in port order (absent or not a number: 0, as get_or reads it), and which are wired
   std::uint64_t numbers_of(const Values& in, std::vector<double>& x) const;
   Values values_of(const std::vector<double>& y) const;
+  void check_ports(std::size_t inputs, std::size_t outputs) const;
 };
 
 // A NumericBlock's ports as an instance of `def` made with `params` and `text` has them (#258): its form's, a Sum's

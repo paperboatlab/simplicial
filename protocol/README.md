@@ -205,7 +205,7 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
 // duration: 0 means run indefinitely until cancelled, a Stop block, or every path ending.
 // on, port, late, keep: the board it runs on instead (see Boards). Absent: this computer.
 // emulated: with on, the board's emulator in the board's place (see Boards).
-// behind: what is behind the pins, for a flow with pin blocks on a station with ports called like pins (see Boards).
+// behind: what is behind the pins, where a station's ports say which pins they are (see Boards).
 // Absent: the station's model.
 { "mode": "clock", "duration": 10, "dt": 0.01, "speed": 1 }   // mode: clock | once; speed: times real time, 0 as fast as it can
 { "solver": "rk45", "solvers": ["rk4", "rk45", "rk2", "euler", "discrete"] }
@@ -353,19 +353,22 @@ flow's blocks at their pins. A flow says where it runs in its run settings: `on`
 absent: this computer), `port` (absent: the board that is found by itself), `late` (`count` or `stop`) and `keep`.
 A target whose file names an emulator of its chip says `emulator`. With `emulated` in the run settings, a run builds the
 program as for the board and starts that emulator in the board's place. Nothing is sent and nothing stays on it, so
-`target.upload` and `behind: "real"` are refused.
-In a flow with a pin block, where the station has inputs or outputs called like pins (`D9`, `A0`), each pin block is
-joined to the one that is called like its pin, and `behind` says what is behind the pins: absent, the station, a
-model of what they are wired to, and a board's program runs with it behind its pins, which stay off; `real`, a board's
-own pins, and the station is no part of the program. This computer has no real pins: `real` is refused there, in the
-run's log. An upload is for the real pins whatever `behind` says. Results keep `behind` beside `on`. A flow without a
-pin block, or a station without such ports, takes no notice of it.
-
+`target.upload` and `behind: "real"` are refused, and the `target.state` of its job says `plugged` and names no `port`.
 A port that counts only in a simulation says `"stand_in": true`, and a block with one is a block for hardware. Such an
 input takes what stands in for the pin on this computer: on a board it takes nothing, and blocks that only feed it are
 not in the program. Such an output gives a model what goes to the pin. A text setting that names a pin of the board says
 which of the target's lists holds the ones to offer (`"pins": "pwm"`); the target's `pins.taken` says which pins can't
 be had, why, and whether only while the flow has a block of some type.
+
+A station's port that is a pin of its board says what the pin does in `"pin"`, and its id is the pin (`D9`, `A0`): an
+input the board drives is `pwm_out` or `digital_out`, an output the board reads is `analog_in`, `digital_in` or
+`pullup_in`. Where the station's block is on the sheet, the flow is wired straight to those pins, each does what a pin
+block of its kind does, and an input that nothing drives is low. Where the station says pins and the flow has a pin
+block or the station's block, `behind` says what is behind the pins: absent, the station, a model of what they are wired
+to, and a board's program runs with it behind its pins, which stay off; `real`, a board's own pins, and the station is
+no part of the program. This computer has no real pins: `real` is refused there, in the run's log. An upload is for the
+real pins whatever `behind` says. Results keep `behind` beside `on`. A pin block on a port that is called like its pin,
+of a station whose ports say no pin, is refused: the station was exported before it could say so.
 
 The page says which board it shows with `target.watch` and hears how it stands in `target.state`, again at every
 change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. While

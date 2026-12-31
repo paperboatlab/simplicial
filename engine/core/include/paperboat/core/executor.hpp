@@ -103,7 +103,7 @@ class Run {
   // Where the receivers a host gave nothing get their samples from: the file each names. Set before go().
   void reads(SeriesReader read) { read_ = std::move(read); }
   // Behind the flow's pins are the real ones, as for a program that is written from it: its pin blocks are joined to
-  // nothing on the station (graph.hpp's join_pins). Set before start().
+  // nothing on the station (graph.hpp's with_pin_blocks). Set before start().
   void on_real_pins() { real_pins_ = true; }
   // The steps of the board's block, for a run with a model behind a board's pins (board_step.hpp). Set before go().
   void behind_pins(BoardStep::Exchange board) { board_ = std::move(board); }

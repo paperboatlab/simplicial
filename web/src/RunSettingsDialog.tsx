@@ -20,7 +20,7 @@ import {
 import { HELP } from "./docs.ts";
 import { LENGTH_ASKED } from "./runLength.ts";
 import { RunLengthField } from "./RunLengthField.tsx";
-import { stepRefusal, stepSays, targetOf, type TargetState } from "./target.ts";
+import { inSentences, stepRefusal, stepSays, targetOf, type TargetState } from "./target.ts";
 import { CodeSection, TargetSection } from "./TargetSettings.tsx";
 
 /** A run's pacing, times real time: 0 is as fast as it can (the default: then replay it on the timeline), 1 real time. */
@@ -60,10 +60,13 @@ export function RunSettingsDialog({
   // The dialog opens at its head, on Target's first key or else the ×: left to itself the focus goes to a key in the
   // foot, and a short window scrolls down to it.
   const [first] = useState(() => (targets.length || value.on ? 'button[aria-label="Runs on"]' : ".dialog-head button"));
-  // with a board as the target the flow runs there: real time, fixed steps
+  // with a board as the target the flow runs there: fixed steps and real time, on an emulated one too, whose emulator
+  // keeps the chip to the computer's clock
   const onBoard = !!value.on;
-  const board = targetOf(targets, value.on);
-  const short = board?.short ?? "board";
+  const emulated = onBoard && !!value.emulated;
+  const picked = targetOf(targets, value.on);
+  const board = picked && inSentences(picked, emulated);
+  const short = board?.short ?? (emulated ? "emulated board" : "board");
   const state = target?.on === value.on ? target : null;
   const solver = solverOf(value, defaults);
   const clock = defaults.mode !== "once";
@@ -78,7 +81,7 @@ export function RunSettingsDialog({
   const unused = clock && integrated === "none";
   // an adaptive solver held to the clock (discrete blocks): a max step above the clock step changes nothing
   const held = integrated === "clock" && READS[solver].includes("max_step");
-  const badStep = board ? stepRefusal(board, dt) : "";
+  const badStep = board ? stepRefusal(board, dt, emulated) : "";
   return (
     <Dialog
       type="sheet"
@@ -111,7 +114,7 @@ export function RunSettingsDialog({
               ) : (
                 hint(
                   onBoard
-                    ? `How long Run stays with the ${short}. An uploaded flow goes on without an end`
+                    ? `How long Run stays with the ${short}${emulated ? "" : ". An uploaded flow goes on without an end"}`
                     : "∞ runs until cancelled",
                   value.duration,
                   defaults.duration,

@@ -15,7 +15,6 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | On a Mac, no Python or Julia station starts | Podman needs a virtual machine. Press **Make the machine** on the notification, or run `paperboat runtime machine init` in a terminal, once. |
 | A C++ station can't be built | It needs Podman or Docker, which bring the compiler. When the message says that Paperboat is too old, [update Paperboat](pb:paperboat/guides/install/update). |
 | *It runs an FMU* | Simplicial doesn't run FMUs. Export the model as a station: [[guides/stations/make-a-station-from-modelica\|Make a station from a Modelica model]]. |
-| *Another scratchpad is using port 51301* | Another Simplicial, or a scratchpad that you started in a terminal, has the address. End it, and open Simplicial again. |
 | *Can't find …* in place of the station | The station was moved, or isn't on this computer: [[guides/organise/open-a-flow-on-its-station\|Open a flow on its station]]. |
 | Your changed code has no effect | A Python or Julia station takes it with {menu}`Run > Restart station`. A C++ station has to be compiled first: type `paperboat run` and its folder again, or the command that the Console names after a restart. |
 

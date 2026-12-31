@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromGraph } from "../src/flow/flowGraph.ts";
-import { isStandIn, onlySimulated } from "../src/flow/standIns.ts";
+import { isStandIn, modelWires, onlySimulated } from "../src/flow/standIns.ts";
 import type { BlockDef, Graph, PortDef } from "../src/protocol.ts";
 
 const signal = (id: string, standIn = false): PortDef => ({ id, type: "signal", ...(standIn && { stand_in: true }) });
@@ -125,4 +125,67 @@ test("a wire at a stand-in, either way round, is one", () => {
     edges.filter((e) => isStandIn(e, defOf)).map((e) => `${e.source}>${e.target}`),
     ["step>knob", "pwm>motor", "motor>encoder"],
   );
+});
+
+const MONITOR: BlockDef = { ...block("scope", [signal("a"), signal("b"), signal("c")], []), kind: "monitor" };
+
+test("a station's block with pins stays, and what only its model has is left out around it", () => {
+  const rig: BlockDef = {
+    ...block(
+      "rig",
+      [{ ...signal("D9"), pin: "pwm_out" }, signal("load")],
+      [{ ...signal("A0"), pin: "analog_in" }, signal("speed")],
+    ),
+    linked: true,
+  };
+  const defs = [rig, MONITOR, ...DEFS.filter((d) => d.type === "step" || d.type === "gain")];
+  const { nodes, edges } = fromGraph(
+    {
+      nodes: [
+        { id: "rig", type: "rig" },
+        { id: "want", type: "step" },
+        { id: "control", type: "gain" },
+        { id: "push", type: "step" },
+        { id: "half", type: "gain" },
+        { id: "scope", type: "scope" },
+        { id: "shaft", type: "scope" },
+      ],
+      edges: [
+        wire("want.y", "control.u"),
+        wire("control.y", "rig.D9"),
+        wire("push.y", "rig.load"),
+        wire("rig.speed", "half.u"),
+        wire("half.y", "scope.b"),
+        wire("rig.A0", "scope.a"),
+        wire("rig.speed", "scope.c"),
+        wire("rig.speed", "shaft.a"),
+        wire("half.y", "shaft.b"),
+      ],
+    },
+    defs,
+  );
+  // the Scope that reads a pin too stays; the one that reads only the model is left out
+  assert.deepEqual([...onlySimulated(nodes, edges)].sort(), ["half", "push", "shaft"]);
+  const ends = (ids: ReadonlySet<string>) =>
+    edges.filter((e) => ids.has(e.id)).map((e) => `${e.source}.${e.sourceHandle}>${e.target}.${e.targetHandle}`);
+  assert.deepEqual(ends(modelWires(nodes, edges)), [
+    "push.y>rig.load",
+    "rig.speed>half.u",
+    "rig.speed>scope.c",
+    "rig.speed>shaft.a",
+  ]);
+});
+
+test("a station's block with no pins is left out of a flow that has a block for hardware", () => {
+  const motor: BlockDef = { ...block("motor", [signal("u")], [signal("y")]), linked: true };
+  const { nodes, edges } = fromGraph(
+    {
+      nodes: ["pwm", "motor", "scope"].map((id) => ({ id, type: id })),
+      edges: [wire("motor.y", "scope.a")],
+    },
+    [motor, MONITOR, ...DEFS.filter((d) => d.type === "pwm")],
+  );
+  // and with it the Scope that reads nothing else
+  assert.deepEqual([...onlySimulated(nodes, edges)].sort(), ["motor", "scope"]);
+  assert.deepEqual([...modelWires(nodes, edges)], []);
 });
