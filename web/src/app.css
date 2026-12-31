@@ -407,6 +407,9 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 .dialog.run-settings .set-row .well { width: 150px; flex: none; }
 .dialog.run-settings .run-forever { order: -1; }  /* the wells stay in one column */
 .dialog.run-settings .unit { width: 1.5em; color: var(--text-muted); font: var(--size-2xs) var(--font-mono); }
+/* a missing board's keys, under its words (fileNeeds.tsx) */
+.dialog.run-settings .missing-keys { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.dialog.run-settings .missing-keys:empty { display: none; }
 
 /* A group's parameters (its mask, #235): the window's contents, and the headings and limits on the group's card */
 .mask-grid { display: grid; grid-template-columns: minmax(140px, 180px) minmax(0, 1fr); gap: var(--space-3); min-height: 0; }

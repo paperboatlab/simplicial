@@ -18,6 +18,7 @@ import {
   varies,
 } from "./runSettings.ts";
 import { HELP } from "./docs.ts";
+import type { BoardNeed } from "./fileNeeds.tsx";
 import { LENGTH_ASKED } from "./runLength.ts";
 import { RunLengthField } from "./RunLengthField.tsx";
 import { inSentences, stepRefusal, stepSays, targetOf, type TargetState } from "./target.ts";
@@ -37,6 +38,7 @@ export function RunSettingsDialog({
   targets = [],
   target = null,
   flowName,
+  missing = null,
 }: {
   /** The station's (hello.run). */
   defaults: RunSettings;
@@ -54,6 +56,8 @@ export function RunSettingsDialog({
   target?: TargetState | null;
   /** The flow file's name without .psf; absent: it isn't saved. */
   flowName?: string;
+  /** The board the flow names and the station hasn't (fileNeeds.tsx). */
+  missing?: BoardNeed | null;
 }) {
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
   const [refused, setRefused] = useState(false); // the length typed is none
@@ -100,7 +104,7 @@ export function RunSettingsDialog({
       }
     >
       <p className="settings-note">For the next run; the flow keeps what differs from its station in its file.</p>
-      <TargetSection value={value} set={set} targets={targets} state={state} />
+      <TargetSection value={value} set={set} targets={targets} state={state} missing={missing} />
       {clock && (
         <SettingsSection title="Time">
           <SettingRow
