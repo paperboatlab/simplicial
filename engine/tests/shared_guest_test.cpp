@@ -1586,6 +1586,29 @@ TEST_CASE("what one person deletes in a shared hub is in the hub's Trash for eve
   CHECK(gone.msg == "simplicial.msg.file-gone");
 }
 
+TEST_CASE("presence says another stamp of the hub's names once a file comes or goes, and not for a save") {
+  const SharedHub shared;
+  shared.flow("loops/pid.psf", "the first");
+  const auto stamp = [&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));  // a look at the hub holds for a while
+    const Reply r = At{shared, "Ada"}.send("POST", "/__paperboat/hub/presence?hub=lab", json{{"window", "w"}}.dump());
+    INFO(r.body);
+    REQUIRE(r.status == 200);
+    return json::parse(r.body).at("files").get<std::uint32_t>();
+  };
+  const auto first = stamp();
+  std::ofstream(shared.hub / "loops" / "pid.psf") << "saved";
+  std::ofstream(shared.hub / "loops" / "pid.psf.tmp") << "on its way";
+  std::ofstream(shared.hub / "loops" / ".hidden") << "";
+  CHECK(stamp() == first);
+  std::ofstream(shared.hub / "loops" / "run.csv") << "0\n";
+  CHECK(stamp() != first);
+  fs::remove(shared.hub / "loops" / "run.csv");
+  CHECK(stamp() == first);
+  fs::create_directory(shared.hub / "results");
+  CHECK(stamp() != first);
+}
+
 TEST_CASE("a file comes back beside a new one of its name, and neither is written over") {
   SharedHub shared;
   const At ada{shared, "Ada"}, ben{shared, "Ben"};
