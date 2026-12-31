@@ -209,6 +209,12 @@ TEST_CASE("a target file may say what a pin does") {
                                                         {"bits = 10.5", "bits must be a whole number above 0"},
                                                         {"amps = \"20 mA\"", "amps must be a number above 0"}})
     CHECK_THROWS_WITH(tk::read_target(line + "\n" + kRover, "rover", "mk2"), ContainsSubstring(why));
+  CHECK_NOTHROW(tk::read_target("pwm_hz = { 3 = 490.2 }\n" + kRover, "rover", "mk2"));
+  for (const auto& [line, why] : std::vector<std::pair<std::string, std::string>>{
+           {"pwm_hz = 490", "needs a [pwm_hz] table"},
+           {"pwm_hz = { 2 = 490 }", "pwm_hz names 2, which pins.pwm does not"},
+           {"pwm_hz = { 3 = 0 }", "pwm_hz.3 must be a number above 0"}})
+    CHECK_THROWS_WITH(tk::read_target(line + "\n" + kRover, "rover", "mk2"), ContainsSubstring(why));
 }
 
 TEST_CASE("a target file may draw its board, with a place for every pin of its lists") {

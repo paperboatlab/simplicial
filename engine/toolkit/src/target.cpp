@@ -275,8 +275,9 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   } catch (const toml::parse_error& err) {
     refuse("not valid TOML: line " + integer_text(err.source().begin.line) + ": " + std::string(err.description()));
   }
-  only(doc, {"name", "short",   "usb",      "flash",    "ram",    "mhz",           "signals", "baud",  "tools", "step",
-             "pins", "library", "commands", "optimize", "notice", "send_progress", "picture", "volts", "bits",  "amps"},
+  only(doc, {"name",   "short",         "usb",     "flash", "ram",     "mhz",      "signals",
+             "baud",   "tools",         "step",    "pins",  "library", "commands", "optimize",
+             "notice", "send_progress", "picture", "volts", "bits",    "amps",     "pwm_hz"},
        "");
   t.name = text_of(doc, "name", "");
   t.short_name = text_of(doc, "short", "");
@@ -327,6 +328,15 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   if (t.step.max < t.step.min) refuse("step.max is below step.min");
 
   if (doc.contains("pins")) t.pins = pins_of(table_of(doc, "pins"));
+  if (doc.contains("pwm_hz")) {  // as volts: for Articula's model
+    const toml::table& hz = table_of(doc, "pwm_hz");
+    for (const auto& [pin, value] : hz) {
+      const std::string name(pin.str());
+      if (std::ranges::find(t.pins.pwm, name) == t.pins.pwm.end())
+        refuse("pwm_hz names " + name + ", which pins.pwm does not");
+      above_0(hz, name, "pwm_hz.");
+    }
+  }
   if (doc.contains("picture")) t.picture = picture_of(table_of(doc, "picture"), t.pins);
 
   const auto& library = table_of(doc, "library");
