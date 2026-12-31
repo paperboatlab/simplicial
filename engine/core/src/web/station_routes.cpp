@@ -69,12 +69,17 @@ int running_host(const fs::path& target, const std::string& sha256) {
     return !at.empty() && fs::weakly_canonical(at, each) == wanted && !each;
   };
   const bool package = !sha256.empty();
-  if (package)
-    for (const auto& host : StationManager::list_running_stations())
-      if (same_sha256(host.package_sha256, sha256) && here(host.package_path)) return host.port;
-  // a start's record stays as long as its process, which is the station's: it has every station from the moment it is
-  // asked for
-  int port = 0;  // the newest: a folder started again after a change has the one before it too
+  // a folder started again after a change has the one before it too: one that is starting, else the newest that runs
+  int port = 0;
+  std::int64_t newest = 0;
+  for (const auto& host : StationManager::list_running_stations())
+    if ((package ? same_sha256(host.package_sha256, sha256) && here(host.package_path)
+                 : host.package_path.empty() && here(host.station_dir)) &&
+        host.started_at >= newest) {
+      port = host.port;
+      newest = host.started_at;
+    }
+  // one that is starting: said from the moment it is asked for, until the station's own takes its place
   for (const auto& start : StationManager::list_starting_stations()) {
     if (start.state == "failed" || start.port <= 0) continue;
     if (package ? same_sha256(start.package_sha256, sha256) && here(start.package_path)

@@ -292,20 +292,32 @@ class Daemon {
     std::strncpy(addr.sun_path, at.c_str(), sizeof addr.sun_path - 1);
     fd_ = ::socket(AF_UNIX, SOCK_STREAM, 0);
     REQUIRE(::bind(fd_, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
-    REQUIRE(::listen(fd_, 4) == 0);
+    REQUIRE(::listen(fd_, 8) == 0);
   }
   Daemon(const Daemon&) = delete;
   Daemon& operator=(const Daemon&) = delete;
   ~Daemon() {
     if (listener_ >= 0) ::close(listener_);
+    for (const int other : others_) ::close(other);
     ::close(fd_);
   }
-  bool heard() {  // the station asked for the news
-    pollfd ready{fd_, POLLIN, 0};
-    if (::poll(&ready, 1, 10000) <= 0) return false;
-    listener_ = ::accept(fd_, nullptr, nullptr);
-    char buffer[256];
-    return listener_ >= 0 && ::recv(listener_, buffer, sizeof buffer, 0) > 0;
+  bool heard() {  // the station asked for the news; what else connects (its entry in the list of what runs) is left
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < until) {
+      pollfd ready{fd_, POLLIN, 0};
+      if (::poll(&ready, 1, 100) <= 0) continue;
+      const int at = ::accept(fd_, nullptr, nullptr);
+      if (at < 0) return false;
+      char buffer[256] = {};
+      pollfd said{at, POLLIN, 0};
+      if (::poll(&said, 1, 1000) > 0 && ::recv(at, buffer, sizeof buffer - 1, 0) > 0 &&
+          std::string_view(buffer).find("subscribe") != std::string_view::npos) {
+        listener_ = at;
+        return true;
+      }
+      others_.push_back(at);
+    }
+    return false;
   }
   void say(const json& event) const {
     const std::string line = event.dump() + "\n";
@@ -314,6 +326,7 @@ class Daemon {
 
  private:
   int fd_ = -1, listener_ = -1;
+  std::vector<int> others_;
 };
 
 // The host of a station whose hub is `hub`: its Paperboat, beside the hub, with a toolkit of each kind. `lists`: it says

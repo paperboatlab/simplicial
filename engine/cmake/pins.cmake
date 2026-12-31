@@ -19,12 +19,13 @@ set(PIN_EIGEN_URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.
 set(PIN_EIGEN_SHA256 e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec)
 set(PIN_POCKETFFT_URL https://raw.githubusercontent.com/mreineck/pocketfft/4d865cba24359b05b37da4e75aee24498c3b78e7/pocketfft_hdronly.h)
 set(PIN_POCKETFFT_SHA256 518a95c552aeaee352aa30122137cd9e135d23c91e2863d9272aaa758744c86d)
-# paperboat at the commit the engine builds the .pbr library, the trash, whose a connection is and a hub's running share
-# from (its src/pbr, src/trash, src/local and src/shares)
-# paperboat#1101 (src/shares), on main after 0.18.0
-set(PAPERBOAT_PBR_COMMIT 967d8b5b6ed20083cbb29e3780b8437459607be6)
+# paperboat at the commit the engine builds the .pbr library, the trash, whose a connection is, a hub's running share and
+# its place in the list of what runs from (its src/pbr, src/trash, src/local, src/shares and src/session)
+# paperboat#1263 (src/session), paperboat#1276 (a start beside the station that runs) and paperboat#1281 (no paperboatd
+# started for a process that holds nothing)
+set(PAPERBOAT_PBR_COMMIT bd976b5131528577a1e8353729aa4da7cc0ab054)
 set(PIN_PAPERBOAT_URL https://github.com/paperboatlab/paperboat/archive/${PAPERBOAT_PBR_COMMIT}.tar.gz)
-set(PIN_PAPERBOAT_SHA256 8822412393e18440cd27aeb26262b08a75b5bac8f1cfd7dd0321c9f60b13b47b)
+set(PIN_PAPERBOAT_SHA256 d52ef0a8981f50050b04102c27ca03eacb41e4622cb15c0ceb5c396529eedde6)
 # miniz, as that commit's src/pbr pins it
 set(PIN_MINIZ_URL https://github.com/richgel999/miniz/releases/download/3.1.1/miniz-3.1.1.zip)
 set(PIN_MINIZ_SHA256 cb28402bb2af93bdc331b60d16807e89727d1712a2d0a7ba0cac79a3e406fe40)

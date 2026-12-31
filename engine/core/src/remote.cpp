@@ -42,6 +42,7 @@
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -440,9 +441,12 @@ int open_control() {
   fs::create_directories(sock.parent_path());
   // made before the fork: the child of a program with threads may not allocate (a lock another thread held stays held)
   const std::string log = (sock.parent_path() / "paperboatd.log").string();
-  if (const pid_t pid = fork(); pid == 0) {
+  const pid_t pid = fork();
+  if (pid == 0) {
     setsid();
-    const int out = ::open(log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
+    int out = ::open(log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
+    // never the caller's: paperboatd outlives it, and whoever reads the caller's output would wait for paperboatd
+    if (out < 0) out = ::open("/dev/null", O_WRONLY);
     const int in = ::open("/dev/null", O_RDONLY);
     if (in >= 0) dup2(in, 0);
     if (out >= 0) dup2(out, 1), dup2(out, 2);
@@ -457,6 +461,8 @@ int open_control() {
   for (int i = 0; i < 200; ++i) {  // up to 20 s: a first start probes podman and docker
     std::this_thread::sleep_for(100ms);
     if (const int fd = connect_unix(sock); fd >= 0) return fd;
+    int status = 0;  // a program that didn't run at all won't come: not waited for
+    if (pid > 0 && ::waitpid(pid, &status, WNOHANG) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 127) break;
   }
   throw std::runtime_error("paperboatd did not start; see " + log);
 }

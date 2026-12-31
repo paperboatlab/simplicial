@@ -8,6 +8,7 @@ import {
   browser,
   port,
   removeTemp,
+  waitForStation,
   spawnServer,
   spawnStation,
   stopAll,
@@ -154,9 +155,8 @@ echo '${JSON.stringify(
     spawnServer(second, other, testEnv(path.join(tmp, "separate"), records)),
   ];
   t.after(() => stopAll(kids).then(() => removeTemp(tmp)));
-  // a station is found by its record, which it writes once it listens
-  const record = path.join(records.PAPERBOAT_RUNTIME_DIR, `station-${station}.json`);
-  await Promise.all([waitForServer(web), waitForServer(second), waitFor("the station", () => fs.existsSync(record))]);
+  // a station is found in what runs, once it says it does
+  await Promise.all([waitForServer(web), waitForServer(second), waitForStation(env, station)]);
   return { file, disk, at, url, web, station, second, base, headers, server, kids, folder, other, env };
 }
 
