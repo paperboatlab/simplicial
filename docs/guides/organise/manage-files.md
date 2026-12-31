@@ -30,9 +30,9 @@ Click a file to open it. A flow or a station opens here. A file of another app s
 
 ## Add files from your computer
 
-Drag files or folders from your computer's file manager onto a folder in the list. They are copied into it, and the files that you dragged stay where they are. A notification says what happened, for example *2 files added to arr*, and has **Undo**.
+Drag files or folders from your file manager onto a folder in **Show files**, and Simplicial copies them there. A closed folder opens while you hold them over it. The row of a file stands for its folder, and the space below the last row for the top.
 
-A closed folder opens when you hold the files over it. A file in the list stands for the folder that it lies in, and the empty space below the last row for the top. A name that is taken gets a number, such as `motor-speed 2.psf`: nothing is written over.
+A notification says what happened, for example *2 files added to arr*, and has **Undo**. A name that is taken gets a number, such as `motor-speed 2.psf`: nothing is written over.
 
 An [[guides/write/open-an-example|example]] takes no files. In a [[guides/share/work-in-a-shared-hub|shared hub]], a guest who may change files can add them too, outside the packages of the hub. A file can have 2 GiB at most.
 
@@ -94,6 +94,7 @@ When you move a station, its flows still find it by name, and offer to remember 
 | *This file is no longer there* above a flow | Another program has deleted or moved the file without the trash. **Save as…** keeps what is in the window. |
 | *… a name Simplicial doesn't take* | Git's `.git` and Paperboat's own folders can't be added, nor a name with a line break in it. Rename it, and drop it again. A guest adds no name that starts with a dot. |
 | *… didn't come whole* | A part of the file was lost on the way. Drop it again. |
+| Nothing lights up under what you drag | The folder is an [[guides/write/open-an-example\|example]], which is read-only. |
 | **Move to trash** is grey | The files belong to an example. [[guides/write/open-an-example\|Copy the example]] to a folder first. |
 | *Can't move fill.psf to the trash* | The notification says why, for example that the file is reached through a link, or belongs to a package of the host or to a hub inside the shared one. |
 

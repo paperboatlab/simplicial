@@ -2,7 +2,7 @@ Drive a motor driver, a heater or a light by a share of the time.
 
 ## Description
 
-The PWM output block switches a pin on and off fast: it is on for the share of the time that the input says, from 0, never, to 1, always. An input outside of that counts as the nearer end. Which pins there are, the board says: pick it under **Runs on** in **Run settings**.
+The PWM output block switches a pin on and off fast: it is on for the share of the time that the input says, from 0, never, to 1, always. An input outside of that counts as the nearer end. Choose the board under **Runs on** in **Run settings** first: the block then offers its pins.
 
 ## Examples
 
@@ -26,4 +26,5 @@ The PWM output block switches a pin on and off fast: it is on for the share of t
 
 ## See also
 
+- **Topics:** [[guides/run/run-on-a-board|Run a flow on an Arduino Uno]], [[guides/run/try-against-a-model|Try a flow against a model]]
 - **Blocks:** [[digital_out]], [[servo]]

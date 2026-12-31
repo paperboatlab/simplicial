@@ -16,11 +16,11 @@ The host shares the hub from a terminal. Paperboat has two ways to do it, and it
   $ paperboat share ~/Documents/paperboat/"Furuta Lab" --run-code
   ```
 
-  Each guest reaches the address through an SSH tunnel, and types the code and a name. Everybody who has the code may run any code on the host's computer.
+  Each guest reaches the address through an SSH tunnel, and types the code and a name. Everybody who signs in may run any code on the host's computer.
 
-- **With a link for each person**, where the host says who may run code: [Share a hub from a server](pb:paperboat/guides/hubs/share-from-a-server). It works on your own Linux computer too.
+- **With invitation links**, one for each person, where the host says **Edit** or **Edit and run code**: the same command without `--run-code`. It asks [who may reach the hub](pb:paperboat/guides/hubs/share-from-a-server#who-can-reach-the-hub), and it works on your own Linux computer too.
 
-In the browser, a guest opens Simplicial from the page of the hub and clicks a flow. A disc for each person stands at the top of the window. Press the discs to read who has which flow open, and choose a name to open that flow yourself. How you change a flow together is on a page of its own: [[guides/share/edit-a-flow-together|Edit a flow together]].
+The address opens the [hub's page](pb:paperboat/guides/hubs/join#the-hubs-page), with a card for each app. A guest presses **Open** on the card of Simplicial, and clicks a flow. A disc for each person stands at the top of the window. Press the discs to read who has which flow open, and choose a name to open that flow yourself. How you change a flow together is on a page of its own: [[guides/share/edit-a-flow-together|Edit a flow together]].
 
 ## Your own window
 
@@ -52,7 +52,7 @@ Flows on the built-in blocks run in every shared hub. A flow on a [[concepts/flo
 
 Guests make, change and run flows, and save results. What would change the host's computer is left to the host: installing toolkits and packages, restarting a station, and managing runtimes. Guests find these keys grey. An [[guides/write/open-an-example|example]] opens for a guest as a copy in the hub.
 
-Running code is a right of its own. With a developer code, every guest has it. With links, the host says [for each person what they may do](pb:paperboat/guides/hubs/invite), and whether they may run code. A guest who may not can still [[guides/share/make-a-package|make a package]] of subsystem files. Code files are grey there with *needs host permission*, and a package that holds them is refused: *The host hasn't let you run code in this hub. Ask the host to allow it.*
+Running code is a right of its own. With a developer code, every guest has it. With invitation links, the host says [for each person what they may do](pb:paperboat/guides/hubs/invite), and whether they may run code. A guest who may not can still [[guides/share/make-a-package|make a package]] of subsystem files. Code files are grey there with *needs host permission*, and a package that holds them is refused: *The host hasn't let you run code in this hub. Ask the host to allow it.*
 
 A hub that lies inside the shared one is the host's alone, as the packages of the hub are. Guests read what is in it, and change nothing there.
 
@@ -64,8 +64,10 @@ What a guest chooses in **Settings** counts in that guest's browser alone.
 | --- | --- |
 | *Can't start tank* · *Guests can start only a C++ station packed with WebAssembly…* | The station is written in Python or Julia. The host can run its flows, on the host's own computer. |
 | *cart-pole is an unpackaged station* | The station is a folder. The host packs it with the command in the message, `paperboat pack stations/cart-pole`. |
-| *Only the host can install or remove toolkits* | The host installs the toolkit, and restarts the station if it is running. |
-| Your own window reads *Reconnecting* and stays so, after you opened the link that makes you the host | This can happen the first time you open such a link. Close the window and open the flow again. Do it before you change anything. |\n| *Taken out of this hub* | The host has removed you, and the window says who. **Download draft** keeps what you hadn't saved. To come in again, ask for a new link. |\n| *Access ended* | Your sign-in is over. Keep what you need with **Download draft**, then sign in again. |
+| *Only the host can install or remove toolkits* | The host installs the toolkit. The station starts again by itself, at once or when its runs have ended. |
+| Your own window reads *Reconnecting* and stays so, after you opened the link that makes you the host | This can happen the first time you open such a link. Close the window and open the flow again. Do it before you change anything. |
+| *Taken out of this hub* | The host has removed you, and the window says who. **Download draft** keeps what you hadn't saved. To come in again, ask for a new link. |
+| *Access ended* | Your sign-in is over. Keep what you need with **Download draft**, then sign in again. |
 
 ## See also
 

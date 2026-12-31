@@ -171,3 +171,8 @@ source = [
 ```
 
 A tool lands in `tools/<name>/` of Paperboat's folder, where the commands of the board's file find it as `{rover-gcc}`. What else the manifest says is in [the package index](pb:paperboat/develop/package-index).
+
+## See also
+
+- **Topics:** [[technical/toolkit-plugins|Toolkit plugins]], [[guides/run/run-on-a-board|Run a flow on an Arduino Uno]]
+- **Reference:** [[reference/blocks/pins/index|Pins blocks]]

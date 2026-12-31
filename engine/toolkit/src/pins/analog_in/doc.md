@@ -2,7 +2,7 @@ Read a voltage on a pin of the board.
 
 ## Description
 
-The Analog input block reads the voltage on an analog pin and gives it as a number from 0, at 0 V, to 1, at the board's highest voltage. Which pins there are, the board says: pick it under **Runs on** in **Run settings**.
+The Analog input block reads the voltage on an analog pin and gives it as a number from 0, at 0 V, to 1, at the board's highest voltage. Choose the board under **Runs on** in **Run settings** first: the block then offers its pins.
 
 ## Examples
 
@@ -30,4 +30,5 @@ The Analog input block reads the voltage on an analog pin and gives it as a numb
 
 ## See also
 
+- **Topics:** [[guides/run/run-on-a-board|Run a flow on an Arduino Uno]], [[guides/run/try-against-a-model|Try a flow against a model]]
 - **Blocks:** [[digital_in]], [[pwm_out]]
