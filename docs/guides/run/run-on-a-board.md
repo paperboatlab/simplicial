@@ -2,6 +2,10 @@
 
 Simplicial can turn a flow into a program for an Arduino Uno, the small board that reads sensors and drives motors and lights. **Run** sends the program to the board and shows its values in the window. **Upload** leaves it there, so the board goes on without your computer. You write no code. With no board at hand, an [[#Run on an emulated board|emulated one]] runs the same program.
 
+![The Board with a gauge, a lamp and a slider, and below it the run controls with Stop, Uno R3, the time of the run and Upload.](../../shots/simplicial-run-on-a-board-window-light.webp)
+
+*The board runs the flow. The slider (1) changes how fast its light blinks, the run controls show the board (2), and **Stop** (3) ends the run.*
+
 ## What you need
 
 - An Arduino Uno R3, or a board that is compatible with it.

@@ -44,7 +44,7 @@ A station that you pack or export again, under the same name and in the same pla
 
 ## The station can't be found
 
-![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and three buttons.](../../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
+![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and two buttons.](../../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
 
 *Simplicial says where it looked (1). Point to the station yourself (2), or look at the flow without it (3).*
 

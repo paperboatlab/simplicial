@@ -34,7 +34,7 @@ A param inside can compute with these names. In the example the PID's lower limi
 
 ## Save it as a file
 
-At the foot of the same dialog, type a name, `speed-controller.pss`, and press **Save as .pss**. The file is written beside the flow, so save the flow first.
+At the foot of the same dialog, type a name, `speed-controller.pss`, and press **Save as .pss** at the top of the dialog. The file is written beside the flow, so save the flow first.
 
 From now on the subsystem on the canvas is *linked* to this file. You can look inside, but not change it there. Its values stay your own.
 
