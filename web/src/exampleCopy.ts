@@ -41,10 +41,11 @@ export function useExampleCopy({
     );
   const copyExampleTo = () =>
     copyOrAsk({
+      name: opened!.name,
       from: opened!.to,
-      copy: copyTo,
+      copy: (to) => copyExample(opened!.id, to).then((path) => tilde(path, home)),
       ask: () => setAsk("copy-to"),
-      failed: (e) => failed("simplicial.msg.example-not-copied", e, { name: opened!.name }),
+      show: notes.show,
     });
   /** A save in an example's window: refused, its Copy offered (the server refuses one too). */
   const refuse = () =>
