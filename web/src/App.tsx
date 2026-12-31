@@ -2740,63 +2740,67 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               <div className="pages bay">
                 {flyout}
                 {previewWindow}
-                {opened && (
-                  <div style={{ display: "contents" }} data-help={HELP["example-banner"]}>
-                    <ExampleBanner
-                      name={opened.name}
-                      pkg={examplePackage(
-                        examples.find((x) => x.id === opened.id && x.source !== "index") ?? {
-                          package: null,
-                          version: null,
-                        },
-                      )}
-                      folder={opened.to && tilde(opened.to, userHome)}
-                      onCopy={copyExampleTo}
+                {/* every line over the flow stands here, under one rule (app.css .bay-lines): a new one is right
+                    by itself */}
+                <div className="bay-lines">
+                  {opened && (
+                    <div style={{ display: "contents" }} data-help={HELP["example-banner"]}>
+                      <ExampleBanner
+                        name={opened.name}
+                        pkg={examplePackage(
+                          examples.find((x) => x.id === opened.id && x.source !== "index") ?? {
+                            package: null,
+                            version: null,
+                          },
+                        )}
+                        folder={opened.to && tilde(opened.to, userHome)}
+                        onCopy={copyExampleTo}
+                      />
+                    </div>
+                  )}
+                  {astray && !showStart && (
+                    <GoneBanner
+                      onRestore={astray.trash ? () => restore(astray.trash!, file!.path) : undefined}
+                      onSaveAs={() => void saveFileAs()}
+                      onDownload={() => void downloadCopy()}
                     />
-                  </div>
-                )}
-                {astray && !showStart && (
-                  <GoneBanner
-                    onRestore={astray.trash ? () => restore(astray.trash!, file!.path) : undefined}
-                    onSaveAs={() => void saveFileAs()}
-                    onDownload={() => void downloadCopy()}
-                  />
-                )}
-                {needsNotices}
-                {lost && (
-                  <Banner
-                    icon="error"
-                    keys={
-                      lost.command ? (
-                        <Key size="sm" onClick={() => notes.copy(lost.command!, "Command")}>
-                          Copy
-                        </Key>
-                      ) : undefined
-                    }
-                  >
-                    {lost.text}
-                    {lost.command && <CommandLine command={lost.command} copy={false} />}
-                  </Banner>
-                )}
-                {refused && overFlow(refused) && (!refusedNode || nodes.some((n) => n.id === refusedNode)) && (
-                  <Banner
-                    icon="error"
-                    keys={
-                      refused.why === "block" && refusedNode ? (
-                        <Key size="sm" onClick={() => flow.current?.remove(refusedNode)}>
-                          Take it out
-                        </Key>
-                      ) : refused.command ? (
-                        <Key size="sm" onClick={() => notes.copy(refused.command!, "Command")}>
-                          Copy
-                        </Key>
-                      ) : undefined
-                    }
-                  >
-                    {refused.text}
-                    {refused.command && <CommandLine command={refused.command} copy={false} />}
-                  </Banner>
-                )}
+                  )}
+                  {needsNotices}
+                  {lost && (
+                    <Banner
+                      icon="error"
+                      keys={
+                        lost.command ? (
+                          <Key size="sm" onClick={() => notes.copy(lost.command!, "Command")}>
+                            Copy
+                          </Key>
+                        ) : undefined
+                      }
+                    >
+                      {lost.text}
+                      {lost.command && <CommandLine command={lost.command} copy={false} />}
+                    </Banner>
+                  )}
+                  {refused && overFlow(refused) && (!refusedNode || nodes.some((n) => n.id === refusedNode)) && (
+                    <Banner
+                      icon="error"
+                      keys={
+                        refused.why === "block" && refusedNode ? (
+                          <Key size="sm" onClick={() => flow.current?.remove(refusedNode)}>
+                            Take it out
+                          </Key>
+                        ) : refused.command ? (
+                          <Key size="sm" onClick={() => notes.copy(refused.command!, "Command")}>
+                            Copy
+                          </Key>
+                        ) : undefined
+                      }
+                    >
+                      {refused.text}
+                      {refused.command && <CommandLine command={refused.command} copy={false} />}
+                    </Banner>
+                  )}
+                </div>
                 {showStart && (
                   <StationPage
                     name={scratchpad ? SCRATCHPAD_NAME : packaged ? home.name : state.engine}
