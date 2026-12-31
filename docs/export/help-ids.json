@@ -189,6 +189,11 @@
       "title": "Simplicial stopped"
     },
     {
+      "id": "simplicial.dialog.access-ended",
+      "kind": "dialog",
+      "title": "Access ended"
+    },
+    {
       "id": "simplicial.block.and",
       "kind": "block",
       "title": "And"

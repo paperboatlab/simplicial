@@ -1,3 +1,7 @@
+---
+help: ["simplicial.dialog.access-ended#troubleshooting"]
+---
+
 # Work in a shared hub
 
 Several people can work on the same flows at once, each in a browser of their own. One of them, the *host*, shares a [hub](pb:paperboat/concepts/hubs), a project folder that Paperboat keeps. The others are its *guests*. They install nothing, because the flows run on the host's computer, and everybody sees the same curves.

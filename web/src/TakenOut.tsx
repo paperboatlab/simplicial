@@ -9,7 +9,7 @@ export function TakenOut({ by, download, onClose }: { by?: string; download?: ()
   return (
     <AccessEnded
       by={by}
-      help={HELP["server-gone"]}
+      help={HELP["access-ended"]}
       onClose={onClose}
       keys={
         download && (

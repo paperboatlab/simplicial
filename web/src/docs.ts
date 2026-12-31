@@ -54,6 +54,7 @@ export const INTERFACE = [
   { id: "simplicial.dialog.flow-station", kind: "dialog", title: "A flow and its station" },
   { id: "simplicial.dialog.review", kind: "dialog", title: "Changes that don't fit the station" },
   { id: "simplicial.dialog.server-gone", kind: "dialog", title: "Simplicial stopped" },
+  { id: "simplicial.dialog.access-ended", kind: "dialog", title: "Access ended" },
 ] as const satisfies readonly HelpEntry[];
 
 /** A built-in block's help id, by its type: on its page in the docs (`npm run docs:blocks` writes it there). A help id
