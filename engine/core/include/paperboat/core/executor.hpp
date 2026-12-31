@@ -136,6 +136,9 @@ class Run {
   // A Step flow's next step from `t`: the clock step (back onto its grid after an event), ending at an
   // active story's end (#126) or a block's breakpoint.
   double story_step(double t);
+  // The run clock after a step that ended at `t`: on the clock's hit where `t` is at one. An executor puts it through
+  // this after it adds the step it took.
+  double on_clock(double t) const;
   // Every signal block outside stories, once, in order. Returns the monitors' samples
   // (flat records, sent by frame()), in a buffer of the run's that the next pass() fills again (#258, E1b).
   const Samples& pass();
