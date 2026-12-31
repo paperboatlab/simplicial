@@ -12,6 +12,7 @@ import {
   browser,
   missing,
   port,
+  waitForStation,
   removeTemp,
   ROOT,
   spawnServer,
@@ -19,7 +20,6 @@ import {
   stopAll,
   tempDir,
   testEnv,
-  waitFor,
   waitForServer,
 } from "./harness.ts";
 
@@ -100,10 +100,7 @@ test("a package's picture of a board is given its pins and what was built and ru
     station = await port();
   const kids = [spawnServer(web, folder, { ...env, PAPERBOAT_ROOT: release }), spawnStation(station, folder, env)];
   t.after(() => stopAll(kids).then(() => removeTemp(tmp)));
-  await Promise.all([
-    waitForServer(web),
-    waitFor("the station", () => fs.existsSync(path.join(tmp, "run", `station-${station}.json`))),
-  ]);
+  await Promise.all([waitForServer(web), waitForStation(env, station)]);
   const [bin, args] = browser()!;
   const chrome = await chromium.launch({ executablePath: bin, args });
   t.after(() => chrome.close());

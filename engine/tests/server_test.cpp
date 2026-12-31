@@ -30,6 +30,7 @@
 #include "paperboat/core/station_manager.hpp"
 #include "rig.hpp"
 #include "test_port.hpp"
+#include "what_runs.hpp"
 
 namespace core = paperboat::core;
 using json = nlohmann::json;
@@ -258,12 +259,12 @@ TEST_CASE("a closed connection's number is no other's while its thread may still
   ::close(ends[1]);
 }
 
-TEST_CASE("a station that can't take its port leaves the record of the station that runs there") {
+TEST_CASE("a station that can't take its port leaves the entry of the station that runs there") {
+  NEEDS_THE_LIST();
   ix::initNetSystem();
   static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
   const int port = test_port();
-  const auto record = core::StationManager::runtime_record_path(port);
-  // the station that runs there: something listens, and the record is another process's
+  // the station that runs there: something listens, and the entry is held by another than this one
   const int taken = ::socket(AF_INET, SOCK_STREAM, 0);
   sockaddr_in at{};
   at.sin_family = AF_INET;
@@ -271,21 +272,20 @@ TEST_CASE("a station that can't take its port leaves the record of the station t
   at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   REQUIRE(::bind(taken, reinterpret_cast<const sockaddr*>(&at), sizeof at) == 0);
   REQUIRE(::listen(taken, 1) == 0);
-  core::RunningStation other;
-  other.port = port;
-  other.pid = ::getppid();
-  core::StationManager::register_running_station(other);
+  paperboat::session::Holder other({what_runs::socket(), {}});
+  other.station({{"port", port}, {"state", "running"}, {"start_pid", ::getppid()}});
+  REQUIRE(other.said(std::chrono::seconds(5)));
   {
     core::Server server(station, port);
     CHECK_FALSE(server.start().empty());
   }
-  CHECK(std::filesystem::exists(record));
+  CHECK(what_runs::station(port));
   ::close(taken);
   {
     core::Server server(station, port);
     REQUIRE(server.start().empty());
   }
-  CHECK_FALSE(std::filesystem::exists(record));  // its own goes with it
+  CHECK_FALSE(what_runs::station(port));  // its own goes with it
 }
 
 // posix_spawn and a plain fork give a child every descriptor that isn't close-on-exec: a command that outlives the

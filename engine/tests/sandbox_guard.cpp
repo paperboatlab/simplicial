@@ -11,9 +11,7 @@
 #include <filesystem>
 #include <string>
 
-#ifndef _WIN32
-#include <unistd.h>
-#endif
+#include "stop_daemon.hpp"
 
 namespace {
 struct SandboxGuard : Catch::EventListenerBase {
@@ -35,6 +33,7 @@ struct SandboxGuard : Catch::EventListenerBase {
     EventListenerBase::testCaseStarting(test);
   }
   void testCaseEnded(Catch::TestCaseStats const& stats) override {
+    stop_daemon(records / "control.sock");
     std::error_code gone;
     std::filesystem::remove_all(records, gone);
     EventListenerBase::testCaseEnded(stats);

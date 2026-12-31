@@ -5,7 +5,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
+import { answerAsPaperboatd, missing, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 test("an installed toolkit starts the station again by itself, or when the run ends", {
   skip: missing || (process.platform === "win32" && "a Unix socket"),
@@ -39,6 +39,7 @@ test("an installed toolkit starts the station again by itself, or when the run e
     s.on("error", () => {});
     s.on("close", () => told.delete(s));
     s.on("data", (d) => {
+      answerAsPaperboatd(s, d);
       if (!String(d).includes('"subscribe"') || told.has(s)) return;
       told.add(s);
       stations++;

@@ -3,30 +3,15 @@
 // folder with a station deeper in it is only a folder. The station's program is the built scratchpad: a folder named so
 // is the one the engine doesn't build.
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
 import { missing, removeTemp, STATION, tempDir } from "./harness.ts";
-import { hubCli, listening, portTaker, Services, waitFor } from "./stationFixture.ts";
+import { hubCli, listening, portTaker, Services, stationFolder, waitFor } from "./stationFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
 const HUB = "Furuta Lab";
 
-/** The station's folder at `dir`, run by `run`, and a hub when `hub` is its name. */
-function stationFolder(dir: string, hub?: string, run = STATION) {
-  const files = {
-    "CMakeLists.txt": "",
-    "station.toml": `[station]\nformat = 0\nname = "scratchpad"\nversion = "0.1.0"\nlanguage = "cpp"\nrun = ${JSON.stringify(run)}\n`,
-    ...(hub ? { ".paperboat/hub.toml": `schema = 3\nid = "furuta"\nname = "${hub}"\n` } : {}),
-  };
-  for (const [name, text] of Object.entries(files)) {
-    const file = path.join(dir, name);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text);
-    fs.utimesSync(file, 0, 0); // older than the built scratchpad, or the engine builds that again first
-  }
-}
 const stationOf = (page: Page) => new URL(page.url()).searchParams.get("station") ?? "";
 const starts = (page: Page) => {
   const asked: string[] = [];

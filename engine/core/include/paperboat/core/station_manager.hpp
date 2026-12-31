@@ -29,9 +29,6 @@ struct RunningStation {
   std::string executable;
   std::string ws_url;
   int64_t started_at = 0;
-  // A page's server, not a station (serve_files): Julix finds it by its record to share its variables; no station
-  // list has it.
-  bool page = false;
   // A scratchpad's: the page server it was started for, whose station list alone has it. 0: nobody's.
   int page_port = 0;
 };
@@ -196,26 +193,34 @@ class StationManager {
   /** Stops a user unit only when its main process is `ours` (a record of ours names it); false otherwise. */
   static bool stop_user_service(const std::string& unit_name, int ours);
 
-  // Runtime registry (<runtime dir>/station-<port>.json): paperboat's runtime dir, paperboatd's
-  // (platform::runtime_dir()), so a Paperboat with a runtime dir of its own sees only its stations
+  // What runs (paperboat/docs/control.md, "What runs"): the stations are entries of paperboatd's list, of its runtime
+  // dir (platform::runtime_dir()), so a Paperboat with a runtime dir of its own sees only its stations. Each is held by
+  // a process that lives as long as what it names, so it goes with it, however that ends: nothing is written to disk.
   static std::filesystem::path runtime_dir();
-  static std::filesystem::path runtime_record_path(int port);
   static void register_running_station(const RunningStation& station);
+  // Only what this process said: what a station does as it ends, also one that never got its port
   static void unregister_running_station(int port);
-  // The same, only for a record this process wrote: what a station does as it ends, also one that never got its port
-  static void unregister_own_station(int port);
   static std::vector<RunningStation> list_running_stations();
-  // Stations being started (runtime_dir()/starting-<pid>.json), dead or stale ones pruned: a record
-  // whose process is gone, or a failed one older than a minute.
-  static std::filesystem::path start_record_path(int pid);
+  // Stations being started, and ones that failed a moment ago; one entry for a port, a later start's.
   static void write_start_record(StartingStation& station);  // stamps updated_at_ms
   // The record of a start just launched as `station.pid`, so its port and package are taken before that process has
-  // written anything: it writes over this one, and one it already wrote stays.
+  // said anything: it is nothing once that process has said its own.
   static void claim_start_record(StartingStation& station);
   // A Python or Julia host reports its runtime lifecycle through the same status record the page polls.
   static bool update_start_stage(int port, std::string_view stage, int pid);
   static void remove_start_record(int pid);
   static std::vector<StartingStation> list_starting_stations();
+  // Whether the station on `port` was started after `ms` (a start's started_at_ms).
+  static bool started_after(int port, int64_t ms);
+  // Why the Paperboat here can't keep what runs (an older one), or "" (also where there is none): nothing is started
+  // that couldn't be ended.
+  static std::string cant_hold();
+  // This page server's session in the list, held while it lives. `idle`: its last window left a while ago and it is one
+  // a person started, which stays; called on the list's thread.
+  static void hold_session(int port, const std::filesystem::path& folder, std::function<void()> idle);
+  static void session_windows(int count);
+  // The processes of the stations this session started.
+  static std::vector<int> session_processes();
   // Whether the station of a later start is up from another export at the same path: every window that opens the package
   // is given that one, never this one again (#657).
   static bool superseded(const StartingStation& start);

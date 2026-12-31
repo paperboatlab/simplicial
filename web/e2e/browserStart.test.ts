@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { connect, spawnBrowser, tempDir } from "./harness.ts";
+import { connect, removeTemp, spawnBrowser, tempDir } from "./harness.ts";
 
 const FATAL = "[1:1:FATAL:process_singleton_posix.cc:315] Socket path too long: $TMPDIR/SingletonSocket";
 
@@ -27,7 +27,7 @@ async function startFails(body: string) {
   } finally {
     if (was === undefined) delete process.env.CHROME;
     else process.env.CHROME = was;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTemp(tmp);
   }
 }
 
