@@ -560,6 +560,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     };
   },
   "variables.page": (s, m) => {
+    // asked every second: the same answer changes nothing, so that an idle window draws nothing again
+    if (m.source === s.pageSource && JSON.stringify(m.variables) === JSON.stringify(s.pageVariables)) return s;
     return { ...s, pageVariables: m.variables, pageSource: m.source };
   },
   "psf.load": (s, m) => {

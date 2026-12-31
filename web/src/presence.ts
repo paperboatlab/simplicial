@@ -104,7 +104,9 @@ export function useHubPresence({
     const run = async () => {
       try {
         const data = await postPresence(hub, { window: WINDOW_ID, flow, action: "heartbeat" });
-        if (alive) setSnapshot(data ? { hub, flow, data } : undefined);
+        // asked every second: the same answer changes nothing, so that an idle window draws nothing again
+        const next = data ? { hub, flow, data } : undefined;
+        if (alive) setSnapshot((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
         if (alive && data?.files !== undefined) setFiles(data.files);
       } catch {
         if (alive) setSnapshot(undefined);
