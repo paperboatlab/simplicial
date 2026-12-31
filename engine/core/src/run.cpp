@@ -2376,7 +2376,7 @@ void Run::advance_states() {
     ctx_.t = t;
   }
   // Zero crossings (#114): a sign change of a block's or a Model's event function inside the step ends the
-  // step there, to 1e-12 s (1e-12 of the time, past 1 s).
+  // step there, to 1e-12 s (1e-12 of the time past 1 s, up to 1e-9 s).
   auto& events = step_events_;  // (continuous_ index, its event) at the step's end
   events.clear();
   if (!whole_steps_ && crossings_ && continuous_blocks_) {
@@ -2429,7 +2429,9 @@ void Run::advance_states() {
       // would take some thirty looks, so a narrow bracket is closed round the change first (nothing crossed at a,
       // something at b), and a half that falls outside it is answered without a look. For functions that change sign
       // once in the step, that is halving's answer, bit for bit.
-      const double near = 1e-12 * std::max(1.0, t0 + h);
+      // (never coarser than 1e-9 s, far under the 1e-6 s that counts as chatter below, unless doubles are)
+      const double end = t0 + h, spacing = std::nextafter(end, std::numeric_limits<double>::infinity()) - end;
+      const double near = std::max(std::min(1e-12 * std::max(1.0, end), 1e-9), 4 * spacing);
       double a = 0, b = h;
       auto& ga = step_ga_;
       auto& gb = step_gb_;
@@ -2487,10 +2489,11 @@ void Run::advance_states() {
       if (!fired[i]) continue;
       rest_side_[i] = g0[i] > 0 ? 1.0 : -1.0;
       if (owners[i].first != kNoModel) events.push_back(owners[i]);
-      // ever closer events of one function: chattering (Simulink's consecutive zero crossings), from the tenth
+      // events of one function closer than 1e-6 s, ten in a row: chattering (ever closer bounces, a state held on
+      // its switching surface). However long the run has been: a periodic event stays apart by its period
       auto& c = chatter_[key(i)];
       const double at = t0 + ctx_.dt;
-      c.close = at - c.last < 1e-6 * std::max(1.0, at) ? c.close + 1 : 0;
+      c.close = at - c.last < 1e-6 ? c.close + 1 : 0;
       c.last = at;
       if (c.close >= 10 && !c.on) {
         c.on = true;
