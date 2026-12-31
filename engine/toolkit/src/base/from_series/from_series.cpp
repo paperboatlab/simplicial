@@ -120,7 +120,7 @@ class FromSeries final : public Block, public SeriesSource {
   // the points a solver tries at a step's start and end read just past the one and just before the other, so a held
   // series' jump stays on its sample.
   double read_at(double t, bool minor) {
-    const double eps = 1e-9 * std::max(1.0, std::abs(t));
+    const double eps = same_time(t);
     // a held sample that repeats is reached through a remainder, so it is read past its rounding
     const auto margin = [&](double b) {
       const bool repeated = after_ == SeriesOutside::Repeat && b > times_.back();

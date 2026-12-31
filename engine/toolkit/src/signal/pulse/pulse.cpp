@@ -36,7 +36,7 @@ class Pulse final : public Block {
   // shorter than an adaptive step has both edges inside it, so no crossing would see it).
   double next_breakpoint(double t) const override {
     if (!clocked_) return std::numeric_limits<double>::infinity();
-    const double eps = 1e-9 * std::max(1.0, std::abs(t));
+    const double eps = same_time(t);
     if (t < delay_ - eps) return delay_;
     const double k = std::floor((t + eps - delay_) / period_);
     const double rise = delay_ + k * period_, fall = rise + width_ * period_;

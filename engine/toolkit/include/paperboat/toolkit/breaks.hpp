@@ -22,6 +22,11 @@
 
 namespace paperboat::toolkit {
 
+// How far apart two times at `t` still are the same one: 1e-9 of it, past the rounding of the run's clock, and never
+// more than 1e-6 s, so that a fast signal's edges and a short sample time stay apart however long the run is
+// (simplicial#1175).
+inline double same_time(double t) { return std::min(1e-9 * std::max(1.0, std::abs(t)), 1e-6); }
+
 // The time to compute a block's output at, for the run's t: just past the break a major step lands on, and at the
 // start of the step after it; just before the coming one at the end of a step that ends there; else t. A block holds
 // one, and asks it at every evaluation of the output, in the run's order. `next_after(t)`: the block's next
@@ -30,7 +35,7 @@ struct Breaks {
   double prev = -std::numeric_limits<double>::infinity(), next = std::numeric_limits<double>::infinity();
   template <class NextAfter>
   double at(double t, bool minor, NextAfter next_after) {
-    const double eps = 1e-9 * std::max(1.0, std::abs(t));
+    const double eps = same_time(t);
     if (!minor) {
       if (const double b = next_after(t - 2 * eps); b <= t + eps) prev = b;  // on a break
       next = next_after(std::max(t, prev));
