@@ -982,7 +982,17 @@ TEST_CASE("A run on an emulated board with nothing behind its pins says once whi
     return out;
   };
   // a station with no ports for the flow's pins: the encoder reads two pins and is named once
-  core::BoardJob alone = rig.job(core::BoardJob::Kind::run, rig_flow());
+  const json on_pin_blocks = {
+      {"nodes",
+       {node("want", "constant", {{"value", 40}}), node("sum", "sum", {{"signs", "+-"}}),
+        node("gain", "gain", {{"k", 0.01}}), node("pwm", "pwm_out", {{"pin", "D9"}}),
+        node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}}), node("dial", "analog_in", {{"pin", "A0"}}),
+        node("scope", "scope", {{"inputs", 3}})}},
+      {"edges",
+       {wire("want.y", "sum.a"), wire("shaft.speed", "sum.b"), wire("sum.y", "gain.u"), wire("gain.y", "pwm.u"),
+        wire("shaft.speed", "scope.a"), wire("dial.y", "scope.b"), wire("shaft.angle", "scope.c")}},
+      {"flow", "signal"}};
+  core::BoardJob alone = rig.job(core::BoardJob::Kind::run, on_pin_blocks);
   alone.spec = &rig_station();  // its blocks, with none of the objects on it
   const std::vector<json> said = notes(alone);
   REQUIRE(said.size() == 1);
