@@ -5,9 +5,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  answerAsPaperboatd,
   connect,
   control,
   endsWithUs,
@@ -655,5 +657,96 @@ test("with no file, Open .pst… on a station package opens its station", {
     );
   } finally {
     await stop();
+  }
+});
+
+// A station host built with an older Simplicial lists no engine name in paperboatd (only the starter's `name`):
+// the picker must still show it from `/__paperboat/stations` and connect when chosen.
+test("a station whose host lists no engine name is still shown and connects", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const tmp = tempDir("unnamed");
+  const folder = path.join(tmp, "flows");
+  fs.mkdirSync(folder);
+  const run = fs.mkdtempSync("/tmp/pbrt-e2e-");
+  const env = {
+    ...process.env,
+    HOME: path.join(tmp, "home"),
+    PAPERBOAT_HOME: path.join(tmp, "home"),
+    PAPERBOAT_ROOT: ROOT,
+    PAPERBOAT_BIN: "/bin/false",
+    PAPERBOAT_RUNTIME_DIR: run,
+    PAPERBOAT_NO_SCRATCHPAD: "1",
+  };
+  const station = await port();
+  const stationProc = spawnStation(station, folder, env);
+  const daemon = net.createServer((s) => {
+    s.on("error", () => {});
+    let buf = "";
+    s.on("data", (d) => {
+      buf += String(d);
+      const lines = buf.split("\n");
+      buf = lines.pop() ?? "";
+      for (const line of lines.filter(Boolean)) {
+        const msg = JSON.parse(line) as { id?: number; op: string };
+        if (msg.id === undefined) continue;
+        if (msg.op === "station.list") {
+          s.write(
+            `${JSON.stringify({
+              id: msg.id,
+              ok: true,
+              result: [
+                {
+                  port: station,
+                  pid: stationProc.pid,
+                  state: "running",
+                  name: "scratchpad",
+                  engine: "",
+                  domain: "scratchpad",
+                  dir: folder,
+                  cwd: folder,
+                },
+              ],
+            })}\n`,
+          );
+        } else {
+          answerAsPaperboatd(s, Buffer.from(`${line}\n`));
+        }
+      }
+    });
+  });
+  await new Promise<void>((up) => daemon.listen(path.join(run, "control.sock"), up));
+  const web = await port();
+  const server = spawnServer(web, folder, env);
+  const chromium = spawnBrowser(tmp);
+  const kids = [stationProc, server, chromium];
+  let page: Awaited<ReturnType<typeof connect>> | undefined;
+  try {
+    await waitFor("our station", () => hello(`ws://127.0.0.1:${station}`), 30_000);
+    await waitForServer(web, 60_000);
+    page = await connect(chromium);
+    const { cmd, run: js, until } = page;
+    await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/` });
+    await until("Choose a station", picker, 20_000);
+    await until(
+      "unnamed station in the list",
+      `[...document.querySelectorAll(".stations-list .hub-pick")].some((b) => b.textContent.includes("localhost:${station}"))`,
+      20_000,
+    );
+    await js(
+      `[...document.querySelectorAll(".stations-list .hub-pick")].find((b) => b.textContent.includes("localhost:${station}")).click()`,
+    );
+    await until(
+      "the station to open",
+      `location.search.includes("station=ws") && !document.querySelector(".splash") && !(${picker})`,
+      30_000,
+    );
+    assert.equal(new URLSearchParams(await js<string>("location.search")).get("station"), `ws://localhost:${station}`);
+  } finally {
+    await stopAll(kids, page);
+    await new Promise<void>((r) => daemon.close(() => r()));
+    removeTemp(run);
+    removeTemp(tmp);
   }
 });
