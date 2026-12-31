@@ -359,13 +359,18 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
 }
 
 bool StationManager::superseded(const StartingStation& start) {
+  const bool package = !start.package_path.empty();
   std::error_code ec;
-  const fs::path package = fs::weakly_canonical(start.package_path, ec);
-  if (ec || package.empty()) return false;
+  const fs::path target = fs::weakly_canonical(package ? start.package_path : start.dir, ec);
+  if (ec || target.empty()) return false;
   return std::ranges::any_of(list_starting_stations(), [&](const StartingStation& later) {
     std::error_code each;
-    return later.started_at_ms > start.started_at_ms && later.state != "failed" && !later.package_path.empty() &&
-           later.package_sha256 != start.package_sha256 && fs::weakly_canonical(later.package_path, each) == package &&
+    if (later.started_at_ms <= start.started_at_ms || later.state == "failed") return false;
+    // another export of the package, or the folder started again
+    if (package ? later.package_path.empty() || later.package_sha256 == start.package_sha256
+                : !later.package_path.empty())
+      return false;
+    return fs::weakly_canonical(package ? later.package_path : later.dir, each) == target &&
            fs::exists(runtime_record_path(later.port), each);
   });
 }

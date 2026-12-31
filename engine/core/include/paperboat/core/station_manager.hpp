@@ -93,8 +93,8 @@ struct StationRunOptions {
   std::string results = "";  // --results <file>: a headless run's results file there (simplicial#465)
   std::string command = "";  // the command line, as the record names it
   bool by_itself = false;  // nobody asked for this start (a flow was opened): see starts_by_itself
-  // A package's station that a newer export has taken the place of (superseded) ends once nothing has been connected to
-  // it for this long: more than a page takes to load again, and than a run goes on with nobody there (SharedRuns)
+  // A station that a newer one has taken the place of (superseded) ends once nothing has been connected to it for this
+  // long: more than a page takes to load again, and than a run goes on with nobody there (SharedRuns)
   std::chrono::milliseconds unused = std::chrono::minutes(1);
 };
 

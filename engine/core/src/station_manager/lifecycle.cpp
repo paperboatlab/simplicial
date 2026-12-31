@@ -430,18 +430,19 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
           std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
       }
-      // A package's station that a newer export took the place of: ended when no window is on it any more (#657). A run
-      // from the command line has none, and ends by itself.
+      // A package's station that a newer export took the place of, or a window's folder station that a start after a
+      // change did: ended when no window is on it any more (#657). A run from the command line has none, and ends by
+      // itself; a person's own `start` of a folder stays.
       auto used = std::chrono::steady_clock::now(), next = used + opts.unused / 12;
-      while (!over && !opts.run && !start.package_path.empty()) {
+      while (!over && !opts.run && (!start.package_path.empty() || windows)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         const auto now = std::chrono::steady_clock::now();
         if (now < next) continue;
         next = now + opts.unused / 12;
         if (!superseded(start) || has_clients(port)) used = now;
         if (now - used < opts.unused) continue;
-        std::cout << "a newer " << start.package_path.filename().string() << " is running: stopping this one"
-                  << std::endl;
+        const fs::path what = start.package_path.empty() ? start.dir : start.package_path;
+        std::cout << "a newer " << what.filename().string() << " is running: stopping this one" << std::endl;
         stop.request_stop();
         return;
       }
