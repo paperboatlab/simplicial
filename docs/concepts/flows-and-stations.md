@@ -41,6 +41,8 @@ A change can stop fitting. If the next version of the station has no `pole_lengt
 
 Not every flow needs a plant. The *scratchpad* is a station without objects: it has the built-in blocks and those of the toolkits you installed. The motor in [[getting-started|Getting started]] runs on it, because a Transfer function is all there is to that motor.
 
+Simplicial starts the scratchpad by itself, for each window that needs one. It ends, as the other stations that the window started do, when you [[reference/interface#close-the-window|close the last window]].
+
 ## When to make a station of your own
 
 Stay on the scratchpad as long as blocks describe your system well. Make a station when

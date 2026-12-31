@@ -35,7 +35,7 @@ Turn or mirror a block when its ports face the wrong way. A sensor in the feedba
 
 Copied blocks keep their values and the wires between them. The copy belongs to this window: to use blocks in another flow, [[guides/write/save-a-subsystem|save them as a subsystem]].
 
-To straighten a whole flow, press **Arrange** at the top of the Flow. It lays the blocks out from left to right, along their wires. In a loop, the main path stands on one straight line and the way back runs underneath. In the motor flow, Step, Sum, PID, motor and Scope stand in a row, and the wire back to the Sum runs below them and reaches it from underneath.
+To straighten a whole flow, press **Arrange** at the top of the Flow. It lays the blocks out from left to right, along their wires. A [[reference/blocks/base/comment|Note]] stays on its side of the flow, beside the block that it stood by. In a loop, the main path stands on one straight line and the way back runs underneath. In the motor flow, Step, Sum, PID, motor and Scope stand in a row, and the wire back to the Sum runs below them and reaches it from underneath.
 
 ![A flow whose blocks stand on one straight line, with one wire running back underneath to the first block of the loop.](../../shots/simplicial-select-and-arrange-loop-light.webp)
 
