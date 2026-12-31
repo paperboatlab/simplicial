@@ -456,7 +456,7 @@ If you close Simplicial's window, or quit the Launcher, while the flow has chang
 
 This question comes when you open a flow and its station is another one than the window's, can't be found, or isn't what the flow expects. It says what the matter is, and its keys are the ways on. [[guides/organise/open-a-flow-on-its-station|Open a flow on its station]] goes through them.
 
-![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and three buttons.](../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
+![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and two buttons.](../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
 
 *Simplicial says where it looked (1). Point to the station yourself (2), or look at the flow without it (3).*
 
