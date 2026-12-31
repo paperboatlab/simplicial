@@ -262,6 +262,7 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, board, on
                 const name = isRef(v) && "var" in v ? v.var : null;
                 const mine = !!name && mask.some((m) => m.name === name);
                 const formula = isRef(v) && "expr" in v;
+                const said = isRef(v) ? ("var" in v ? `= ${v.var}` : `ƒ ${v.expr}`) : String(v ?? p.default);
                 return (
                   <label key={p.id} title={formula ? "A formula: its own names are exposed or not" : undefined}>
                     <input
@@ -271,8 +272,8 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, board, on
                       onChange={() => (mine ? unexpose(b, p, name!) : expose(b, p))}
                     />
                     {p.id}
-                    <span className={`hint${name && !mine ? " outside" : ""}`}>
-                      {isRef(v) ? ("var" in v ? `= ${v.var}` : `ƒ ${v.expr}`) : String(v ?? p.default)}
+                    <span className={`hint${name && !mine ? " outside" : ""}`} title={said}>
+                      {said}
                     </span>
                   </label>
                 );
@@ -302,6 +303,7 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, board, on
                   </td>
                   <td>
                     <input
+                      className="mask-label"
                       aria-label={`${m.name} label`}
                       value={m.label ?? ""}
                       disabled={!!lock}

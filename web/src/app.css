@@ -411,19 +411,23 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 .dialog.run-settings .unit { width: 1.5em; color: var(--text-muted); font: var(--size-2xs) var(--font-mono); }
 
 /* A group's parameters (its mask, #235): the window's contents, and the headings and limits on the group's card */
-.mask-grid { display: grid; grid-template-columns: minmax(140px, 180px) minmax(0, 1fr); gap: var(--space-3); min-height: 0; }
+.mask-grid { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr); gap: var(--space-3); min-height: 0; }
 .mask-grid > section:not(.mask-inside) { overflow-x: auto; }
 @media (max-width: 700px) { .mask-grid { grid-template-columns: 1fr; } }
 .mask-inside { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); }
 .mask-inside h4 { margin: var(--space-2) 0 2px; font-size: var(--size-xs); }
 .mask-inside label { display: flex; align-items: center; gap: var(--space-2); padding: 2px 4px; font: var(--size-2xs) var(--font-mono); }
+/* a long value gives way to the param's name: it ends in an ellipsis, whole in its tooltip */
 .mask-inside .hint { margin-left: auto; }
+.mask-inside label .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mask-dialog .hint { color: var(--text-muted); font-size: var(--size-2xs); }
 .mask-dialog .hint.outside { color: var(--danger-text); }
 /* its parameters: the kit's .table, dense; the fields in its cells. The cells keep their old 4px sides, so the
    seven fields stay wide enough to read (a label like "Integral time" in full) */
 .mask-table.table.dense :is(th, td) { padding-inline: 4px; }
 .mask-table input, .mask-path { width: 100%; min-width: 3em; font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 2px 4px; }
+/* the label is what is written at length: its field keeps room for a few words, the numbers' give way */
+.mask-table input.mask-label { min-width: 13em; }
 .mask-path { width: 16em; font: var(--size-xs) var(--font-mono); }
 .mask-refused { margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); border-left: 3px solid var(--danger-text); }
 .mask-refused table { border-collapse: collapse; font-size: var(--size-2xs); }
