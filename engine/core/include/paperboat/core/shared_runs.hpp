@@ -86,6 +86,8 @@ class SharedRuns {
   std::string next_run();
   /** Whether `flow` has a run another connection started. */
   bool busy(const std::string& flow, const std::string& connection) const;
+  /** How many runs are going: a connection that leaves doesn't end its own. */
+  std::size_t running() const;
   /** `flow`'s run is `run`, started by `connection`, until release(). False when it has one already. */
   bool claim(const std::string& flow, const std::string& run, const std::string& connection, std::stop_source stop,
              Controls controls);

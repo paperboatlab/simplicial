@@ -1,7 +1,18 @@
 // File › Open and Save as through the hubs: what the page's server says, as the kit's picker takes it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listExamples, openExample, parseFlow, stationIn, stem, toEntries, toHub, trashIn } from "../src/hubs.ts";
+import {
+  listExamples,
+  openExample,
+  parseFlow,
+  runningStations,
+  stationIn,
+  stem,
+  toEntries,
+  toHub,
+  trashIn,
+} from "../src/hubs.ts";
+import { ownStation } from "../src/stations.ts";
 import { hubTrouble, MISSING_FOLDER, NOT_A_HUB } from "@paperboatlab/ui/hub";
 
 test("a served hub row becomes the kit's; a gone one says so", () => {
@@ -60,6 +71,22 @@ test("a flow file opens; anything else says why", () => {
   );
   assert.throws(() => parseFlow(JSON.stringify({ paperboat: 0, station: "x" })), /flow must be an object/);
   assert.equal(stem("projects/pendulum/pendulum.psf"), "pendulum");
+});
+
+test("a station on record without a name of its own is this Simplicial's, by its port", async () => {
+  const real = globalThis.fetch;
+  try {
+    // what an older station host's station was listed as: the name its folder has, and none of its own
+    globalThis.fetch = (async () =>
+      Response.json([{ name: "motor-rig", engine: "", domain: "motor-rig", port: 51301 }])) as typeof fetch;
+    assert.deepEqual(await runningStations(), [{ engine: "motor-rig", port: 51301 }]);
+    assert.equal(await ownStation("ws://localhost:51301"), true);
+    assert.equal(await ownStation("ws://localhost:51302"), false);
+    globalThis.fetch = (async () => Response.json([{ engine: "", port: 51301 }])) as typeof fetch;
+    assert.equal(await ownStation("ws://localhost:51301"), true);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test("Open example: the server's list (none when it fails), and open posts the id from the page", async () => {
