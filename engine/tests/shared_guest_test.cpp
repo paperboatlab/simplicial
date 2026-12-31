@@ -1846,6 +1846,26 @@ TEST_CASE("a drop never reaches what Git or Paperboat or Simplicial keep through
       CHECK_FALSE(fs::exists(inside / "more"));
     }
   }
+  // a symlink already holding the dropped name is treated as taken (412) wherever it leads, never written through
+  const fs::path outside = shared.root / "outside";
+  fs::create_directories(outside);
+  std::ofstream(outside / "target.txt") << "out";
+  std::ofstream(shared.hub / "inside.txt") << "in";
+  std::ofstream(shared.hub / ".git" / "target.txt") << "git";
+  fs::create_symlink(outside / "target.txt", shared.hub / "link-out.txt");
+  fs::create_symlink(shared.hub / "missing.txt", shared.hub / "link-dangling.txt");
+  fs::create_symlink(shared.hub / "inside.txt", shared.hub / "link-in.txt");
+  fs::create_symlink(shared.hub / ".git" / "target.txt", shared.hub / "link-git.txt");
+  for (const std::string link : {"link-out.txt", "link-dangling.txt", "link-in.txt", "link-git.txt"}) {
+    INFO(link);
+    CHECK(host.send("POST", "/__paperboat/hub/add?hub=lab&path=" + link + "&dir=1").status == 412);
+    CHECK(host.send("POST", "/__paperboat/hub/add?hub=lab&path=" + link + "&id=" + id + "&at=0&size=3", "new").status ==
+          412);
+  }
+  CHECK(read_all(outside / "target.txt") == "out");
+  CHECK_FALSE(fs::exists(shared.hub / "missing.txt"));
+  CHECK(read_all(shared.hub / "inside.txt") == "in");
+  CHECK(read_all(shared.hub / ".git" / "target.txt") == "git");
 }
 
 TEST_CASE("Restore writes only where Files shows files, whatever an entry of the trash says") {
