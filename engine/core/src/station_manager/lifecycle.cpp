@@ -428,13 +428,14 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
         }
       }
       // It holds its own entry in the list of what runs (serve.cpp). A station host built with an older Simplicial
-      // doesn't: once it has had a moment to, this process says it for it.
+      // doesn't: once it has had a moment to, this process says it for it, under the name the station would give.
       for (int i = 0; up && !over && i < 40 && recorded_pid(start.port) == 0; ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
       if (up && !over && recorded_pid(start.port) == 0) {
         RunningStation host;
         host.port = start.port;
         host.pid = find_pid_by_port(start.port);
+        host.engine = manifest.name.empty() ? domain_name : manifest.name;
         host.domain = domain_name;
         host.cwd = host.station_dir = dir;
         host.ws_url = ws_url(start.port);
