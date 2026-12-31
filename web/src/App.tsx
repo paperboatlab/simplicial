@@ -44,6 +44,7 @@ import {
   useScale,
   useShortcuts,
   useTheme,
+  useTickets,
   useToasts,
   pageZoom,
   maxSize,
@@ -619,7 +620,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     }
   };
   const finding = useRef<{ doc: StationFlow | StationFlow0; at: OpenedFile; asked?: string } | null>(null); // what Find the station… is for
-  const picks = useRef(0); // the files picked to open (openIn): one picked before the last, still on its way, is dropped
+  // Which pick is the last: a file picked (openIn), New flow, Close file, another folder or hub. A file picked before
+  // it, still on its way, is dropped
+  const takeTicket = useTickets();
   useEffect(() => {
     getWorkspace().then(
       (r) => {
@@ -1436,6 +1439,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   /** File › New flow: the station's starter, unsaved until Save asks where. Close file: back to the station page. */
   const newProject = () =>
     guard((asked) => {
+      takeTicket();
       drop(asked);
       fresh(true);
       setUntitled(true);
@@ -1443,6 +1447,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     });
   const closeFile = () =>
     guard((asked) => {
+      takeTicket();
       drop(asked);
       fresh(false);
       setUntitled(false);
@@ -1456,6 +1461,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     what?: Omit<Opening, "error" | "detail">,
   ) =>
     guard((asked) => {
+      takeTicket();
       const work = () =>
         setWorkspace(to).then((r) => {
           setWs(r.workspace);
@@ -1505,13 +1511,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     guard(
       (asked) =>
         void (async () => {
+          const last = takeTicket();
           try {
             const r = await setWorkspace({ file: path });
             setWs(r.workspace);
             loadRecent();
             const root = rootOf(r.workspace);
             if (!root || !r.path) throw new Error("not in a folder");
-            await openIn(root, r.path, asked);
+            if (last()) await openIn(root, r.path, asked, last);
           } catch (e) {
             failed("simplicial.msg.not-opened", e, { name: baseName(path) });
           }
@@ -1519,10 +1526,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       path.startsWith(`${ws?.root ?? "\0"}/`) ? undefined : closingWs,
     );
   /** Picking a .pst opens its station and shows its page (the window already on it: the page comes over the open flow); a .psf opens on its station. */
-  const openIn = async (root: Root, path: string, asked?: string) => {
+  const openIn = async (root: Root, path: string, asked?: string, last = takeTicket()) => {
     setFilePick(null);
-    const pick = ++picks.current;
-    const dropped = () => pick !== picks.current;
+    const dropped = () => !last();
     if (path.endsWith(".pst")) {
       close("picker"); // Choose a station…'s Open .pst… leaves its dialog under the picker
       // no station yet (Choose a station's Open .pst…): straight to it, and picking it there asks for its start
