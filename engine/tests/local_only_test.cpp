@@ -30,14 +30,13 @@
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/write_failure.hpp"
 #include "rig.hpp"
+#include "test_port.hpp"
 
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 namespace {
-
-int test_port() { return 22000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900); }
 
 // The status line the server answers a GET of `path` with, asked as `host` ("" when nothing answers).
 std::string status_of(int port, const std::string& path, const std::string& host) {
@@ -242,6 +241,7 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
                                            "/__paperboat/workspace",
                                            "/__paperboat/recent",
                                            "/__paperboat/settings",
+                                           "/__paperboat/settings/events",
                                            "/__paperboat/hubs",
                                            "/__paperboat/list",
                                            "/__paperboat/examples",
@@ -343,6 +343,56 @@ TEST_CASE(
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
+}
+
+// A copy of an example inside a hub (`paperboat example copy --open`) gets a server started on the copy, whose window is
+// the hub's: the first page load is told the copy's folder, with a slash, as it is told a file (web/src/App.tsx).
+TEST_CASE("a copy of an example inside a hub takes the first page load to its folder, and no other folder does") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_copy_in_hub_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  fs::create_directories(root / "hub" / "mine" / "a copy");
+  fs::create_directories(root / "hub" / "notes");
+  fs::create_directories(root / "hub" / ".paperboat");
+  std::ofstream(root / "hub" / ".paperboat" / "hub.toml") << "id = \"lab\"\nname = \"Lab\"\n";
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "hub" / "mine" / "a copy" / "example.toml") << "name = \"Lab\"\n";
+  const fs::path cli = root.string() + "-paperboat";  // not in a folder it serves
+  std::ofstream(cli) << "#!/bin/sh\nexit 1\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const std::string browser = "Accept: text/html\r\n";
+  const auto first_load = [&](const fs::path& folder) {
+    const int port = test_port();
+    const int pid = core::ProcessRunner::run_detached(
+        {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", folder.string()}, root,
+        {{"PAPERBOAT_ROOT", root.string()},
+         {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+         {"PAPERBOAT_BIN", cli.string()},
+         {"PAPERBOAT_HOME", (root / "home").string()},
+         {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()}},
+        root / "web.log");
+    REQUIRE(pid > 0);
+    for (int i = 0; i < 100 && !connects(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    REQUIRE(connects(port));
+    const std::string first = get_with(port, "/", browser);
+    const std::string again = get_with(port, "/", browser);
+    CHECK(again.starts_with("HTTP/1.1 200"));  // once
+    core::ProcessRunner::kill_pid(pid);
+    return first;
+  };
+
+  const std::string copy = first_load(root / "hub" / "mine" / "a copy");
+  CHECK(copy.starts_with("HTTP/1.1 302"));
+  CHECK(copy.find("Location: /?open=%3Amine/a%20copy/\r\n") != std::string::npos);
+  CHECK(first_load(root / "hub" / "notes").starts_with("HTTP/1.1 200"));  // a folder of the hub that is no example
+  std::ofstream(root / "hub" / "example.toml") << "name = \"Lab\"\n";
+  CHECK(first_load(root / "hub").starts_with("HTTP/1.1 200"));  // a hub that is an example: its window is the hub's
+
+  fs::remove_all(root);
+  fs::remove(cli);
 }
 
 TEST_CASE("web start --daemon says when what it started refused --open, and succeeds once the page is served") {
@@ -757,7 +807,7 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
 // only the folder's own files.
 TEST_CASE("the page server makes a package from the folder's files, installs it and packs it, with the CLI") {
   ix::initNetSystem();
-  const fs::path root = fs::temp_directory_path() / ("pb_make_" + std::to_string(::getpid()));
+  const fs::path root = fs::weakly_canonical(fs::temp_directory_path()) / ("pb_make_" + std::to_string(::getpid()));
   fs::remove_all(root);
   fs::create_directories(root / "web" / "dist");
   fs::create_directories(root / "engine" / "toolkit");
@@ -787,9 +837,8 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
       << "  \"package make needy\") echo '{\"name\":\"needy\",\"folder\":\"/x/needy\",\"files\":[],\"addons\":[],"
          "\"unpackaged\":[{\"kind\":\"toolkit\",\"name\":\"lab-blocks\",\"why\":\"in no package\"}]}' ;;\n"
       // a Paperboat before 0.17.0
-      << "  \"package make older\") case \"$*\" in *--needs*) echo '{\"error\":\"no --needs here\","
-         "\"msg\":\"paperboat.msg.unknown-flag\"}'; exit 2 ;; esac;\n"
-      << "    echo '{\"name\":\"older\",\"folder\":\"/x/older\",\"files\":[],\"addons\":[]}' ;;\n"
+      << "  \"package make older\") echo '{\"error\":\"no --needs here\",\"msg\":\"paperboat.msg.unknown-flag\"}'; "
+         "exit 2 ;;\n"
       << "  \"package make unwell\") echo '{\"name\":\"unwell\",\"folder\":\"" << (root / "out" / "unwell").string()
       << "\",\"files\":1,\"hub\":null}' ;;\n"
       << "  \"package make given\") echo '{\"name\":\"given\",\"folder\":\"/x/given\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"given\",\"version\":\"2.0.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
@@ -854,10 +903,11 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   CHECK(needy.value("needs", json()) == rows);
   CHECK(needy.value("unpackaged", json()) ==
         json::array({{{"kind", "toolkit"}, {"name", "lab-blocks"}, {"why", "in no package"}}}));
-  // one that can't be told makes the package all the same
-  const json older = needing("older");
-  CHECK(older.value("folder", "") == "/x/older");
-  CHECK(older.value("needs", json()) == rows);
+  // one that can't be told: says which Paperboat can
+  const std::string older = answer_of(port, "POST", "/__paperboat/package/make",
+                                      R"({"name":"older","files":["lib/pump.pss","lib/valve.pss"],"dry":true})");
+  CHECK(older.starts_with("HTTP/1.1 502"));
+  CHECK(body_of(older).find("install Paperboat 0.17.0 or newer") != std::string::npos);
   // the make: into the folder typed, with the licence
   const std::string make = answer_of(port, "POST", "/__paperboat/package/make",
                                      json{{"name", "mytools"},
@@ -959,7 +1009,6 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
                      "package make given " + tank + " --dry-run --json",
                      "package make needy " + pump + " " + valve + " --dry-run --json" + needs,
                      "package make older " + pump + " " + valve + " --dry-run --json" + needs,
-                     "package make older " + pump + " " + valve + " --dry-run --json",
                      "package make mytools " + tank + " " + level + " --to " + out + " --license CC-BY-4.0 --json",
                      "package make taken " + tank + " --to " + out + " --json",
                      "package install --from " + made + " --json",
@@ -1017,7 +1066,8 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
   fs::create_directories(root / "home");
   fs::create_directories(root / "ws" / "sub");
   fs::create_directories(root / "other");
-  fs::create_directories(root / "hub");
+  fs::create_directories(root / "hub" / ".paperboat");
+  std::ofstream(root / "hub" / ".paperboat" / "hub.toml") << "id = \"h1\"\nname = \"Notes\"\n";
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
   std::ofstream(root / "other" / "kept.psf") << "{\"kept\": true}";
@@ -1133,11 +1183,12 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
 }
-// A hub whose hub.toml can't be read or is empty (paperboat#751), as `paperboat hub list` says with a `problem`: opened by
-// no way in, with the reason, and nothing kept of it; the hub that is open stays open under its name.
+// A hub whose hub.toml can't be read or is empty (paperboat#751): opened by no way in, with the reason, and nothing kept
+// of it; the hub that is open stays open under its name.
 TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open stays (paperboat#751)") {
   ix::initNetSystem();
-  const fs::path root = fs::temp_directory_path() / ("pb_unread_hub_" + std::to_string(::getpid()));
+  const fs::path root =
+      fs::weakly_canonical(fs::temp_directory_path()) / ("pb_unread_hub_" + std::to_string(::getpid()));
   fs::remove_all(root);
   for (const char* dir : {"web/dist", "engine/toolkit", "ws", "home", "furuta/flows"})
     fs::create_directories(root / dir);
@@ -1147,11 +1198,11 @@ TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open
   const fs::path cli = root / "paperboat", hub = root / "furuta";
   std::ofstream(cli) << "#!/bin/sh\n[ \"$1 $2\" = \"hub list\" ] && cat '" << (root / "hubs.json").string() << "'\n";
   fs::permissions(cli, fs::perms::owner_all);
-  const std::string why = "can't read .paperboat/hub.toml: the file is empty";
-  const auto listed = [&](bool readable) {
-    json h = {{"id", "h1"}, {"name", readable ? "Furuta Lab" : "furuta"}, {"path", hub.string()}};
-    if (!readable) h.update({{"missing", true}, {"problem", why}});
-    std::ofstream(root / "hubs.json") << json::array({h}).dump();
+  std::ofstream(root / "hubs.json") << json::array({{{"id", "h1"}, {"name", "Furuta Lab"}, {"path", hub.string()}}});
+  fs::create_directories(hub / ".paperboat");
+  const std::string why = "hub.toml can't be read: the file is empty";
+  const auto written = [&](bool readable) {  // or emptied, as a sync client's placeholder
+    std::ofstream(hub / ".paperboat" / "hub.toml") << (readable ? "id = \"h1\"\nname = \"Furuta Lab\"\n" : "");
   };
   const std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
                                                                 {"PAPERBOAT_NO_SCRATCHPAD", "1"},
@@ -1163,11 +1214,12 @@ TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open
                                     std::to_string(port), "--folder", folder.string()};
   };
 
-  listed(false);
+  written(false);
   // a start on it says why and ends
   const auto refused = core::ProcessRunner::run_sync(start(hub), root, env, std::chrono::seconds(30));
   CHECK(refused.exit_code == 1);
-  CHECK(refused.stderr_text.find("error: " + why) != std::string::npos);
+  CHECK(refused.stderr_text.find("error: ") != std::string::npos);
+  CHECK(refused.stderr_text.find(why) != std::string::npos);
 
   const int pid = core::ProcessRunner::run_detached(start(root / "ws"), root, env, root / "web.log");
   REQUIRE(pid > 0);
@@ -1179,16 +1231,16 @@ TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open
     const std::string said = enter(way);
     INFO(way.dump() << ": " << said);
     CHECK(said.starts_with("HTTP/1.1 502"));
-    CHECK(said.find("X-Paperboat-Msg: simplicial.msg.paperboat-said") != std::string::npos);
+    CHECK(said.find("X-Paperboat-Msg: simplicial.msg.hub-unreadable") != std::string::npos);
     CHECK(said.find(why) != std::string::npos);
   }
   CHECK(answer_of(port, "GET", "/__paperboat/workspace").find((root / "ws").string()) != std::string::npos);
   CHECK(answer_of(port, "GET", "/__paperboat/recent").find(hub.string()) == std::string::npos);
 
   // open, and then its hub.toml can't be read: it stays the hub it is, by every way in
-  listed(true);
+  written(true);
   CHECK(enter(ways[0]).starts_with("HTTP/1.1 200"));
-  listed(false);
+  written(false);
   for (const json& way : ways) {
     const std::string said = enter(way);
     INFO(way.dump() << ": " << said);

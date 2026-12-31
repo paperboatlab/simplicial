@@ -24,6 +24,34 @@ export const BUILD = process.env.SIMPLICIAL_BUILD ?? path.join(ROOT, "engine/bui
 export const ENGINE = path.join(BUILD, "tools/simplicial-engine");
 export const STATION = path.join(BUILD, "scratchpad/paperboat-scratchpad");
 export const PAGE = path.join(ROOT, "web/dist/index.html");
+/** `paperboat share` runs the Simplicial installed in the sandbox's Paperboat. This lays this checkout's build out there
+ *  as an installed one, so that a shared hub's test is of it. Another one there, a release say, would be run in its place
+ *  and pass for it: that is refused. What this lays out stays, for this checkout's next test. */
+export function installThisBuild() {
+  const at = path.join(process.env.PAPERBOAT_HOME!, "apps/simplicial");
+  fs.mkdirSync(path.join(at, "bin"), { recursive: true });
+  const ours = ["web", "engine", "protocol", "scripts", "app.toml", "addons.toml", "commands.toml"];
+  // the engine first: a release is refused before anything is added to it
+  for (const [from, to] of [
+    [ENGINE, "bin/simplicial-engine"],
+    [STATION, "bin/paperboat-scratchpad"],
+    ...ours.map((name) => [path.join(ROOT, name), name] as const),
+  ] as const) {
+    const there = path.join(at, to);
+    try {
+      fs.symlinkSync(from, there);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      assert.equal(
+        fs.realpathSync(there),
+        fs.realpathSync(from),
+        `${at} is another Simplicial: remove it, then run again`,
+      );
+    }
+  }
+  // the command finds its app by its own place: a copy, not a link
+  fs.copyFileSync(path.join(ROOT, "bin/simplicial"), path.join(at, "bin/simplicial"));
+}
 /** The browser's command, and whether it is the Flatpak: browser.ts. */
 export const browser = () => findBrowser();
 export const missing =
@@ -152,6 +180,16 @@ const browsers = new Map<ChildProcess, { said: () => string; port: () => number 
 export const knowBrowser = (child: ChildProcess, said: () => string, port = () => 0) =>
   void browsers.set(child, { said, port });
 
+// `node --test` runs each file in a process of its own, which goes on when its runner is killed (by a memory cap, say).
+// The file's browsers end then, as their pipes close (spawnBrowser), and each test's `finally` stops the rest. The
+// process itself stays, for those `finally`s: they delete the tests' folders too.
+if (process.env.NODE_TEST_CONTEXT) {
+  const runner = process.ppid;
+  setInterval(() => {
+    if (process.ppid !== runner) for (const child of browsers.keys()) child.stdio[3]?.destroy();
+  }, 500).unref();
+}
+
 // what a browser's message carries of its stderr: the first words (where a FATAL line is) and the last (the end of a
 // stack dump), when it said more than both
 const SAID_HEAD = 2000;
@@ -252,7 +290,7 @@ export async function connect(child: ChildProcess) {
         key,
         code,
         windowsVirtualKeyCode: vk,
-        modifiers: platformModifiers(modifiers),
+        modifiers: platformModifiers(modifiers, process.platform, key),
       });
   };
   /** Where `expr`'s element is, `fx` and `fy` of the way across it, once it holds still (a notch glides to its new room
@@ -372,6 +410,18 @@ export async function gateway(t: TestContext, station: number, id: string, name:
   return at;
 }
 
+/** `child` ends with this test's process, however that ends: a SIGKILL reaches no `finally`. A shell beside it reads a
+ *  pipe from here, which closes with the process, and then ends `child`: SIGTERM, and SIGKILL 5 s later. */
+export function endsWithUs<T extends ChildProcess>(child: T): T {
+  if (child.pid === undefined || process.platform === "win32") return child;
+  const script = 'read -r _; kill "$0" && sleep 5 && kill -9 "$0"';
+  const watch = spawn("sh", ["-c", script, String(child.pid)], { stdio: ["pipe", "ignore", "ignore"] });
+  watch.unref();
+  (watch.stdin as net.Socket).unref();
+  child.once("exit", () => watch.kill("SIGKILL"));
+  return child;
+}
+
 /** A station (the scratchpad unless `bin`) on `port`, in `folder`. */
 export const spawnStation = (
   port: number,
@@ -379,7 +429,7 @@ export const spawnStation = (
   env: NodeJS.ProcessEnv,
   bin = STATION,
   args: string[] = [],
-) => spawn(bin, ["--port", String(port), ...args], { cwd: folder, env, stdio: "ignore" });
+) => endsWithUs(spawn(bin, ["--port", String(port), ...args], { cwd: folder, env, stdio: "ignore" }));
 
 /** Paperboat's results service, `paperboat-pbr` (scripts/build_pbr_service.sh builds it and prints this variable), and why a
  *  test that needs it is skipped. */
@@ -390,16 +440,18 @@ export const missingService =
 function spawnService(env: NodeJS.ProcessEnv) {
   const socket = path.join(env.PAPERBOAT_RUNTIME_DIR!, "pbr.sock");
   fs.mkdirSync(path.dirname(socket), { recursive: true });
-  return spawn(PBR_SERVICE, ["--socket", socket], { env, stdio: "ignore" });
+  return endsWithUs(spawn(PBR_SERVICE, ["--socket", socket], { env, stdio: "ignore" }));
 }
 
 /** A page server (`simplicial-engine web start`) on `port`, on `folder`. */
 export const spawnServer = (port: number, folder: string, env: NodeJS.ProcessEnv) =>
-  spawn(ENGINE, ["web", "start", "--port", String(port), "--host", "127.0.0.1", "--folder", folder], {
-    cwd: folder,
-    env,
-    stdio: "ignore",
-  });
+  endsWithUs(
+    spawn(ENGINE, ["web", "start", "--port", String(port), "--host", "127.0.0.1", "--folder", folder], {
+      cwd: folder,
+      env,
+      stdio: "ignore",
+    }),
+  );
 
 /** A headless browser, its profile in `tmp/profile`. Its DevTools take a free port themselves and write it there (given
  *  a taken one, Chromium listens on IPv6 alone, where `connect` doesn't look). The Flatpak's sandbox is given `tmp`. */
@@ -422,6 +474,8 @@ export function spawnBrowser(tmp: string) {
       ...(process.platform === "darwin" ? ["--use-angle=swiftshader"] : ["--disable-gpu"]),
       ...(process.env.CI ? ["--no-sandbox"] : []),
       "--remote-debugging-port=0",
+      // the browser ends when this pipe closes, so with the test's process, however that ends
+      "--remote-debugging-pipe",
       `--user-data-dir=${profile}`,
       "--no-first-run",
       // macOS: Chrome's cookies are sealed with a key from the login keychain, which the sandbox's HOME hasn't got, so
@@ -430,7 +484,7 @@ export function spawnBrowser(tmp: string) {
       "about:blank",
     ],
     // stderr is kept (not ignored): Chromium says why it can't start there, e.g. "Socket path too long"
-    { stdio: ["ignore", "ignore", "pipe"] },
+    { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] }, // the last two: the pipe's ends, the browser's fds 3 and 4
   );
   // the first words are kept as well as the last: the FATAL line is the first of a long stack dump
   let first = "";
@@ -566,4 +620,16 @@ export async function shot(page: Page, name: string) {
   const { result } = (await page.cmd("Page.captureScreenshot", { format: "png" })) as { result?: { data?: string } };
   fs.mkdirSync(shots, { recursive: true });
   fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from(result?.data ?? "", "base64"));
+}
+
+/** Each of `hubs` as a hub on disk: `.paperboat/hub.toml` in its folder, where the engine takes a hub's id and name (a
+ *  stand-in's `hub list` only says where a hub is). A file a test wrote itself stays. */
+export function makeHubs<T extends { id: string; name?: string; path: string }>(hubs: T[]) {
+  for (const { id, name, path: folder } of hubs) {
+    const file = path.join(folder, ".paperboat", "hub.toml");
+    if (fs.existsSync(file)) continue;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `id = "${id}"\n${name ? `name = "${name}"\n` : ""}`);
+  }
+  return hubs;
 }

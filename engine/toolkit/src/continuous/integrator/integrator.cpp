@@ -11,6 +11,7 @@
 #include "common.hpp"
 #include "continuous/compact.hpp"
 #include "continuous/matrix.hpp"
+#include "paperboat/toolkit/code.hpp"
 #include "paperboat/toolkit/solve.hpp"
 
 namespace paperboat::toolkit::continuous {
@@ -26,6 +27,8 @@ class Integrator : public NumericBlock {  // inputs u, reset; output y
         upper_(limit ? std::max(lower, upper) : std::numeric_limits<double>::infinity()),
         y_(std::clamp(initial, lower_, upper_)),
         solver_(solve::make()) {}
+  std::size_t inputs_read() const override { return 2; }
+  std::size_t outputs_written() const override { return 1; }
   void outputs_into(std::span<double> out) const override { out[0] = limited(y_); }
   std::optional<LinearModel> linearize(const Values&) const override {
     return LinearModel{.inputs = {"u"}, .outputs = {"y"}, .states = 1, .A = {0}, .B = {1}, .C = {1}, .D = {0}};
@@ -103,6 +106,34 @@ void add_integrator(Registry& registry) {
   t.def.feedthrough = false;
   t.def.elementwise = true;
   t.def.gone_params = {"solver"};  // up to 0.15, a solver of its own
+  t.code = [](Code& c) {
+    const bool limit = get_or(c.params(), "limit") != 0, reset = c.wired("reset");
+    // it matters after the start only where a reset puts it back
+    const std::string initial = reset ? c.value("initial") : literal(get_or(c.params(), "initial"));
+    std::string lower, upper;
+    if (limit) {
+      lower = c.value("lower");
+      upper = c.value("upper");
+    }
+    const auto limited = [&](const std::string& x) {
+      return limit ? "simplicial::clamp(" + x + ", " + lower + ", " + upper + ")" : x;
+    };
+    const std::string x = c.state(0), dx = c.derivative(0), u = c.in("u");
+    if (get_or(c.params(), "initial") != 0 || reset || limit) c.state_starts(0, limited(initial));
+    c.out("y", limited(x));
+    const std::string when = limit || reset ? c.sampling() : std::string();
+    // as the run takes a step's end: within the limits, or back to the initial value where the reset rises
+    if (limit) c.after("if (" + when + ") " + x + " = " + limited(x) + ";");
+    if (reset) {
+      const std::string rose = c.object("simplicial::Rising", "false");
+      c.after("if (" + when + " && " + rose + "(" + c.in("reset") + " > 0.0f)) {");
+      c.after("  " + x + " = " + limited(initial) + ";");
+      c.after("  " + c.again() + " = true;");
+      c.after("}");
+    }
+    c.after(dx + " = " + (limit ? "simplicial::limited_rate(" + x + ", " + u + ", " + lower + ", " + upper + ")" : u) +
+            ";");
+  };
   apply_compact_view(t);
   registry.add(std::move(t));
 }

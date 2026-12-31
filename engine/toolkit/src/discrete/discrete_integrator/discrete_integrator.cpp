@@ -13,6 +13,7 @@
 
 #include "continuous/matrix.hpp"
 #include "discrete/rate.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::discrete {
 namespace {
@@ -27,6 +28,8 @@ class DiscreteIntegrator final : public NumericBlock {  // inputs u, reset; outp
         initial_(initial),
         y_(initial),
         out_(initial) {}
+  std::size_t inputs_read() const override { return 2; }
+  std::size_t outputs_written() const override { return 1; }
   void outputs_into(std::span<double> out) const override {  // before its first hit
     out[0] = limited(out_);
   }
@@ -88,6 +91,29 @@ void add_discrete_integrator(Registry& registry) {
       "limits it (equal: none); reset > 0.5 returns it to initial.");
   t.def.elementwise = true;
   t.def.view = {.compact = true, .glyph = "Σ", .value = "T {sample_time}"};
+  t.code = [](Code& c) {
+    const std::size_t method = c.choice("method");  // forward, backward, trapezoid
+    const bool reset = c.wired("reset");
+    // it matters after the start only where a reset puts it back
+    const std::string initial = reset ? c.value("initial") : literal(get_or(c.params(), "initial"));
+    const std::string lower = c.value("lower"), upper = c.value("upper");
+    const std::string sum = c.object("simplicial::Accumulator", initial);
+    const double period = get_or(c.params(), "sample_time");
+    const std::string T = period > 0 ? literal(period) : "DT";  // what it sums over at a time
+    const auto bounded = [&](const std::string& x) {
+      return "simplicial::bounded(" + x + ", " + lower + ", " + upper + ")";
+    };
+    const std::string high = c.in("reset") + " > 0.5f";
+    const auto unless_reset = [&](const std::string& x) { return reset ? high + " ? " + initial + " : " + x : x; };
+    // forward gives the sum before this step's input, which it reads only afterwards
+    std::string next;
+    if (method == 0) next = sum + ".sum() + " + T + " * " + c.in("u");
+    else next = sum + (method == 1 ? ".backward(" : ".trapezoid(") + c.in("u") + ", " + T + ")";
+    c.out("y", unless_reset(bounded(method == 0 ? sum + ".sum()" : next)));
+    const std::string when = c.sampling();
+    c.after((when.empty() ? "" : "if (" + when + ") ") + sum + ".keep(" + unless_reset(bounded(next)) + ", " +
+            c.in("u") + ");");
+  };
   registry.add(std::move(t));
 }
 

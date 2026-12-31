@@ -24,15 +24,27 @@ import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
 import { useBinding, useRound } from "./Binding.tsx";
 import { hasOwnParams, raggedRow, toForm } from "./forms.ts";
-import { ConnectorsContext, Latest, Lock, OnBlocks, RunStates, SavedAt, Tune, Vars } from "./flowContexts.ts";
+import {
+  BoardLive,
+  ConnectorsContext,
+  Latest,
+  Lock,
+  OnBlocks,
+  Pins,
+  RunStates,
+  SavedAt,
+  Tune,
+  Vars,
+} from "./flowContexts.ts";
+import { isPinParam, pinNote, pinOptions } from "./pins.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
-import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
+import { hasPlate, hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isNote, Note } from "./Note.tsx";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
-import { PortsRow } from "./PortsRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
 import { isPid } from "./tune.ts";
+import { composing } from "@paperboatlab/ui";
 
 /** A card's head: what it sits above its port body, so a plate's ports line up with the card's. */
 const HEAD = 28;
@@ -54,10 +66,14 @@ function LiveFace(props: NodeProps<BlockNode>) {
   return <BlockFace {...props} latest={{ value: useContext(Latest)(props.id) }} />;
 }
 
+/** A setting that takes a number only: no variable is offered while its field sends to a board. */
+const NO_VARS: never[] = [];
+
 function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode> & { latest?: { value: unknown } }) {
   const { updateNodeData, setNodes, getNode } = useReactFlow<BlockNode, Wire>();
   const states = useContext(RunStates);
   const lock = useContext(Lock);
+  const boardLive = useContext(BoardLive);
   const vars = useContext(Vars);
   const { params, missing, commented, commentMode, comment, unfolded } = data;
   const def = inForm(data.def, params);
@@ -66,13 +82,14 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
   const on = useContext(OnBlocks).has(id);
   const live = latest ? latest.value : on;
   const tuning = useContext(Tune);
+  const pins = useContext(Pins);
   const [noteOpen, setNoteOpen] = useState(false);
   // Ports that follow a param come and go, and all of them move as the block turns or unfolds: they are measured again.
   const portKey = [...def.inputs, ...def.outputs].map((p) => p.id).join(",");
   usePortsMeasured(id, JSON.stringify([portKey, data.rotation, data.mirror, data.ports, unfolded]));
-  const hasPlate = (!!def.view?.compact || iconValid(def.view?.icon)) && !missing && !hasStepPorts(def);
+  const plated = hasPlate(def, missing);
   const gone = missing && lock !== STATION_WAITS; // said on the card: the station is here and has no such block
-  const plate = hasPlate && !unfolded;
+  const plate = plated && !unfolded;
   const ports = usePortLayout({
     id,
     def,
@@ -165,25 +182,42 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
   const typed = hasOwnParams(data.def);
   const portTexts = [def.ports_from, def.inputs_from, def.outputs_from, def.series_from];
   const row = (p: ParamDef) => {
-    const Row = p.type === "text" && portTexts.includes(p.id) ? PortsRow : ParamRow;
     const kind = typed && p.id === "form";
     // the value its plate shows: a text on as many lines as it needs, a matrix with its cells under its rows
     const shown = def.view?.shows === p.id;
     const note = !def.inputs.length && !def.outputs.length; // words to read, whole
     const ragged = p.type === "matrix" ? raggedRow(params[p.id]) : "";
+    // a number the program on a board can take as it runs: one of its own, which a variable's isn't
+    const toBoard = typeof params[p.id] === "object" ? undefined : boardLive(id, p.id);
+    // a setting that names a board's pin is a list of them
+    const pin = isPinParam(p) ? p : undefined;
+    const set = String(params[p.id] ?? p.default);
     return (
       <Fragment key={p.id}>
-        <Row
-          def={p}
+        <ParamRow
+          // a text that decides the block's ports is taken when it is finished: each key on the way could take a port
+          // away, and its wire with it
+          waits={p.type === "text" && portTexts.includes(p.id)}
+          def={pin ? { ...pin, type: "enum", options: pinOptions(pin.pins, set, pins.board) } : p}
+          {...(pin
+            ? {
+                choice: (option: string) =>
+                  pinNote(option, { block: id, setting: p.id, list: pin.pins }, pins.held, pins.types, pins.board),
+              }
+            : {})}
           label={kind ? "type" : undefined}
           value={params[p.id]}
-          disabled={missing || !!lock}
+          disabled={missing || (!!lock && !toBoard)}
           computed={comesTo(params[p.id])}
-          vars={vars.hints}
+          vars={toBoard ? NO_VARS : vars.hints}
           lines={shown || note}
-          onChange={(v) =>
-            kind ? updateNodeData(id, { params: toForm(data.def, params, String(v), vars.list) }) : setParam(p.id, v)
-          }
+          onChange={(v) => {
+            if (kind) return updateNodeData(id, { params: toForm(data.def, params, String(v), vars.list) });
+            // binding it to a variable is another program: it takes a new Run
+            if (toBoard && typeof v !== "number") return;
+            toBoard?.(v as number);
+            setParam(p.id, v);
+          }}
           onBound={() => onBound(p.id)}
         />
         {shown && p.type === "matrix" && (
@@ -220,7 +254,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       selected={!!selected && !plate}
       note={comment}
       onNote={() => setNoteOpen((o) => !o)}
-      fold={hasPlate ? (unfolded ? "fold" : "unfold") : undefined}
+      fold={plated ? (unfolded ? "fold" : "unfold") : undefined}
       onFold={toggleUnfold}
       keys={
         !missing &&
@@ -327,6 +361,7 @@ function PortPill({ id, data, selected }: NodeProps<BlockNode>) {
           size={Math.max(4, name.length)}
           onFocus={(e) => e.currentTarget.select()}
           onKeyDown={(e) => {
+            if (composing(e)) return;
             if (e.key === "Enter") e.currentTarget.blur();
             if (e.key === "Escape") (cancel.current = true), e.currentTarget.blur();
           }}

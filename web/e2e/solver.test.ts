@@ -454,15 +454,15 @@ test(
     ),
 );
 
-/** The Scope's time axis, [from, to] s: where its A/B cursors land (a third and two thirds along it). */
+/** The Scope's time axis, [from, to] s: where its Measure cursors land (a third and two thirds along it). */
 async function xRange(page: Page): Promise<[number, number]> {
-  const ab = `[...document.querySelectorAll(".pg-board .scope .pb-plot2d-btn")].find((b) => b.textContent.trim() === "A/B")`;
-  await page.mouse(ab);
+  const measure = `document.querySelector('.pg-board .scope .pb-plotbar [data-tip^="Measure"]')`;
+  await page.mouse(measure);
   await page.until("the cursors' readout", `document.querySelector(".pg-board .scope-readout")`);
   const [c1, c2] = await page.run<number[]>(
     `[...document.querySelectorAll(".pg-board .scope-readout span")].slice(0, 2).map((s) => parseFloat(s.textContent.split(" ")[1]))`,
   );
-  await page.mouse(ab); // off again
+  await page.mouse(measure); // off again
   return [2 * c1 - c2, 2 * c2 - c1];
 }
 /** Clicks the run's line in the notch `fraction` along it: a replay's playhead there. */
@@ -581,14 +581,18 @@ test(
       "scratch-window",
       async (page, shot) => {
         await timedRun(page);
-        // ⋯ › window 5 s
-        await page.run(`document.querySelector('.pg-board .scope button[aria-label="More"]').click()`);
-        await page.until("the Scope's menu", `document.querySelector(".scope-pop")`, 5000);
-        const win = `[...document.querySelectorAll(".scope-pop label")].find((l) => l.textContent.trim().startsWith("window")).querySelector("input")`;
-        await page.run(`${win}.select()`);
-        await page.cmd("Input.insertText", { text: "5" });
-        await page.run(`${win}.blur()`);
-        await page.key("Escape", "Escape", 27);
+        // the time shown › Last 5 s: the tile's bar has no room for its key, so More has it
+        await page.mouse(`document.querySelector('.pg-board .scope .pb-plot-morekey')`);
+        await page.until("More", `document.querySelector('.pb-plot-pop [data-tip="Time shown"]')`, 5000);
+        await page.mouse(`document.querySelector('.pb-plot-pop [data-tip="Time shown"]')`);
+        await page.until(
+          "the time shown's menu",
+          `document.querySelector('.pb-plot-pop[aria-label="Time shown"]')`,
+          5000,
+        );
+        await page.mouse(
+          `[...document.querySelectorAll('.pb-plot-pop .menu-item')].find((i) => i.textContent.trim() === "Last 5 s")`,
+        );
         await length(page, "20");
         await timedRun(page);
         await scopePicture(page);

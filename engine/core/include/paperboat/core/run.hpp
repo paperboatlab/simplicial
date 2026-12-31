@@ -22,6 +22,7 @@
 #include <string_view>
 #include <vector>
 
+#include "paperboat/core/board_step.hpp"
 #include "paperboat/core/graph.hpp"
 #include "paperboat/toolkit/series_data.hpp"
 #include "paperboat/toolkit/solve.hpp"
@@ -52,13 +53,26 @@ struct RunSettings {
   // between the step's ends); or, with `output_step` > 0, at its multiples only.
   int refine = 1;
   double output_step = 0.0;
+  // A board the flow runs on, with the settings for that (a flow's run.on and beside it). Read from a flow; nothing
+  // acts on them yet.
+  std::string on = {};          // "<package>/<target>" (toolkit/target.hpp); empty: this computer
+  std::string port = {};        // the board's serial port; empty: the board that is plugged in (Automatic)
+  bool stop_when_late = false;  // run.late "stop", else "count"
+  bool keep = false;            // keep the written program beside the flow
+  bool emulated = false;        // on's emulator at the end of the line, and no board
+  // What is behind the pins of a station whose inputs and outputs are called like pins (core::join_pins): empty, the
+  // station, the model of what they are wired to; "real", a board's own pins.
+  std::string behind = {};
 };
 
-// `base` with a graph.run's `settings` on top (duration, dt, speed, solver, solver_options:
-// the ones given, over base's; never mode). Throws std::invalid_argument for a value out of range.
+// `base` with a graph.run's `settings` on top (duration, dt, speed, solver, solver_options, on, port, late, keep, behind,
+// emulated: the ones given, over base's; never mode). Throws std::invalid_argument for a value out of range.
 RunSettings with_overrides(RunSettings base, const json& settings);
 // As hello.run announces them: mode, duration, dt, speed, solver, solver_options.
 json settings_json(const RunSettings& settings);
+// What the formulas typed into the settings of the Board's blocks come to, {block: {setting: number}}, of a flow as it
+// was given and as it was resolved: run.started says them, as the page can't work one out.
+json board_formulas(const json& given, const json& resolved, const toolkit::Catalog& catalog);
 
 class Executor;  // executor.hpp: how a graph runs
 struct Sample;   // sample.hpp: a monitor's sample, as a flat record
@@ -143,11 +157,13 @@ json scene_message(const StationObjects& station, const toolkit::DomainState* st
 // from where it is, and says so with a run.speed. `cache`: a run that evaluates once reuses
 // the outputs of blocks nothing changed for since an earlier run with the same cache
 // (cache.hpp), and keeps its own; null: none. `records`: where the monitors' samples go, as flat records
-// (sample.hpp, #255); null: through `emit` as `signal` messages (as_signal_messages).
+// (sample.hpp, #255); null: through `emit` as `signal` messages (as_signal_messages). `board`: the steps of the board's
+// block, in a run with a model behind a board's pins (board_step.hpp): the board keeps the time, so the run isn't paced,
+// and it ends as failed, with nothing said, when a step says the board's run is over.
 std::string run(const std::string& id, const json& graph, const json& station, const Station& cfg, const Emit& emit,
                 const KeysNow& keys, const std::stop_token& stop, const json& settings = nullptr,
                 const json& variables = nullptr, const VariablesNow& tune = nullptr, const SpeedNow& speed = nullptr,
                 RunCache* cache = nullptr, const std::function<void(std::span<const Sample>)>& records = nullptr,
-                std::vector<SeriesInput> series = {}, SeriesReader read = nullptr);
+                std::vector<SeriesInput> series = {}, SeriesReader read = nullptr, BoardStep::Exchange board = nullptr);
 
 }  // namespace paperboat::core

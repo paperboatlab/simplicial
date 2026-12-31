@@ -4,8 +4,10 @@ import {
   findBlocks,
   findSubsystems,
   groupsOf,
+  hubCards,
   kindWord,
   libraryToolkits,
+  packageNames,
   SHELVES,
   shelfOf,
   subsystemCards,
@@ -143,6 +145,53 @@ test("the toolkits on their shelves: built in, the station's own, installed, the
   );
 });
 
+test("a package's blocks go under its label, and are found by its name, its label and both descriptions' aliases", () => {
+  const fan = def("greenhouse_fan", "Greenhouse fan", "greenhouse-kit");
+  const probe = def("soil_probe", "Soil probe", "greenhouse-kit");
+  const blocks = [fan, probe, gain];
+  const row = (id: string, label: string, more: object = {}) => ({
+    id,
+    kind: id.split(":")[0],
+    label,
+    installed: true,
+    ...more,
+  });
+  const rows = [
+    row("package:greenhouse-kit", "Water and Air", { alias: ["horticulture"] }),
+    row("block:greenhouse-kit/soil_probe", "Soil probe", { package: "greenhouse-kit", alias: ["moisture"] }),
+    row("package:math", "Mathematics"),
+  ];
+  const toolkits: ToolkitStatus[] = [
+    { name: "base", repo: "", builtin: true, installed: true, packages: ["math"] },
+    { name: "greenhouse-kit", repo: "", builtin: false, installed: true },
+  ];
+  const names = packageNames(rows, toolkits);
+  const found = (query: string) => findBlocks(blocks, query, names.words).map((b) => b.type);
+  assert.deepEqual(found("water"), ["greenhouse_fan", "soil_probe"], "found by the package's label");
+  assert.deepEqual(found("greenhouse"), ["greenhouse_fan", "soil_probe"], "the block's own name first");
+  assert.deepEqual(found("water and air"), ["greenhouse_fan", "soil_probe"]);
+  assert.deepEqual(found("horticulture"), ["greenhouse_fan", "soil_probe"]);
+  assert.deepEqual(found("moisture"), ["soil_probe"]);
+  assert.deepEqual(found("mathematics"), [], "a built-in package stays as it is");
+  assert.deepEqual(
+    libraryToolkits(blocks, toolkits, [], names.label).map((t) => [t.key, t.name]),
+    [
+      ["math", "math"],
+      ["greenhouse-kit", "Water and Air"],
+    ],
+  );
+  const plain = packageNames([], toolkits);
+  assert.equal(plain.label("greenhouse-kit"), "greenhouse-kit", "no list: the group's own name");
+  assert.deepEqual(findBlocks(blocks, "moisture", plain.words), []);
+  const absent = libraryToolkits(
+    [],
+    [{ name: "greenhouse-kit", repo: "", builtin: false, installed: false }],
+    [],
+    names.label,
+  );
+  assert.deepEqual([absent[0].key, absent[0].name], ["greenhouse-kit", "Water and Air"]);
+});
+
 // A package's subsystems (paperboat#259, P7, #282): on their own shelf, a row per package, each file a card under the
 // package's name (mytools/tank), so one never shadows a block of the same name.
 const pss = (name: string, more: Partial<SubsystemFile> = {}): SubsystemFile => ({
@@ -225,4 +274,45 @@ test("a package that brings a toolkit and subsystems under one name has an entry
     ],
   );
   assert.deepEqual([shelfOf(pid), shelfOf(cards[0])], ["control", "subsystems:control"]);
+});
+
+test("the hub's own .pss files are cards by their paths, under This hub before the packages, with what each needs (#243)", () => {
+  const own = hubCards(
+    [
+      { path: "tank.pss", pss: pss("tank", { note: "Ours" }) },
+      {
+        path: "lib/plant.pss",
+        pss: pss("plant", { toolkits: [{ name: "control", version: "0.4.0" }, { name: "opencv" }] }),
+      },
+    ],
+    "This hub",
+  );
+  assert.deepEqual(
+    own.map((c) => [c.id, c.path, c.package, c.needs]),
+    [
+      ["lib/plant", "lib/plant.pss", "This hub", "control 0.4.0, opencv"],
+      ["tank", "tank.pss", "This hub", undefined],
+    ],
+  );
+  const all = [...own, ...subsystemCards(shelf)];
+  assert.deepEqual(
+    libraryToolkits([gain], [], all).map((t) => [t.name, t.group, t.count]),
+    [
+      ["math", "Built in", 1],
+      ["This hub", "Subsystems", 2],
+      ["mytools", "Subsystems", 2],
+      ["plant", "Subsystems", 1],
+    ],
+  );
+  assert.deepEqual(
+    findSubsystems(all, "tank").map((c) => [c.id, c.path]),
+    [
+      ["tank", "tank.pss"],
+      ["mytools/tank", undefined],
+    ],
+  );
+  assert.deepEqual(
+    findSubsystems(all, "lib/pl").map((c) => c.id),
+    ["lib/plant"],
+  );
 });

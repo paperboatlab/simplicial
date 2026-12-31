@@ -13,6 +13,7 @@ import {
 } from "@paperboatlab/ui";
 import { typeOf } from "./blockAfterInstall.ts";
 import { type FlowNode, isBlock } from "./flow/flowModel.ts";
+import { type PackageNames, packageNames } from "./flow/librarySearch.ts";
 import { MENUS, MODES, PAGES, RESTART, type Mode, type Page } from "./menus.ts";
 import type { BlockDef, ParamValue, ToolkitStatus, Variables } from "./protocol.ts";
 import { BLOCK_WORDS, FORM_WORDS } from "./searchWords.ts";
@@ -32,9 +33,12 @@ export const pickedOn = (nodes: FlowNode[]): Picked | undefined => {
   return { kind: "block", name: on.length > 1 ? `${on.length} blocks` : isBlock(n) ? n.data.def.label : n.data.label };
 };
 
-/** The catalog's blocks a person can add (not a station object's), by toolkit. */
-export const addableBlocks = (blocks: BlockDef[]) =>
-  blocks.filter((b) => !b.linked).sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
+/** The catalog's blocks a person can add (not a station object's), by toolkit. Those of a board's pins only where a
+ *  board's package is installed (`boards`): a flow that has them opens and runs without one. */
+export const addableBlocks = (blocks: BlockDef[], boards: boolean) =>
+  blocks
+    .filter((b) => !b.linked && (boards || b.group !== "pins"))
+    .sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
 
 /** The params a row adds its block with, where they aren't its defaults. */
 type Params = Record<string, ParamValue>;
@@ -43,6 +47,8 @@ export type Placing = {
   place: (b: BlockDef, params?: Params) => void;
   /** Why none can be added now ("" when one can). */
   lock?: string;
+  /** What packages are called and found by. */
+  names?: PackageNames;
   /** A row's icon, and the block in the line of help. */
   drawn?: (b: BlockDef, params?: Params) => Pick<SearchItem, "glyph" | "drawing">;
 };
@@ -51,12 +57,13 @@ export type Placing = {
  *  (Constant's Number, Matrix, Text and Boolean). */
 export const blockItems = (blocks: BlockDef[], o: Placing): SearchItem[] =>
   blocks.flatMap((b): SearchItem[] => {
+    const theirs = o.names?.words(b) ?? [];
     const row = (params?: Params): SearchItem => ({
       id: `b:${b.type}`,
       label: b.label,
-      alias: BLOCK_WORDS[b.type],
+      alias: theirs.length ? [...new Set([...(BLOCK_WORDS[b.type] ?? []), ...theirs])] : BLOCK_WORDS[b.type],
       description: b.description,
-      group: b.group ?? "Blocks",
+      group: b.group ? (o.names?.label(b.group) ?? b.group) : "Blocks",
       icon: b.kind === "monitor" ? "a-board" : "a-flow",
       ...o.drawn?.(b, params),
       disabled: !!o.lock,
@@ -95,28 +102,38 @@ export function withNumber(items: SearchItem[], typed: string, blocks: BlockDef[
 
 /** The blocks of installed toolkits that the station doesn't have yet, by Paperboat's list: a toolkit's are loaded when
  *  the station starts. `every`: it loads every toolkit (the scratchpad); another station loads those it imports, so the
- *  rest are no rows here. Each says what is missing: a restart, which in a shared hub is the host's. */
+ *  rest are no rows here. Each says what is missing: a restart, which in a shared hub is the host's. None where the
+ *  station said it starts again by itself (`due`), the row says when its blocks come instead. */
 export const waitingBlocks = (
   rows: ListRow[],
-  o: { blocks: BlockDef[]; toolkits: ToolkitStatus[]; every: boolean; guest: boolean },
-): SearchItem[] =>
-  rows.flatMap((r) => {
+  o: { blocks: BlockDef[]; toolkits: ToolkitStatus[]; every: boolean; guest: boolean; due?: "now" | "after-runs" },
+): SearchItem[] => {
+  const names = packageNames(rows, o.toolkits);
+  return rows.flatMap((r) => {
     const type = typeOf(r);
     const loads = o.every || o.toolkits.some((t) => t.required && t.name === r.package);
     if (r.kind !== "block" || !r.installed || !loads || o.blocks.some((b) => b.type === type)) return [];
     return {
       id: r.id,
       label: r.label,
-      alias: [...(r.alias ?? []), ...(BLOCK_WORDS[type] ?? [])],
+      alias: [...new Set([...names.words({ type, group: r.package }), ...(BLOCK_WORDS[type] ?? [])])],
       description: r.description,
-      group: r.package ?? "Blocks",
+      group: r.package ? names.label(r.package) : "Blocks",
       icon: "a-flow",
       disabled: true,
-      why: o.guest ? "The station loads it when the host starts it again" : "The station loads it when it starts again",
-      first: o.guest ? undefined : RESTART,
+      why:
+        o.due === "after-runs"
+          ? "Its blocks come when the run ends"
+          : o.due
+            ? "Its blocks come in a moment"
+            : o.guest
+              ? "The station loads it when the host starts it again"
+              : "The station loads it when it starts again",
+      first: o.guest || o.due ? undefined : RESTART,
       run: () => {},
     };
   });
+};
 
 // "Dark" and "Navigator" say little on their own, away from their menu's heading
 const inWords = (c: Pick<Command, "id" | "label">) =>

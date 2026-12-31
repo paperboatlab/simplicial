@@ -146,7 +146,7 @@ export const MESSAGES = msg([
       from: "where the change started",
     },
     meaning: "Toolkits were installed, updated or removed (from the Launcher, the terminal or another app).",
-    fix: "Restart the station when it offers, to load the new blocks.",
+    fix: "Nothing where the notice says its blocks come; else press Restart station where it is offered.",
   },
   {
     id: "simplicial.msg.toolkit-installed",
@@ -160,8 +160,8 @@ export const MESSAGES = msg([
       what: "what it means for the station",
       from: "where the change started",
     },
-    meaning: "A toolkit was installed; a station that uses it loads it when it starts.",
-    fix: "Restart the station when it offers.",
+    meaning: "A toolkit was installed; its blocks come by themselves, in a moment or when the run ends.",
+    fix: "Nothing where the notice says its blocks come; else press Restart station where it is offered.",
   },
   {
     id: "simplicial.msg.toolkit-updated",
@@ -175,8 +175,9 @@ export const MESSAGES = msg([
       what: "what it means for the station",
       from: "where the change started",
     },
-    meaning: "A toolkit was updated; a running station keeps the blocks it loaded until it restarts.",
-    fix: "Restart the station when it offers.",
+    meaning:
+      "A toolkit was updated; the blocks stay as they were until the new ones come, by themselves once no run goes.",
+    fix: "Nothing where the notice says its blocks come; else press Restart station where it is offered.",
   },
   {
     id: "simplicial.msg.toolkit-removed",
@@ -910,6 +911,15 @@ export const MESSAGES = msg([
     fix: "Connect to it again from its folder, or remove it from the list.",
   },
   {
+    id: "simplicial.msg.hub-unreadable",
+    level: "error",
+    from: "server",
+    title: "{why}",
+    params: { why: "the hub's hub.toml can't be read" },
+    meaning: "The folder is a hub whose .paperboat/hub.toml can't be read, so it isn't opened.",
+    fix: "Repair the file it names, or wait for its drive to load it, then open the hub again.",
+  },
+  {
     id: "simplicial.msg.no-folder",
     level: "error",
     from: "server",
@@ -1230,6 +1240,42 @@ export const MESSAGES = msg([
     meaning:
       "Save results never writes over a file unasked: while the name is taken nothing is written, and the page asks whether to replace the file.",
     fix: "Replace the file when asked, or give another name.",
+  },
+  {
+    id: "simplicial.msg.drop-exists",
+    level: "error",
+    from: "server",
+    title: "{name} already exists",
+    params: { name: "the file or folder" },
+    meaning: "A file dropped on Files never takes the place of one that is there.",
+    fix: "Drop it again: it then gets the next free name.",
+  },
+  {
+    id: "simplicial.msg.drop-name",
+    level: "error",
+    from: "server",
+    title: "{name}: a name Simplicial doesn't take",
+    params: { name: "the file or folder" },
+    meaning:
+      "A file or folder dropped on Files can't be Git's own folder (.git) or what Paperboat keeps (.paperboat, .simplicial), nor have a line break or another control character in its name. A shared hub's guest adds none whose name starts with a dot.",
+    fix: "Rename it, then drop it again.",
+  },
+  {
+    id: "simplicial.msg.drop-too-large",
+    level: "error",
+    from: "server",
+    title: "too large: 2 GiB at most",
+    meaning: "Simplicial takes dropped files of up to 2 GiB.",
+    fix: "Copy a larger file into the folder yourself.",
+  },
+  {
+    id: "simplicial.msg.drop-broken",
+    level: "error",
+    from: "server",
+    title: "{name} didn't come whole",
+    params: { name: "the file" },
+    meaning: "A part of a dropped file was missing when the next came, so nothing of it was kept.",
+    fix: "Drop it again.",
   },
   {
     id: "simplicial.msg.flow-exists",

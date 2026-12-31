@@ -19,6 +19,7 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 import { shortcut } from "./shortcuts.ts";
 import { HOST, packStation, Services, skip as noOtherStation, writeFlow } from "./stationFixture.ts";
@@ -159,7 +160,7 @@ async function editor(t: TestContext, o: { tiny?: boolean; holding?: boolean; wi
   fs.writeFileSync(path.join(folder, "more.psf"), JSON.stringify(flow("other")));
   // Only hub discovery is a fixture.
   const cli = path.join(tmp, "paperboat");
-  const list = JSON.stringify([{ id: "one", path: folder }]);
+  const list = JSON.stringify(makeHubs([{ id: "one", path: folder }]));
   // `other`: and a Malachite at that address, which a click on its file goes to
   const apps = JSON.stringify([
     { name: "malachite", label: "Malachite", installed: {}, opens: ["md"] },
@@ -402,6 +403,73 @@ test("a flow opened again before it is recorded still marks its next edit", { sk
   await p.keyboard.press("ArrowDown");
   await waitFor("the block to move", async () => (await where()) !== before);
   await unsaved(p).waitFor();
+});
+
+// A flow is recorded as saved only a moment after it is on the page, longer on a slow computer, and a person's hand can
+// be there first. What it does is a change all the same: it was taken as part of the saved flow, so closing lost it
+// without a question, and on a file Save left it out. The record is held here, as long as a press can take to beat it.
+test("a change made before a new or opened flow is recorded is still a change", { skip: missing }, async (t) => {
+  const { p, file, url } = await editor(t, { holding: true, window: true });
+  const block = p.locator('.pg-flow .react-flow__node[data-id="u"]');
+  const where = () => block.evaluate((n) => (n as HTMLElement).style.transform);
+  const saved = () => (JSON.parse(fs.readFileSync(file, "utf8")) as StationFlow).flow.nodes[1].pos;
+  // a block moved on a file just opened: one change, and none that touches a variable
+  const before = await where();
+  await block.locator(".plate").click();
+  await p.keyboard.press("ArrowDown");
+  await waitFor("the block to move", async () => (await where()) !== before);
+  await unsaved(p).waitFor();
+  await names(p, "same.psf");
+  // the page's other short timers run again from here (Save has some)
+  const hold = (holding: boolean) => p.evaluate((on) => ((window as unknown as Held).holding = on), holding);
+  await hold(false);
+  await p.keyboard.press(shortcut("s"));
+  await unsaved(p).waitFor({ state: "detached" });
+  assert.notDeepEqual(saved(), [360, 0], "Save left the change out");
+  // and on a new flow
+  await hold(true);
+  await p.keyboard.press(shortcut("n"));
+  await p.locator(".pg-flow .fname").filter({ hasText: "untitled.psf" }).waitFor();
+  await button(p, "Variable").click();
+  await p.keyboard.press("Escape");
+  await unsaved(p).waitFor();
+  await names(p, "untitled.psf");
+  // and on the new flow a window on a station starts with, which is given longer to settle
+  await p.evaluate(() => localStorage.clear());
+  await p.goto(url);
+  const first = p.locator(".pg-flow .react-flow__node").first();
+  await first.waitFor();
+  await first.locator(".plate").click();
+  await p.keyboard.press("ArrowDown");
+  await unsaved(p).waitFor();
+});
+
+// A press records a flow that is still being opened as saved. One after the page has the new file's name and before the
+// canvas has its blocks recorded the flow before: the file just opened showed as changed, and closing it asked.
+test("a key pressed as a file is opened doesn't mark it changed", { skip: missing }, async (t) => {
+  const { p } = await editor(t);
+  await p.locator(".ws-well").click();
+  const other = p.locator(".hub-fly .file-row").filter({ hasText: "more.psf" });
+  await other.waitFor();
+  await p.evaluate(() => {
+    // as on a slow computer: React, which asks the time, finds its turn used up after each thing it does, and so
+    // leaves what follows a draw for a later turn
+    const now = performance.now.bind(performance);
+    let late = 0;
+    performance.now = () => now() + (late += 10);
+    // and a key in every gap between two turns, for some seconds
+    const gaps = new MessageChannel();
+    const until = Date.now() + 6000;
+    gaps.port1.onmessage = () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+      if (Date.now() < until) gaps.port2.postMessage(0);
+    };
+    gaps.port2.postMessage(0);
+  });
+  await other.dispatchEvent("click");
+  await shows(p, "other");
+  await p.waitForTimeout(500);
+  assert.equal(await unsaved(p).count(), 0);
 });
 
 // The window opened on a station starts on its starter, a new flow. Its record as saved waits for all of the starter

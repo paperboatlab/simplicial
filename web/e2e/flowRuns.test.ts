@@ -18,7 +18,9 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
+import { shortcut } from "./shortcuts.ts";
 
 /** A step into an integrator, its output on a Scope, a Display and a Lamp: after `seconds` they read
  *  `value` × (`seconds` − 0.5). */
@@ -50,7 +52,7 @@ const board = (page: Page) =>
     const shown = card("display")?.querySelector("output")?.textContent ?? "";
     return {
       status: document.querySelector<HTMLElement>(".run-state")?.dataset.status ?? "",
-      lines: card("scope")?.querySelectorAll(".scope-legend .scope-entry").length ?? -1,
+      lines: card("scope")?.querySelectorAll(".pb-plot-signals .pb-plot-signal").length ?? -1,
       display: Number.parseFloat(shown.replace("−", "-")),
       lit: !!card("lamp")?.querySelector(".lamp-instrument.on"),
     };
@@ -68,7 +70,7 @@ test("two flows with blocks of the same name: each shows its own run, opened aga
   fs.writeFileSync(path.join(hub, "balance.psf"), JSON.stringify(flow(-1, 3)));
   fs.writeFileSync(
     cli,
-    `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${JSON.stringify([{ id: "lab", name: "Lab", path: hub }])}'\n`,
+    `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${JSON.stringify(makeHubs([{ id: "lab", name: "Lab", path: hub }]))}'\n`,
     { mode: 0o755 },
   );
   const env = testEnv(tmp, { PAPERBOAT_BIN: cli });
@@ -103,7 +105,7 @@ test("two flows with blocks of the same name: each shows its own run, opened aga
   // all along: only Run says it is there.
   const run = async () => {
     await waitFor("Run to be offered", () => runKey.isEnabled(), 10_000, 50);
-    await page.keyboard.press("Control+r");
+    await page.keyboard.press(shortcut("r"));
   };
   const until = async (what: string, check: (b: Awaited<ReturnType<typeof board>>) => boolean) => {
     let seen: Awaited<ReturnType<typeof board>> | undefined;

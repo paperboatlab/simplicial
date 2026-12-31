@@ -26,7 +26,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "paperboat/core/server.hpp"
-#include "paperboat/toolkit/module_cache.hpp"  // sha256_hex
+#include <paperboat/pbr/pbr.hpp>  // sha256_hex
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/toolkit/installer.hpp"
@@ -625,9 +625,9 @@ TEST_CASE("a headless run reads the subsystems a flow links to, and fills in the
   arm["source"] = {{"path", "../lib/gone.pss"}};
   CHECK_THROWS_WITH(run(psf), ContainsSubstring("the subsystem Arm drive (arm): ../lib/gone.pss isn't in this hub"));
   fs::remove(lab / "lib" / "other.pss");
-  arm["source"]["sha256"] = tk::sha256_hex(gain);
+  arm["source"]["sha256"] = paperboat::pbr::sha256_hex(gain);
   CHECK_THAT(run(psf), ContainsSubstring(R"("v":5.0)"));
-  arm["source"] = {{"path", "../../gain.pss"}, {"sha256", tk::sha256_hex(gain)}};
+  arm["source"] = {{"path", "../../gain.pss"}, {"sha256", paperboat::pbr::sha256_hex(gain)}};
   CHECK_THROWS_WITH(run(psf), ContainsSubstring("../../gain.pss is outside this hub or folder"));
   put("lib/loop.pss", R"({"paperboat": 1, "kind": "subsystem", "name": "loop", "flow": {"nodes": [], "edges": [],
     "groups": [{"id": "again", "kind": "subsystem", "nodes": [], "source": {"path": "loop.pss"}}]}})");
@@ -2087,6 +2087,26 @@ TEST_CASE("a board Switch runs from its descriptor params and is sampled as a si
     CHECK(core::run("r", graph("toggle"), nullptr, station, out.emit(), keys, {}) == "done");
     CHECK(out.last_signal("sw") == 1.0);
   }
+}
+
+TEST_CASE("run.started says what the formulas typed into the Board's blocks came to") {
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"formulas\"\nimport = [\"base\", \"signal\", \"board\"]\n", tk::builtins());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.02, .real_time = false}};
+  const json graph = {{"nodes",
+                       {{{"id", "speed"},
+                         {"type", "slider"},
+                         {"params", {{"to", {{"expr", "2 * top"}}}, {"initial", {{"var", "top"}}}}}},
+                        {{"id", "on"}, {"type", "switch"}, {"params", {{"initial", {{"expr", "top > 1"}}}}}},
+                        {{"id", "k"}, {"type", "constant"}, {"params", {{"value", {{"expr", "top"}}}}}}}},
+                      {"edges", json::array()}};
+  const json variables = {{{"name", "top"}, {"type", "number"}, {"value", 1500}}};
+  Collected out;
+  CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}, nullptr, variables) == "done");
+  REQUIRE(out.messages.front()["type"] == "run.started");
+  // the Board's blocks only, and only their formulas: a variable the page reads itself
+  CHECK(out.messages.front()["formulas"] == json({{"on", {{"initial", 1}}}, {"speed", {{"to", 3000.0}}}}));
 }
 
 TEST_CASE("a board Lamp runs from its descriptor params, is sampled as a signal and can stop a run") {

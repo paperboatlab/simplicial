@@ -21,9 +21,11 @@
 #include <utility>
 #include <vector>
 
+#include "paperboat/codegen/codegen.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/sample.hpp"
 #include "paperboat/core/server.hpp"
+#include "paperboat/pbr/pbr.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/module_cache.hpp"
@@ -164,6 +166,7 @@ TEST_CASE("a WebAssembly plugin's templates are the toolkit's own", "[wasm-plugi
     CHECK(static_cast<bool>(t->make) == static_cast<bool>(w->make));
     CHECK(static_cast<bool>(t->make_step) == static_cast<bool>(w->make_step));
     CHECK(static_cast<bool>(t->check) == static_cast<bool>(w->check));
+    CHECK(static_cast<bool>(t->code) == static_cast<bool>(w->code));
   }
   // its check runs in the module, with the toolkit's message
   const tk::Template& tank = *wasm_registry().find("abitest/tank");
@@ -171,6 +174,18 @@ TEST_CASE("a WebAssembly plugin's templates are the toolkit's own", "[wasm-plugi
   tk::BlockDef bare = tank.def;
   bare.params.clear();
   CHECK_THROWS_WITH(tank.check(bare, {}), "tank needs a param");
+}
+
+TEST_CASE("a WebAssembly plugin's block with too few ports is refused where they are set (#328)", "[wasm-plugin]") {
+  if (!ready()) return;
+  for (const tk::Registry* registry : {&native_registry(), &wasm_registry()}) {
+    const auto made = registry->find("abitest/amplify")->make({}, {});
+    auto& block = dynamic_cast<tk::NumericBlock&>(*made);
+    CHECK(block.inputs_read() == 1);
+    CHECK(block.outputs_written() == 1);
+    CHECK_THROWS_WITH(block.set_ports({}, {"y"}), "the block has 0 inputs, and its code reads 1");
+    CHECK_NOTHROW(block.set_ports({"u"}, {"y"}));
+  }
 }
 
 TEST_CASE("a flow with a WebAssembly plugin's blocks gives the native plugin's records, bit for bit", "[wasm-plugin]") {
@@ -183,6 +198,21 @@ TEST_CASE("a flow with a WebAssembly plugin's blocks gives the native plugin's r
   CHECK(native.records.size() > 100);
   CHECK(wasm.records == native.records);
   CHECK(wasm.logs == native.logs);
+}
+
+TEST_CASE("a flow of a WebAssembly plugin's block is written as the native plugin's program", "[wasm-plugin]") {
+  if (!ready()) return;
+  const json flow = {{"nodes", {node("s", "step"), node("k", "amplify", {{"k", 3}}), node("g", "scope")}},
+                     {"edges", {edge("s", "y", "k", "u"), edge("k", "y", "g", "a")}}};
+  const auto written = [&](const tk::Registry& registry) {
+    const tk::Catalog catalog = tk::load_descriptor(kDescriptor, registry);
+    const core::Station station{.engine = "abi", .catalog = &catalog, .run = {.real_time = false}};
+    return core::write_program(station, flow, station.run).sketch;
+  };
+  const std::string wasm = written(wasm_registry());
+  CHECK(wasm == written(native_registry()));
+  CHECK(wasm.find("outputPin(13);") != std::string::npos);
+  CHECK(wasm.find("static float k_k = 3.0f;") != std::string::npos);
 }
 
 TEST_CASE("a plugin's block reads its jump from the right side, in WebAssembly as natively", "[wasm-plugin]") {
@@ -302,7 +332,8 @@ struct WasmtimeSignals {
 // A module that answers the plugin ABI as a broken or hostile one would: its catalog is one block, "hostile/b", and
 // `alloc` and `call` (an instance's every op) are what each case makes them. Built from WAT by Wasmtime's own wat2wasm.
 fs::path hostile(const std::string& name, const std::string& alloc, const std::string& call,
-                 const std::string& extra = "") {
+                 const std::string& extra = "",
+                 const fs::path& in = fs::temp_directory_path() / "pb-wasm-plugin-hostile") {
   tk::Template t;
   t.name = "hostile/b";
   t.def.type = "b";
@@ -351,7 +382,7 @@ fs::path hostile(const std::string& name, const std::string& alloc, const std::s
     wasmtime_error_delete(e);
     FAIL("the test's WAT: " << why);
   }
-  const fs::path dir = fs::temp_directory_path() / "pb-wasm-plugin-hostile" / name;
+  const fs::path dir = in / name;
   fs::create_directories(dir);
   const fs::path file = dir / "hostile.plugin.wasm";
   std::ofstream(file, std::ios::binary).write(bytes.data, static_cast<std::streamsize>(bytes.size));
@@ -589,7 +620,7 @@ TEST_CASE("a toolkit installs with its WebAssembly plugin, with no compiler, and
 #if defined(PAPERBOAT_HAS_WASMTIME)
   // another toolkit's plugin (its blocks are hostile/…, not abitest/…): refused too, naming what it has
   const auto other = tk::install_toolkit("abitest", "local", release, tk::HostBuild{}, {}, source.string(),
-                                         hostile("other", "i32.const 4096", "unreachable"));
+                                         hostile("other", "i32.const 4096", "unreachable", "", tmp));
   CAPTURE(other.message);
   CHECK_FALSE(other.ok);
   CHECK_THAT(other.message, Catch::Matchers::ContainsSubstring("hostile/b"));
@@ -670,17 +701,15 @@ TEST_CASE("the precompile cache's key and header are paperboat's (docs/runtime.m
   CHECK(mc::cpu_key("x86_64", "sse2  avx2 fpu sse2") == "x86_64-bf17f8520e471888");
   CHECK(mc::cpu_features("processor\t: 0\nflags\t\t: fpu sse2\n\nprocessor\t: 1\nflags\t\t: other\n") == "fpu sse2");
   CHECK(mc::cpu_features("processor\t: 0\nFeatures\t: fp asimd\n") == "fp asimd");
-  CHECK(tk::sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-  CHECK(tk::sha256_hex(std::string(1000, 'a')) == "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3");
-  const mc::Key k{"48.0.11", "x86_64-bf17f8520e471888", tk::sha256_hex("module")};
+  const mc::Key k{"48.0.11", "x86_64-bf17f8520e471888", paperboat::pbr::sha256_hex("module")};
   CHECK(mc::file("/c", k) == fs::path("/c/48.0.11/x86_64-bf17f8520e471888") / (k.sha256 + ".cwasm"));
   CHECK(mc::header(k, "abc") == "paperboat-cwasm 1\nwasmtime 48.0.11\ncpu x86_64-bf17f8520e471888\nmodule " + k.sha256 +
-                                    "\npayload " + tk::sha256_hex("abc") + "\nbytes 3\n\n");
+                                    "\npayload " + paperboat::pbr::sha256_hex("abc") + "\nbytes 3\n\n");
   CHECK(mc::payload(mc::header(k, "abc") + "abc", k) == std::optional<std::string_view>("abc"));
   CHECK_FALSE(mc::payload(mc::header(k, "abc") + "ab", k));   // torn
   CHECK_FALSE(mc::payload(mc::header(k, "abc") + "abd", k));  // flipped
   CHECK_FALSE(mc::payload(mc::header(k, "abc") + "abc",
-                          mc::Key{"48.0.11", k.cpu, tk::sha256_hex("other")}));  // another module's
+                          mc::Key{"48.0.11", k.cpu, paperboat::pbr::sha256_hex("other")}));  // another module's
   CHECK_THROWS(mc::file("/c", mc::Key{"../x", k.cpu, k.sha256}));
 }
 

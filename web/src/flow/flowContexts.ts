@@ -2,8 +2,9 @@
 // redraws from it without the canvas passing props through React Flow.
 
 import { createContext } from "react";
-import type { Connectors, Variables } from "../protocol.ts";
+import type { Connectors, TargetDef, Variables } from "../protocol.ts";
 import type { GroupData } from "./groups.ts";
+import type { Held, PinList } from "./pins.ts";
 import type { FlowPlace } from "./seriesFile.ts";
 import type { VarHint } from "@paperboatlab/ui/canvas";
 
@@ -32,8 +33,26 @@ export const Latest = createContext<(block: string) => unknown>(() => undefined)
 /** Where the open flow is saved: From series reads its file from there. null for one not saved in a hub or folder. */
 export const SavedAt = createContext<FlowPlace | null>(null);
 
+/** What the pin settings list (pins.ts): the board the flow runs on, the pins its blocks hold, their types, and which of
+ *  a subsystem's settings are pins (`groupPins`). */
+export const Pins = createContext<{
+  board?: TargetDef;
+  held: readonly Held[];
+  types: ReadonlySet<string>;
+  groups: Readonly<Record<string, PinList>>;
+}>({
+  held: [],
+  types: new Set(),
+  groups: {},
+});
+
 /** Why the flow can't be edited now (a run is in progress); "" while it can. */
 export const Lock = createContext("");
+/** While a board runs the flow: what sends it a new number for a block's setting, for the settings its program can
+ *  take then (`target.state.live`); the others, as the rest of the flow, wait for a new Run. */
+export const BoardLive = createContext<(block: string, setting: string) => ((value: number) => void) | undefined>(
+  () => undefined,
+);
 /**
  * The station's variables and what they come to: a bound param's chip says its value; `show` leads to one in the
  * Variables card, or to the subsystem (`group`) whose parameter it is;

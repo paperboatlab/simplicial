@@ -57,6 +57,9 @@ struct StartingStation {
   // without them; the host's own record names only the unpacked folder.
   std::filesystem::path package_path = {};
   std::string package_sha256 = {};
+  // failed: another program had the port by the time the station of a window's start wanted it, so the window starts
+  // it again, on another
+  bool port_taken = false;
 };
 
 // A lock on <runtime dir>/<name>, held by one at a time on this computer (#655), gone with the process if it dies:
@@ -177,6 +180,7 @@ struct UnpackResult {
   std::string version;
   int file_count = 0;
   std::vector<std::string> errors;
+  bool unverified = false;  // it unpacked, and the check of what came out failed: `errors` are the check's
 };
 
 class StationManager {
@@ -250,17 +254,10 @@ class StationManager {
   // image doesn't carry (`paperboat module toolkits --json`'s `missing`; all of them with a Paperboat whose image links
   // none). The start passes it to the station (kNativeEnv), whose hello says it, and the run notch shows it.
   static std::string native_reason(const std::filesystem::path& dir, const StationManifest& manifest);
-  // The oldest Paperboat this Simplicial runs C++ stations with: the first with its station host (paperboat#301) and the
-  // optional toolkits in a module (paperboat#392). Below it, a start says Paperboat is too old. The packer's
-  // MIN_PAPERBOAT (scripts/package_station.py) is the same; it also reads the running paperboatd's version, which builds
-  // the module: one older than the CLI, left by an upgrade, is told to stop.
-  static constexpr const char* kMinPaperboat = "0.6.0";
   // The paperboat CLI's version ($PAPERBOAT_BIN, else on the PATH: `paperboat --version`), or empty without one
   static std::string paperboat_version();
   // The paperboat CLI ($PAPERBOAT_BIN, else on the PATH), or empty without one
   static std::filesystem::path paperboat_cli();
-  // Whether `version` (x.y.z[-pre]) is `minimum` or newer; a pre-release counts as its release
-  static bool at_least(std::string_view version, std::string_view minimum);
   // The FMU a C++ station runs, named for a person (fmu/<name>.fmu, or the one its sources load from
   // PAPERBOAT_FMU_DIR), or empty
   static std::string fmu_of(const std::filesystem::path& dir);
@@ -333,6 +330,8 @@ class StationManager {
   // Verification & checking
   static StationManifest load_manifest(const std::filesystem::path& station_dir, std::string* error_msg = nullptr);
   static int find_free_port(int start_port = 18765, int end_port = 18999);
+  // Nothing has `port` now: it can be bound and nothing listens on it.
+  static bool port_free(int port);
   // Optional toolkit packages compiled into this binary (opencv, optimization): the CLI sets
   // this before check_station, so a descriptor that imports one is validated statically.
   static void set_registry_extension(std::function<void(toolkit::Registry&)> extension);

@@ -33,11 +33,19 @@ void add_arithmetic(Registry& registry) {
                     default: y = a + b; break;
                   }
                   out[0] = y;
-                });
+                },
+                0, NumericStateless::Crossings{}, 2);  // a, b
           },
           "Applies an arithmetic operator to a and b. 1 / 0 is Inf, 0 / 0 and a % 0 are NaN: a Clamp on b or an If "
           "avoids them.",
-          {.compact = true, .glyph = "{op}", .value = "{op}"}));
+          {.compact = true, .glyph = "{op}", .value = "{op}"}),
+      [](Code& c) {
+        static constexpr const char* kOperators[] = {" + ", " - ", " * ", " / "};
+        const std::string a = c.in("a"), b = c.in("b");
+        const std::size_t op = c.choice("op");
+        if (op < 4) c.out("y", a + kOperators[op] + b);
+        else c.out("y", (op == 4 ? "fmodf(" : "powf(") + a + ", " + b + ")");
+      });
 }
 
 }  // namespace paperboat::toolkit::math

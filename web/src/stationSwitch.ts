@@ -1,6 +1,6 @@
 // The window on another station: the page loads itself again on it (started first when it isn't running), the flow to
-// open on it in the address (stationLink.ts's toSearch); an example's window on its folder's station; a flow opened
-// without a station.
+// open on it in the address (stationLink.ts's toSearch); an example's window on its flow, or on its folder's station; a
+// flow opened without a station.
 import { baseName, reloadAt } from "@paperboatlab/ui/workspace";
 import {
   APP_BASE,
@@ -8,6 +8,7 @@ import {
   findStation,
   listedAt,
   listHub,
+  readPreview,
   rootOf,
   startStation,
   type OpenedFile,
@@ -16,9 +17,9 @@ import {
   type Which,
 } from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
-import { startOf, toSearch } from "./stationLink.ts";
+import { exampleFlow, startOf, toSearch } from "./stationLink.ts";
 import type { Waiting } from "./stationRouting.ts";
-import { keepWhy } from "./waits.ts";
+import { keepAsked, keepWhy } from "./waits.ts";
 
 /** The ways the window goes to another station; `failed`: say an error as a toast. */
 export function stationSwitch(
@@ -83,6 +84,7 @@ export function stationSwitch(
           navigating = true;
           return true;
         }
+        if (o.asked) keepAsked(sessionStorage, started.port, start);
         station = GUEST ? `${APP_BASE}/ws/station/${started.port}` : (started.ws ?? `ws://localhost:${started.port}`);
       }
       const search = toSearch(
@@ -123,17 +125,22 @@ export function stationSwitch(
   };
   /** A folder or hub that is itself a station, its station.toml at its top: the window goes to that station when it runs
    *  or may start by itself. One that waits for the person is told to `waits`: its name, why, and what starts it. `on`:
-   *  the port of the window's station. True when the window goes. */
+   *  the port of the window's station. `inside`: a folder of the hub `root` instead, ending in a slash. True when the
+   *  window goes. */
   const openFolderStation = async (
     root: Root,
     on: number | undefined,
     waits: (station: string, why: Waiting, start: () => void) => void,
+    inside = "",
   ): Promise<boolean> => {
-    const top: Which = { ...root, path: "." };
+    const at = inside.slice(0, -1) || ".";
+    const top: Which = { ...root, path: at };
     const f = await listHub(root)
-      .then((rows) => (rows.some((r) => r.kind === "file" && r.path === "station.toml") ? findStation(top) : null))
+      .then((rows) =>
+        rows.some((r) => r.kind === "file" && r.path === `${inside}station.toml`) ? findStation(top) : null,
+      )
       .catch(() => null);
-    if (!f || !("found" in f) || f.found.path !== ".") return false;
+    if (!f || !("found" in f) || f.found.path !== at) return false;
     const { name, port } = f.found;
     if (port && port === on) return false;
     return switchTo(port ? f.found : top, null, {
@@ -151,5 +158,21 @@ export function stationSwitch(
   const without = (at: OpenedFile, leaving?: () => void) => reopen(at, true, leaving);
   /** Open the flow as a new window does, on its own station: from a window that has none. */
   const afresh = (at: OpenedFile, leaving?: () => void) => reopen(at, false, leaving);
-  return { switchTo, openExampleStation, openFolderStation, without, afresh };
+  /** A window on an example's folder, or on a copy of it (its example.toml at the top): the folder `root`, or `inside`
+   *  (ending in a slash) of the hub `root`. One that is no station itself opens its flow as a new window does, on the
+   *  station the flow names: the scratchpad, or a package beside it. True when the window goes. */
+  const openExampleFlow = async (root: Root, inside = ""): Promise<boolean> => {
+    const rows = await listHub(root).catch(() => []);
+    const paths = rows.filter((r) => r.path.startsWith(inside)).map((r) => r.path.slice(inside.length));
+    if (!paths.includes("example.toml") || paths.includes("station.toml")) return false;
+    const manifest = await readPreview(root, `${inside}example.toml`, AbortSignal.timeout(10_000)).then(
+      (r) => r.text(),
+      () => "",
+    );
+    const path = exampleFlow(paths, manifest);
+    if (!path) return false;
+    afresh({ ...root, path: inside + path });
+    return true;
+  };
+  return { switchTo, openExampleFlow, openExampleStation, openFolderStation, without, afresh };
 }

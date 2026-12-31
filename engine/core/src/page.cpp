@@ -16,6 +16,8 @@ namespace {
 
 class NativePage final : public Page {
  public:
+  const Station* station() const override { return &spec_; }
+
   explicit NativePage(const Station& station) : spec_(station) {
     const auto& c = *station.catalog;
     info_ = {.engine = station.engine,
@@ -95,11 +97,11 @@ class NativePage final : public Page {
     RunCache* cache = series.empty() ? &cache_ : nullptr;
     if (live.paced)
       return core::run(id, graph, station, spec_, emit, live.keys, stop, settings, variables, live.tune, live.speed,
-                       cache, records, std::move(series), live.read_series);
+                       cache, records, std::move(series), live.read_series, live.board);
     Station headless = spec_;
     headless.run.real_time = false;
     return core::run(id, graph, station, headless, emit, live.keys, stop, settings, variables, live.tune, live.speed,
-                     cache, records, std::move(series), live.read_series);
+                     cache, records, std::move(series), live.read_series, live.board);
   }
 
  private:

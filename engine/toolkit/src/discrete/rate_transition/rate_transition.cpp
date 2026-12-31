@@ -9,6 +9,7 @@
 
 #include "continuous/matrix.hpp"
 #include "discrete/rate.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::discrete {
 namespace {
@@ -17,6 +18,8 @@ class RateTransition final : public NumericBlock {  // input u, output y
  public:
   RateTransition(bool delay, double initial) : delay_(delay), y_(initial) {}
   bool feedthrough() const override { return !delay_; }
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 1; }
   void outputs_into(std::span<double> out) const override { out[0] = y_; }
   // at its hits (the run holds its output between): hold gives its input now; delay takes it after the pass, so
   // what it gives at a hit is what it took at the previous one
@@ -45,6 +48,17 @@ void add_rate_transition(Registry& registry) {
       },
       "Between rates: takes its input at its own hits and holds it, or (delay) gives the one from its previous hit. "
       "initial is what it gives before its first: with hold only when sample_offset is above 0.");
+  // hold is a Zero-order hold's line in the program, delay a Unit delay's
+  t.code = [](Code& c) {
+    if (c.choice("mode") == 0) {
+      c.out("y", c.in("u"));
+      return;
+    }
+    const std::string kept = c.object("float", literal(get_or(c.params(), "initial")));
+    c.out("y", kept);
+    const std::string when = c.sampling();
+    c.after((when.empty() ? "" : "if (" + when + ") ") + kept + " = " + c.in("u") + ";");
+  };
   t.def.elementwise = true;
   t.def.view = {
       .compact = true,

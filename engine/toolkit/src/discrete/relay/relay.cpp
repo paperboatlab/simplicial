@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "common.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::discrete {
 namespace {
@@ -14,6 +15,8 @@ namespace {
 class Relay final : public NumericBlock {  // input u, output y
  public:
   Relay(double on_at, double off_at, double on, double off) : on_at_(on_at), off_at_(off_at), on_(on), off_(off) {}
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 1; }
   void step_into(const Context& ctx, Ports ports) override {
     const double u = ports.in[0];
     if (!ctx.minor) {
@@ -50,6 +53,14 @@ void add_relay(Registry& registry) {
       "A switch with hysteresis: on_value once the input reaches on_at, off_value once it falls to off_at.");
   // a function of its input and a mode that changes only at major steps: evaluated with the continuous blocks
   t.def.sample_time = "continuous";
+  t.code = [](Code& c) {
+    const std::string mode = c.object("simplicial::Relay", "false");
+    const std::string on_at = c.value("on_at"), off_at = c.value("off_at");
+    const std::string on = c.value("on_value"), off = c.value("off_value");
+    const std::string when = c.sampling();
+    c.out("y", mode + "(" + (when.empty() ? "true" : when) + ", " + c.in("u") + ", " + on_at + ", " + off_at + ") ? " +
+                   on + " : " + off);
+  };
   t.def.view = {
       .compact = true,
       .value = "{off_at}…{on_at}",

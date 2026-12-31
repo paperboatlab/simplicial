@@ -377,7 +377,7 @@ TEST_CASE("a PID measures the plant it drives, and its new gains do with the tru
 }
 
 TEST_CASE("a measured plant's answers start where it stood, its PID's limits as far away as they were there") {
-  const json heater = {tf("heater", "1", "60 1")};
+  const json heater = json::array({tf("heater", "1", "60 1")});
   const auto asked = [&](double u_min, double u_max, double jump, json stood) {
     json plant = {{"num", {1.0 / 60}}, {"den", {1, 1.0 / 60}}, {"delay", 0.0}};
     plant.update(stood);

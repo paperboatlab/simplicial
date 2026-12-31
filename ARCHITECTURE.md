@@ -34,6 +34,9 @@ as `simplicial <command>` through `bin/simplicial`; its help and messages say so
 | `engine/` | The C++20 engine: libraries, binaries, tests and the benchmark ([engine/README.md](engine/README.md)) |
 | `engine/toolkit/` | The station SDK, the descriptor loader, variables and expressions, solvers, the built-in toolkits, installers |
 | `engine/core/` | Stations, the graph compiler and run loop, the station ABI, the `paperboat/0` server, records, processes |
+| `engine/codegen/` | A flow written as a program a board's compiler takes, and `simplicial_math.h`, which the program includes |
+| `engine/boards/` | The computer's end of a board: the package's tools over a folder of files, the serial line, the boards plugged in |
+| `engine/board_run/` | A page's `target.*` on a board: has `codegen/` write the flow, gives the program to `boards/` and follows the run |
 | `engine/tools/` | `simplicial-engine`, `paperboat-catalog`, `paperboat-toolkit`, and `new`'s templates (`templates/`) |
 | `engine/scratchpad/` | The scratchpad station: the built-in toolkits and no domain |
 | `engine/cmake/` | Vendored dependencies (SUNDIALS, pocketfft, Boost.Math) and the CMake for station modules and toolkit plugins |
@@ -89,6 +92,9 @@ includes a host header. The guide says more:
 | `paperboat::toolkit_host` (host) | `engine/toolkit/` | `installer.cpp` (toolkit and app installs), `platform.cpp`, `plugin.cpp` (optional toolkits as plugins), `wasm_plugin.cpp` (loads a toolkit's `<name>.plugin.wasm` on Wasmtime when the build has `PAPERBOAT_WASMTIME`), `self.cpp`, `update.cpp` |
 | `paperboat::toolkit_plugin_module` | `engine/toolkit/` | `plugin_module.cpp`: a toolkit built as a WebAssembly plugin, `<name>.plugin.wasm`, exporting the toolkit plugin ABI (`include/paperboat/plugin.h`; its wire format in `plugin_wire.cpp`, in the run core) |
 | `paperboat::core` (host) | `engine/core/` | `session.cpp` and `serve.cpp` (the `paperboat/0` session and a station's WebSocket and HTTP server), `web/` (the page server, `page_server.cpp`, with its routes by subject: `hub_routes.cpp`, `package_routes.cpp`, `pbr_routes.cpp` (the page's requests about results files, passed on to Paperboat's results service), `station_routes.cpp`, `trash_routes.cpp`, `workspace_routes.cpp`; and `http.hpp`, what both servers' HTTP answers share), `mesh_files.cpp` (which files of a station a page may ask for with `file.get`, and their bytes), `record.cpp`, `results_sink.cpp` (every run's results file, among Simplicial's kept runs: `results.hpp`), `process.cpp` and `process_win.cpp` (child processes), `station_manager/` (StationManager's functions, a file per subject: `ports.cpp`, `records.cpp` (running and starting stations' records, `status`), `builds.cpp` (C++ stations, the station host), `environments.cpp` (Python and Julia), `lifecycle.cpp` (finding, running, stopping a station), `web_app.cpp`, `check.cpp`, `package.cpp`; `common.hpp`, what they share), `remote.cpp` (Julia and Python stations), `hubs.cpp`, `workspace.cpp`, `examples.cpp`, `subsystems.cpp`, `main.cpp` (a station's command line) |
+| `paperboat::codegen` | `engine/codegen/` | `codegen.cpp`: a flow as a board's program, from what its blocks write (`toolkit/code.hpp`); `codegen.hpp` is all that is asked of it |
+| `paperboat::boards` (host) | `engine/boards/` | `board_build.cpp` (a target's commands over a program's folder, Keep the sketch), `board_link.cpp` (the line's protocol), `serial_port.cpp`, `find_boards.cpp`. It knows no flow |
+| `paperboat::board_run` (host) | `engine/board_run/` | `board_session.cpp`: `target.*` for one session (`core/include/paperboat/core/boards.hpp`). A program that serves pages links it and calls `use_boards()` |
 
 `paperboat::pbr` (host) is the `.pbr` container and its results kind (Paperboat's `docs/pbr/`): `pbr.hpp`
 (`Container`, `Writer`, `rewrite`, the number spelling, the CSV dialect, the canonical manifest, its own zip) and
@@ -129,16 +135,18 @@ the Board ([engine/toolkit/README.md](engine/toolkit/README.md)).
 | `protocol.ts` | The protocol's types, generated from `protocol/schema/` (never edit it) |
 | `menus.ts` | The command registry: the menu bar, Ctrl K and the shortcuts all read it |
 | `windowLayout.ts` | The window's geometry: the row the panel fit folds in each view mode, the modes' sketches, and the modes' and panels' names (pure, tested) |
-| `flow/` | The Flow canvas on React Flow: `flowModel.ts`, `flowGraph.ts` (canvas to `Graph`), `groups.ts` and `pss.ts` (subsystems), `FlowPanel.tsx` (its panel: the file and its counts, Arrange, Add block), `FlowEditor.tsx`, `BlockLibrary.tsx`, `MaskDialog.tsx`, `SampleTimes.tsx`, `runMarks.ts` (what the last run marks on it), `pickBlock.ts` (a block picked from elsewhere, selected alone on its level), `subsystemFiles.tsx` (`useSubsystemFiles`: the .pss files it holds by link, saved, read, placed and located, with their picker) |
-| `board/` | The Board, on the kit's (`@paperboatlab/ui/board`: the grid, Arrange, tabs): `boardLayout.ts` (a monitor as a card; the layout held in the project, saved in the `.psf`), `boardWiring.ts`, `BoardPanel.tsx` (its panel: the tabs, the hidden drawer's readouts, Arrange), `Board.tsx` (each card's face, the Console's frame), `host.ts` (the instrument registry), `toolkits.ts` (loads the toolkits' web parts) |
+| `flow/` | The Flow canvas on React Flow: `flowModel.ts`, `flowGraph.ts` (canvas to `Graph`), `groups.ts` and `pss.ts` (subsystems), `FlowPanel.tsx` (its panel: the file and its counts, Arrange, Add block), `FlowEditor.tsx`, `BlockLibrary.tsx`, `MaskDialog.tsx`, `SampleTimes.tsx`, `runMarks.ts` (what the last run marks on it), `standIns.ts` (what only a simulation has: faded on a board), `pins.ts` (which block has which pin, and why one can't be had), `pickBlock.ts` (a block picked from elsewhere, selected alone on its level), `subsystemFiles.tsx` (`useSubsystemFiles`: the .pss files it holds by link, saved, read, placed and located, with their picker) |
+| `board/` | The Board, on the kit's (`@paperboatlab/ui/board`: the grid, Arrange, tabs): `boardLayout.ts` (a monitor as a card; the layout held in the project, saved in the `.psf`), `boardWiring.ts`, `boardPicture.ts` (what a package's picture of a board is given), `BoardPanel.tsx` (its panel: the tabs, the hidden drawer's readouts, Arrange), `Board.tsx` (each card's face, the Console's frame), `host.ts` (the instrument registry), `toolkits.ts` (loads the toolkits' web parts) |
 | `station/` | The Station page: `StationPanel.tsx` (its panel: head, tools, and `useStationView`, 3D or Graph and the floor grid), `StationPage.tsx` (3D and graph views), `stationEdits.ts`, `Scene3D.ts` |
 | `Variables.tsx`, `variableEdits.ts` | The Variables card, including live variables from Julix (a separate app) |
 | `project.ts`, `projectSession.ts`, `stationLink.ts`, `saving.ts` | The flow file (`.psf`): diff from the station's starter and back, saved state, opening a flow on its station, what Save writes |
 | `hubs.ts`, `MakePackage.tsx`, `make.ts`, `needs.ts` | The page server's HTTP routes: workspace, hubs, examples, packages, a flow's missing toolkits |
 | `traces.ts`, `replay.ts`, `ReplayBar.tsx` | Each monitor's history, and replaying a run's scene |
 | `RunNotch.tsx`, `runNotch.ts`, `runLength.ts`, `RunSettingsDialog.tsx`, `runSettings.ts` | Starting and stopping a run, its length and its solver settings |
+| `target.ts`, `TargetSettings.tsx`, `useTargetWatch.ts` | A flow on a board: Run settings' Target and Code, and how the board stands (`target.watch`) |
+| `targetRun.ts`, `TargetWell.tsx`, `useLeft.ts` | The run controls of a flow on a board: its well, Run, Upload and End it, and what was left running there |
 | `Review.tsx` | E4's review: a file's changes that don't fit the station it opens on, each kept or removed |
-| `locks.ts` | Why the flow can't be edited (a run, no station, an example, inside a linked group) or run, in the page's words (pure, tested) |
+| `locks.ts` | Why the flow can't be edited (a run, a board that has it, no station, an example, inside a linked group) or run, in the page's words (pure, tested) |
 | `splash.ts` | What the splash says while the window waits for its station: installing toolkits, a failed start, connecting (pure, tested) |
 | `StationSplash.tsx` | The window while it waits for its station: the kit's Splash in `splash.ts`'s words, Install for the toolkits the start failed for, Open without a station |
 | `stationStart.ts` | `useStationStart`: while the window waits for its station, its start polled: failed and why, the toolkits it failed for, and installing them |
@@ -178,7 +186,8 @@ on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` 
    Julia or Python station implements only its blocks, steps, objects and models (`remote.cpp`).
 5. **Dependencies point one way.** `engine/toolkit` never depends on `engine/core`; the run core never depends on the
    host, a process, a plugin or the OS; only `serve.cpp` and `web/` touch WebSockets. A run emits through a callback and a
-   records sink.
+   records sink. Neither core nor the run core links `codegen` or a board's libraries, and `engine/boards` knows no flow
+   (`engine/cmake/direction.cmake` checks it at every configure).
 6. **The NaN rule.** The run core never reads a NaN's sign or payload: compare with `toolkit::same_number`, print
    with `toolkit::number_text`. `scripts/nan_lint.py` checks it.
 7. **Variables are resolved before construction.** No `Block` or `StationObject` exists before its `{"var"}` and

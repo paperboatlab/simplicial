@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "discrete/rate.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::discrete {
 namespace {
@@ -37,6 +38,12 @@ void add_unit_delay(Registry& registry) {
   t.def.inputs[0].type = t.def.outputs[0].type = "any";
   t.def.feedthrough = false;
   t.def.view = {.compact = true, .value = "{sample_time} s", .icon = power_icon("z")};
+  t.code = [](Code& c) {
+    const std::string kept = c.object("float", literal(get_or(c.params(), "initial")));
+    c.out("y", kept);
+    const std::string when = c.sampling();
+    c.after((when.empty() ? "" : "if (" + when + ") ") + kept + " = " + c.in("u") + ";");
+  };
   registry.add(std::move(t));
 }
 

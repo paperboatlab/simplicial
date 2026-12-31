@@ -8,6 +8,7 @@
 
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/station.hpp"
+#include "paperboat/toolkit/block.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/registry.hpp"
 
@@ -274,4 +275,79 @@ TEST_CASE("board lamp: a tuned threshold applies at once") {
   CHECK(b->set_param("threshold", 5));
   CHECK(lit(*b, 8) == 1.0);
   CHECK_FALSE(b->set_param("latch", 1));
+}
+
+TEST_CASE("a Slider and a Knob stand where they are set, inside their range and on their step") {
+  for (const auto* type : {"board/slider", "board/knob"}) {
+    CAPTURE(type);
+    const Template* t = builtins().find(type);
+    REQUIRE(t != nullptr);
+    KeySet keys;
+    const Context ctx{.t = 0.0, .dt = 0.01, .keys_down = &keys, .node = "dial"};
+    const auto y = [&](Block& b) { return get_or(b.step(ctx, {}), "y", -99.0); };
+
+    // where it starts, brought into the range and onto a step
+    CHECK(y(*t->make({{"from", 0.0}, {"to", 10.0}, {"initial", 12.0}}, {})) == 10.0);
+    CHECK(y(*t->make({{"from", 1.0}, {"to", 10.0}, {"initial", 0.0}}, {})) == 1.0);
+    CHECK(y(*t->make({{"from", 0.0}, {"to", 10.0}, {"initial", 4.4}}, {{"step", "3"}})) == 3.0);
+
+    auto any = t->make({{"from", -5.0}, {"to", 5.0}, {"initial", 1.5}}, {{"step", ""}});
+    CHECK(y(*any) == 1.5);
+    set_control(keys, "dial", 2.71828);
+    CHECK(y(*any) == 2.71828);
+    set_control(keys, "dial", -40.0);
+    CHECK(y(*any) == -5.0);
+    set_control(keys, "other", 4.0);  // another block's
+    CHECK(y(*any) == -5.0);
+    CHECK(keys.size() == 2);
+    keys.clear();
+    CHECK(y(*any) == -5.0);  // nothing says otherwise: it stays
+
+    // steps counted from `from`; a range that is no whole number of them ends on its last step
+    auto stepped = t->make({{"from", 1.0}, {"to", 11.0}, {"initial", 1.0}}, {{"step", " 3 "}});
+    const std::vector<std::pair<double, double>> sent{{2.4, 1.0},   {2.6, 4.0},   {4.0, 4.0}, {9.9, 10.0},
+                                                      {10.9, 10.0}, {99.0, 10.0}, {-7.0, 1.0}};
+    for (const auto& [to_it, stands] : sent) {
+      CAPTURE(to_it);
+      set_control(keys, "dial", to_it);
+      CHECK(y(*stepped) == stands);
+    }
+    // one on a step already is kept as it was sent, not worked out again
+    auto fine = t->make({{"from", 0.0}, {"to", 1.0}, {"initial", 0.0}}, {{"step", "0.1"}});
+    set_control(keys, "dial", 0.3);
+    CHECK(y(*fine) == 0.3);
+  }
+}
+
+TEST_CASE("a Slider, a Knob, a Gauge and a Level refuse a range or a setting they can't use") {
+  const auto refuses = [](const char* type, const Values& p, const Config& c) {
+    try {
+      builtins().find(type)->make(p, c);
+      return std::string();
+    } catch (const std::invalid_argument& e) {
+      return std::string(e.what());
+    }
+  };
+  for (const auto* type : {"board/slider", "board/knob", "board/gauge", "board/level"}) {
+    CAPTURE(type);
+    CHECK(refuses(type, {{"from", 0.0}, {"to", 10.0}}, {}).empty());
+    CHECK(refuses(type, {{"from", 10.0}, {"to", 10.0}}, {}) == "from must be below to");
+    CHECK(refuses(type, {{"from", 10.0}, {"to", 0.0}}, {}) == "from must be below to");
+  }
+  const Values range{{"from", 0.0}, {"to", 10.0}};
+  CHECK(refuses("board/slider", range, {{"step", "0"}}) == "step must be above 0");
+  CHECK(refuses("board/knob", range, {{"step", "-1"}}) == "step must be above 0");
+  CHECK(refuses("board/slider", range, {{"step", "1 cm"}}) == "step: \"1 cm\" is not a number");
+  CHECK(refuses("board/gauge", range, {{"red_from", "high"}}) == "red_from: \"high\" is not a number");
+  // a full turn is in degrees, whatever From and To say
+  CHECK(refuses("board/gauge", {{"from", 0.0}, {"to", 0.0}, {"full_turn", 1.0}}, {{"red_from", "high"}}).empty());
+}
+
+TEST_CASE("a Slider's and a Knob's unit is the unit of its output") {
+  for (const auto* type : {"board/slider", "board/knob"}) {
+    const Template* t = builtins().find(type);
+    REQUIRE(t != nullptr);
+    CHECK(with_dynamic_ports(t->def, {}, {{"unit", "rad/s"}}).outputs.at(0).unit == "rad/s");
+    CHECK(with_dynamic_ports(t->def, {}, {}).outputs.at(0).unit.empty());
+  }
 }

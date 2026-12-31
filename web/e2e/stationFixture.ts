@@ -12,6 +12,7 @@ import {
   BUILD,
   browser,
   ENGINE,
+  endsWithUs,
   missing,
   port,
   ROOT,
@@ -20,6 +21,7 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 
 export const STATION_SOURCE = path.join(ROOT, "engine/tests/replacement-station");
@@ -29,8 +31,15 @@ export const skip = missing || (!fs.existsSync(HOST) && "no replacement station 
 export const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 
 /** Packs the test station as `file` (its own folder made): the package the host runs, as scripts/package_station.py makes it.
- *  `graph`: it asks for the Graph view, as a station Articula exports does. */
-export function packStation(tmp: string, file: string, env: NodeJS.ProcessEnv, k = 1, graph = false): string {
+ *  `graph`: it asks for the Graph view, as a station Articula exports does. `own`: a descriptor in place of its own. */
+export function packStation(
+  tmp: string,
+  file: string,
+  env: NodeJS.ProcessEnv,
+  k = 1,
+  graph = false,
+  own?: string,
+): string {
   const source = fs.mkdtempSync(path.join(tmp, "source-"));
   for (const name of ["main.cpp", "descriptor.toml", "station.toml"])
     fs.copyFileSync(path.join(STATION_SOURCE, name), path.join(source, name));
@@ -48,7 +57,7 @@ export function packStation(tmp: string, file: string, env: NodeJS.ProcessEnv, k
       sha256: sha256(module),
     }),
   );
-  const descriptor = fs.readFileSync(path.join(source, "descriptor.toml"), "utf8");
+  const descriptor = own ?? fs.readFileSync(path.join(source, "descriptor.toml"), "utf8");
   fs.writeFileSync(
     path.join(source, "descriptor.toml"),
     descriptor
@@ -103,7 +112,7 @@ export function hubCli(tmp: string, hubs: { id: string; name: string; path: stri
     cli,
     `#!/bin/sh
 case "$*" in
-  "hub list --json") echo '${JSON.stringify(hubs)}' ;;
+  "hub list --json") echo '${JSON.stringify(makeHubs(hubs))}' ;;
   "settings --json") echo '{}' ;;
   "app list") echo '[]' ;;
   *) exit 1 ;;
@@ -114,9 +123,51 @@ esac
   return cli;
 }
 
+/** A station program for a start whose port another program takes: `host` runs `run`, but first, the first time, has
+ *  a program listen on the port it was given, which stays when `host` has ended. `lost` is that port; `end` ends the
+ *  program. */
+export function portTaker(tmp: string, run: string) {
+  const taken = path.join(tmp, "taken"),
+    host = path.join(tmp, "host.sh");
+  fs.writeFileSync(
+    host,
+    `#!/bin/sh
+prev=
+for a; do [ "$prev" = --port ] && port=$a; prev=$a; done
+if [ ! -e "${taken}" ]; then
+  python3 -I -c 'import os, socket, sys, time
+os.setsid()
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as servers do: an earlier test may have left it in TIME_WAIT
+s.bind(("127.0.0.1", int(sys.argv[1])))
+s.listen()
+open(sys.argv[2] + ".new", "w").write(f"{os.getpid()} {sys.argv[1]}")
+os.replace(sys.argv[2] + ".new", sys.argv[2])
+time.sleep(300)' "$port" "${taken}" >/dev/null 2>&1 &
+  while [ ! -e "${taken}" ]; do
+    kill -0 $! 2>/dev/null || { echo "error: the test could not take port $port" >&2; exit 1; }
+    sleep 0.05
+  done
+fi
+exec "${run}" "$@"
+`,
+    { mode: 0o755 },
+  );
+  const said = () => fs.readFileSync(taken, "utf8").split(" ").map(Number);
+  return {
+    host,
+    lost: () => said()[1],
+    end: () => {
+      if (fs.existsSync(taken)) process.kill(said()[0]);
+    },
+  };
+}
+
 /** The page server with no folder: a window opened with nothing (`simplicial`, no argument). */
 export const spawnBareServer = (web: number, cwd: string, env: NodeJS.ProcessEnv) =>
-  spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1"], { cwd, env, stdio: "ignore" });
+  endsWithUs(
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1"], { cwd, env, stdio: "ignore" }),
+  );
 
 /** Ends `child` (SIGTERM, SIGKILL after 5 s) and waits for it. */
 export async function stop(child: ChildProcess | undefined) {

@@ -46,9 +46,12 @@ add_executable(paperboat_core_tests
   every_block_test.cpp
   pid_flows_test.cpp
   pid_external_gains_test.cpp
+  join_test.cpp
 )
 target_link_libraries(paperboat_core_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
-target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data" BOOST_MATH_STANDALONE=1)
+# math_signal_test holds the math blocks to what Boost.Math gives in double
+target_include_directories(paperboat_core_tests SYSTEM PRIVATE ${boost_math_SOURCE_DIR}/include)
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")  # Catch2's main(argc, argv) is __main_argc_argv there, in an archive nothing pulls
   target_link_options(paperboat_core_tests PRIVATE -Wl,--undefined=__main_argc_argv)
 endif()
@@ -73,7 +76,28 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     set_tests_properties(abitest_plugin_wasm_${_fn} PROPERTIES PASS_REGULAR_EXPRESSION "(^|\n)${_answer}\n")  # after Wasmtime's --invoke warning
   endforeach()
 endif()
+# A flow written as a program (codegen/codegen.hpp), built with this computer's compiler and run: not in a WASI build.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  add_executable(paperboat_codegen_tests codegen_test.cpp)
+  target_link_libraries(paperboat_codegen_tests PRIVATE paperboat::codegen Catch2::Catch2WithMain paperboat_warnings)
+  target_compile_definitions(paperboat_codegen_tests
+    PRIVATE PAPERBOAT_CXX="${CMAKE_CXX_COMPILER}" PAPERBOAT_CODEGEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/codegen"
+            PAPERBOAT_PROGRAM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../codegen/program")
+  # The pin blocks: on their stand-ins, and written and built for a board's package (PAPERBOAT_TEST_BOARD, or the made-up
+  # board in boards/rover; docs/technical/boards.md). Its programs are built and run by POSIX's shell.
+  if(TARGET paperboat_boards)
+    add_executable(paperboat_pins_tests pins_blocks_test.cpp $<$<NOT:$<BOOL:${WIN32}>>:pins_code_test.cpp>)
+    target_link_libraries(paperboat_pins_tests
+      PRIVATE paperboat::codegen paperboat::boards Catch2::Catch2WithMain paperboat_warnings)
+    target_compile_definitions(paperboat_pins_tests
+      PRIVATE PAPERBOAT_CXX="${CMAKE_CXX_COMPILER}" PAPERBOAT_AR="${CMAKE_AR}" PINS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+              PAPERBOAT_PROGRAM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../codegen/program")
+  endif()
+endif()
 if(PAPERBOAT_CORE_ONLY)
+  if(TARGET paperboat_codegen_tests)
+    add_test(NAME paperboat_codegen_tests COMMAND paperboat_codegen_tests --reporter compact)
+  endif()
   add_test(NAME paperboat_plugin_module_tests COMMAND paperboat_plugin_module_tests --reporter compact)
   # One ctest for the whole binary: discovering the cases would run the emulator at build time. The compact
   # reporter names a failed case on one line, readable in CI's log at a glance.
@@ -82,6 +106,10 @@ if(PAPERBOAT_CORE_ONLY)
 endif()
 include(Catch)
 catch_discover_tests(paperboat_core_tests)
+catch_discover_tests(paperboat_codegen_tests)
+if(TARGET paperboat_pins_tests)
+  catch_discover_tests(paperboat_pins_tests)
+endif()
 catch_discover_tests(paperboat_plugin_module_tests)
 endif()
 
@@ -108,7 +136,7 @@ else()
 endif()
 
 # The run core reaches no host header (#255): paperboat_run's, paperboat_toolkit's and paperboat_solvers' sources
-# and the run's headers.
+# and the run's headers, and the same of paperboat_codegen, which needs no host either.
 file(GLOB core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../toolkit/include/paperboat/toolkit/*.hpp")
 list(FILTER core_boundary_files EXCLUDE REGEX "/(installer|platform|self|update|plugin)\\.hpp$")
 # Keep in step with paperboat_run's headers and scripts/nan_lint.py's CORE_RUN_HEADERS.
@@ -116,8 +144,9 @@ foreach(header IN ITEMS run graph executor station cache sample system)
   list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/core/${header}.hpp")
 endforeach()
 list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/system.h")  # the station ABI
+list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../codegen/include/paperboat/codegen/codegen.hpp")
 list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/src/station_module.cpp")  # a module's entry (WASI only)
-foreach(target IN ITEMS paperboat_run paperboat_toolkit paperboat_solvers)
+foreach(target IN ITEMS paperboat_run paperboat_codegen paperboat_toolkit paperboat_solvers)
   get_target_property(target_sources ${target} SOURCES)
   get_target_property(target_dir ${target} SOURCE_DIR)
   foreach(source IN LISTS target_sources)
@@ -182,10 +211,15 @@ add_executable(paperboat_tests
   local_only_test.cpp
   shared_guest_test.cpp
   subsystems_test.cpp
+  target_test.cpp
+  board_build_test.cpp
+  board_access_test.cpp
+  board_link_test.cpp
+  board_session_test.cpp
 )
 target_link_libraries(paperboat_tests
-  PRIVATE paperboat::toolkit paperboat::core paperboat::pbr nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus
-          Catch2::Catch2WithMain paperboat_warnings)
+  PRIVATE paperboat::toolkit paperboat::core paperboat::board_run paperboat::pbr nlohmann_json::nlohmann_json
+          tomlplusplus::tomlplusplus Catch2::Catch2WithMain paperboat_warnings)
 # server_test's sockets: ixwebsocket's headers only, its code is core's (linking it again doubled its globals)
 target_include_directories(paperboat_tests PRIVATE $<TARGET_PROPERTY:ixwebsocket,INTERFACE_INCLUDE_DIRECTORIES>)
 # The scratchpad is a standalone-engine target (engine/CMakeLists.txt); test it where it exists.
@@ -306,7 +340,7 @@ endif()
 set(PAPERBOAT_TEST_WASM_PLUGINS "" CACHE PATH "A folder with abitest.plugin.wasm, for paperboat_wasm_plugin_tests")
 add_executable(paperboat_wasm_plugin_tests wasm_plugin_test.cpp plugins/abi_native.cpp)
 target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_TEST_WASM_PLUGINS="${PAPERBOAT_TEST_WASM_PLUGINS}")
-target_link_libraries(paperboat_wasm_plugin_tests PRIVATE paperboat::core tomlplusplus::tomlplusplus Catch2::Catch2WithMain paperboat_warnings)
+target_link_libraries(paperboat_wasm_plugin_tests PRIVATE paperboat::core paperboat::codegen paperboat::pbr tomlplusplus::tomlplusplus Catch2::Catch2WithMain paperboat_warnings)
 if(PAPERBOAT_WASMTIME)  # the hostile modules' cases build their WAT with Wasmtime's wat2wasm
   target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_HAS_WASMTIME)
   target_include_directories(paperboat_wasm_plugin_tests SYSTEM PRIVATE "${PAPERBOAT_WASMTIME}/include")
@@ -325,6 +359,14 @@ add_test(NAME sdk_websocket
   COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/sdk-websocket
           -DCXX=${CMAKE_CXX_COMPILER} "-DGENERATOR=${CMAKE_GENERATOR}" -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCONFIG=$<CONFIG>
           -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_websocket_test.cmake)
+
+# A new station builds against an SDK that says 1.0.0, and one made before 1.0 is told what to change (#811).
+if(TARGET simplicial-engine)
+  add_test(NAME sdk_new_station
+    COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DCXX=${CMAKE_CXX_COMPILER} -DMAJOR=${PROJECT_VERSION_MAJOR}
+            -DCOMPATIBILITY=${_pb_version_rule} -DENGINE=$<TARGET_FILE_NAME:simplicial-engine> -DCONFIG=$<CONFIG>
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_new_station_test.cmake)
+endif()
 
 # The Values deprecation reaches a station built against the installed SDK (#329): its warning is at the station's line.
 add_test(NAME sdk_station_values_deprecation

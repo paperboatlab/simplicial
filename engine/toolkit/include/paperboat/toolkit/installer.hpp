@@ -5,6 +5,7 @@
 // toolkit_requirements.toml (or import/use them in descriptor.toml).
 
 #include <compare>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "paperboat/toolkit/registry.hpp"
+#include "paperboat/toolkit/target.hpp"
 
 namespace paperboat::toolkit {
 
@@ -22,6 +24,13 @@ namespace paperboat::toolkit {
 // each other's files. Hold this before configuring or building (the installer does, and so does
 // every station build), so an install and a restart-triggered rebuild never overlap.
 std::unique_lock<std::mutex> lock_build();
+
+// How many compilers a toolkit's build runs at once: one a core, no more than half of the free memory holds, never none.
+int compile_jobs(unsigned cores, std::uint64_t free_mb);
+
+// `cmake --build <dir>` as a toolkit's build runs it: compile_jobs at once, behind what the person is doing. A bare
+// `--parallel` starts one compiler per file with Make, which takes all of a computer's memory.
+std::vector<std::string> cmake_build_command(const std::string& cmake, const std::filesystem::path& dir);
 
 struct ToolkitEntry {
   std::string name;
@@ -100,11 +109,6 @@ struct ReleaseVersion {
 // "0.1.0", "v0.1.0-alpha.2"; nullopt for anything else (a branch name, build metadata).
 std::optional<ReleaseVersion> parse_version(std::string_view text);
 
-// A range is the leading numbers of a version: "0" (0.x.y), "0.1" (0.1.x) or "0.1.2". A version is in it
-// when those numbers match; its prereleases count too ("0.1.0-alpha.2" is in "0.1").
-bool valid_version_range(std::string_view range);
-bool version_in_range(std::string_view version, std::string_view range);
-
 // Parse git tags output (e.g. from git ls-remote --tags --refs) into semantic versions, newest first.
 // Releases only, unless `include_prereleases`.
 std::vector<std::string> parse_release_tags(std::string_view ls_remote_output, bool include_prereleases = false);
@@ -135,6 +139,26 @@ inline constexpr const char* kNoToolkitListSaid = "PAPERBOAT_NO_TOOLKIT_LIST_SAI
 // $PAPERBOAT_HOME/toolkits, where each is built as a plugin against the installed SDK (pb#354).
 std::filesystem::path toolkits_dir(const std::filesystem::path& root);
 std::filesystem::path toolkit_dir(const std::filesystem::path& root, std::string_view name);
+
+// The boards the installed packages declare (target.hpp): each <folder>/<package>/targets/*.toml of the toolkits that
+// are installed in `folders`, the first folder that has a package's winning, sorted by id. `broken` gets a line for
+// each file that doesn't read.
+std::vector<Target> installed_targets(const std::vector<std::filesystem::path>& folders,
+                                      std::vector<std::string>* broken = nullptr);
+
+// installed_targets for whoever asks again and again: the files are read only when one of them, or which packages are
+// installed, changed. Any thread.
+class TargetCache {
+ public:
+  // `newly_broken` gets the lines of `broken` that the reading before didn't have: each is said once.
+  std::vector<Target> read(const std::vector<std::filesystem::path>& folders, std::vector<std::string>* newly_broken);
+
+ private:
+  std::mutex mutex_;
+  std::optional<std::string> stamp_;  // of the files read
+  std::vector<Target> targets_;
+  std::vector<std::string> broken_;
+};
 
 // A toolkit's web part as the page loads it (simplicial#400): the folder with its bundle (index.js, and index.css when
 // it has styles). An installed toolkit's is its web-dist/ (`toolkit install` bundles it there); a toolkit a station

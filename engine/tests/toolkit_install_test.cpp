@@ -25,6 +25,7 @@
 
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -363,8 +364,12 @@ TEST_CASE("a toolkit of your own, that paperboat's list doesn't name, installs f
   const auto built_in = install("math", folder("math", "name = \"math\"\nversion = \"0.1.0\"\n"));
   CHECK(built_in.message.find("built into Simplicial") != std::string::npos);
   CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "math"));
-  const auto dashed = install("my-filters", folder("dashed", "name = \"my-filters\"\nversion = \"0.1.0\"\n"));
-  CHECK(dashed.message.find("needs a name of a-z, 0-9 and _") != std::string::npos);
+  // nor the name of a header of Simplicial's, which would stand beside the toolkit's own of that name
+  const auto header = install("station", folder("station", "name = \"station\"\nversion = \"0.1.0\"\n"));
+  CHECK(header.message.find("one of Simplicial's headers") != std::string::npos);
+  CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "station"));
+  const auto spaced = install("my filters", folder("spaced", "name = \"my filters\"\nversion = \"0.1.0\"\n"));
+  CHECK(spaced.message.find("needs a name of a-z, 0-9, - and _") != std::string::npos);
 
   // a good one installs, with what it requires first, and is listed as yours
   const std::string mine = folder("mine", "name = \"filters\"\nversion = \"0.1.0\"\nneeds = [\"meshop\"]\n");
@@ -404,6 +409,109 @@ TEST_CASE("a toolkit of your own, that paperboat's list doesn't name, installs f
   const auto unread = install("filters", mine);
   CHECK_FALSE(unread.ok);
   CHECK(unread.message.find("no toolkit list from paperboat") != std::string::npos);
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("a toolkit that asks for a newer Simplicial than this one is refused, naming both versions (#164)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_engine";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path root = tmp / "repo", mine = tmp / "filters", repo = tmp / "cloned";
+  const auto manifest = [](const fs::path& at, const std::string& name, const std::string& engine) {
+    write_file(at / "toolkit.toml", "name = \"" + name + "\"\nversion = \"0.1.0\"\nengine = " + engine + "\n");
+    write_file(at / "CMakeLists.txt", "add_library(paperboat_fixture_own INTERFACE)\n");
+  };
+  // the index lists one toolkit, in a git repository: its manifest is read once it is cloned
+  const stand_in::UsePaperboat listing(stand_in::paperboat(
+      tmp / "listing",
+      "[[toolkits]]\nname = \"cloned\"\nkind = \"optional\"\nrepo = \"file://" + repo.generic_string() + "\"\n"));
+  const auto logger = [](std::string_view, std::string_view) {};
+  const auto install = [&](const std::string& name, const std::string& from) {
+    return install_toolkit(name, "", root, no_rebuild(), logger, from);
+  };
+  const std::string too_new = "it needs Simplicial 999.0.0 or newer, and this is " PAPERBOAT_SDK_VERSION;
+  const fs::path installed = root / "engine" / "toolkit" / "filters";
+
+  manifest(mine, "filters", "\"999.0.0\"");
+  auto r = install("filters", mine.string());
+  CAPTURE(r.message);
+  CHECK_FALSE(r.ok);
+  CHECK(r.message.find(too_new) != std::string::npos);
+  CHECK_FALSE(fs::exists(installed));
+  // this one's version and an older one are taken
+  for (const std::string engine : {"\"" PAPERBOAT_SDK_VERSION "\"", "\"0.1.0-beta.19\""}) {
+    CAPTURE(engine);
+    manifest(mine, "filters", engine);
+    const auto taken = install("filters", mine.string());
+    CAPTURE(taken.message);
+    CHECK(taken.ok);
+  }
+  // an update that asks for more leaves the installed one as it was
+  manifest(mine, "filters", "\"999.0.0\"");
+  CHECK_FALSE(install("filters", mine.string()).ok);
+  CHECK(read_file(installed / "toolkit.toml").find("0.1.0-beta.19") != std::string::npos);
+  for (const std::string engine : {"\"0.1\"", "17"}) {
+    CAPTURE(engine);
+    manifest(mine, "filters", engine);
+    CHECK(install("filters", mine.string()).message.find("an `engine` that isn't a version") != std::string::npos);
+  }
+
+  manifest(repo, "cloned", "\"999.0.0\"");
+  const std::string git = "git -C '" + repo.string() + "' -c user.name=t -c user.email=t@example.invalid ";
+  REQUIRE(std::system((git + "init -q && " + git + "add . && " + git + "commit -qm toolkit").c_str()) == 0);
+  const auto cloned = install_toolkit("cloned", "dev", root, no_rebuild(), logger);
+  CAPTURE(cloned.message);
+  CHECK_FALSE(cloned.ok);
+  CHECK(cloned.message.find(too_new) != std::string::npos);
+  CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "cloned"));
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("a toolkit of your own may have - or _ in its name: install, list, update, needs and remove") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_names";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path root = tmp / "repo";
+  // the index lists one toolkit, with its repository: with none, no list was read and no name is known to be free
+  const stand_in::UsePaperboat listing(stand_in::paperboat(
+      tmp / "listing",
+      "[[toolkits]]\nname = \"meshop\"\nkind = \"optional\"\nrepo = \"https://example.invalid/meshop.git\"\n"));
+  const auto logger = [](std::string_view, std::string_view) {};
+  const auto install = [&](const std::string& name, const std::string& manifest) {
+    write_file(tmp / name / "toolkit.toml", "name = \"" + name + "\"\n" + manifest);
+    write_file(tmp / name / "CMakeLists.txt", "add_library(paperboat_fixture_own INTERFACE)\n");
+    return install_toolkit(name, "", root, no_rebuild(), logger, (tmp / name).string());
+  };
+  const auto find = [&](const std::string& name) {
+    const auto listed = list_toolkits(root, {});
+    const auto it = std::ranges::find(listed, name, &ToolkitEntry::name);
+    return it == listed.end() ? ToolkitEntry{} : *it;
+  };
+
+  for (const std::string name : {"my-filters", "my_gates"}) {
+    CAPTURE(name);
+    const auto r = install(name, "version = \"0.1.0\"\n");
+    CAPTURE(r.message);
+    REQUIRE(r.ok);
+    CHECK(find(name).installed);
+    CHECK(find(name).own);
+    CHECK(install(name, "version = \"0.2.0\"\n").ok);  // the folder again, as an update
+    CHECK(find(name).installed);
+  }
+  // one that requires both
+  const auto more = install("more-blocks", "version = \"0.1.0\"\nneeds = [\"my-filters\", \"my_gates\"]\n");
+  CAPTURE(more.message);
+  REQUIRE(more.ok);
+  CHECK(find("more-blocks").needs == std::vector<std::string>{"my-filters", "my_gates"});
+  for (const std::string name : {"my-filters", "my_gates"})
+    CHECK(uninstall_toolkit(name, root, no_rebuild(), logger).message ==
+          "toolkit \"" + name + "\" is required by \"more-blocks\": uninstall that first");
+  for (const std::string name : {"more-blocks", "my-filters", "my_gates"}) {
+    CAPTURE(name);
+    CHECK(uninstall_toolkit(name, root, no_rebuild(), logger).ok);
+    CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / name));
+    CHECK(find(name).name.empty());
+  }
   fs::remove_all(tmp, ec);
 }
 
@@ -572,6 +680,56 @@ TEST_CASE("installing a toolkit rebuilds the host, and a broken host build fails
   CHECK(recovered.ok);
   CHECK(list_toolkits(fixture.root, fixture.station)[1].installed);
 
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("a toolkit's build runs one compiler a core, no more than half the free memory holds, never none") {
+  using paperboat::toolkit::compile_jobs;
+  CHECK(compile_jobs(20, 32000) == 20);
+  CHECK(compile_jobs(20, 14 * 1024) == 14);  // a compiler for each 512 MB of half of what is free
+  CHECK(compile_jobs(20, 9 * 1024) == 9);
+  CHECK(compile_jobs(20, 9000) == 8);
+  CHECK(compile_jobs(8, 16000) == 8);
+  CHECK(compile_jobs(8, 2048) == 2);
+  CHECK(compile_jobs(8, 1536) == 1);
+  CHECK(compile_jobs(8, 100) == 1);
+  CHECK(compile_jobs(8, 0) == 1);      // the system does not say: one at a time
+  CHECK(compile_jobs(0, 32000) == 1);  // nor how many cores
+  CHECK(paperboat::platform::free_memory_mb() > 0);
+}
+
+TEST_CASE("installing a toolkit builds with a job count, behind what the person is doing") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_build_jobs";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const ToolkitEntry entry = registry().front();
+  const Fixture fixture = make_fixture(tmp, entry);
+  const stand_in::UsePaperboat listing(stand_in::paperboat(tmp / "listing", fixture.tables));
+  // the cmake the host's build folder was made with: it notes how nice it runs and what it is asked
+  const fs::path cmake = tmp / "bin" / "cmake", calls = tmp / "calls", build = tmp / "host-build";
+  write_file(cmake, "#!/bin/sh\necho \"$(ps -o ni= -p $$) $*\" >> '" + calls.string() + "'\n");
+  fs::permissions(cmake, fs::perms::owner_all);
+  write_file(build / "CMakeCache.txt", "CMAKE_COMMAND:INTERNAL=" + cmake.string() + "\n");
+  HostBuild host;
+  host.build_dir = build;
+  const auto installed = install_toolkit(entry.name, "local", fixture.root, host, {});
+  CAPTURE(installed.message);
+  REQUIRE(installed.ok);
+
+  std::istringstream lines(read_file(calls));
+  std::string configure, compile;
+  std::getline(lines, configure);
+  REQUIRE(std::getline(lines, compile));
+  CAPTURE(compile);
+  std::istringstream words(compile);
+  int niceness = 0, jobs = 0;
+  std::string flag, dir, parallel;
+  REQUIRE(words >> niceness >> flag >> dir >> parallel >> jobs);
+  CHECK(niceness >= std::min(::getpriority(PRIO_PROCESS, 0) + 10, 19));  // macOS goes to 20
+  CHECK(flag == "--build");
+  CHECK(parallel == "--parallel");
+  CHECK(jobs >= 1);
+  CHECK(jobs <= static_cast<int>(std::max(std::thread::hardware_concurrency(), 1U)));
   fs::remove_all(tmp, ec);
 }
 
@@ -778,6 +936,33 @@ TEST_CASE(
   const auto solo = std::ranges::find_if(list, [](const auto& t) { return t.name == "solo"; });
   REQUIRE(solo != list.end());
   CHECK_FALSE(solo->installed);
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("a board's package with no block of its own installs on a computer with no compiler") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_board";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path release = tmp / "simplicial", mine = tmp / "rover";
+  write_file(release / "lib" / "cmake" / "Paperboat" / "PaperboatConfig.cmake", "# an installed SDK\n");
+  write_file(mine / "toolkit.toml", "name = \"rover\"\nversion = \"0.1.0\"\n");
+  write_file(mine / "targets" / "mk2.toml", "name = \"Rover Mk2\"\n");
+  // Paperboat's list names another toolkit: this one is the person's own
+  const stand_in::UsePaperboat listing(
+      stand_in::paperboat(tmp / "listing", "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"nowhere\"\n"));
+  fs::create_directories(tmp / "bin");
+  Env env;
+  env.set("PAPERBOAT_HOME", (tmp / "home").string());
+  env.set("PATH", (tmp / "bin").string());
+  env.set("CXX", std::nullopt);
+
+  const auto r = install_toolkit_from(mine.string(), release, HostBuild{}, {});
+  CAPTURE(r.message);
+  REQUIRE(r.ok);
+  const fs::path installed = tmp / "home" / "toolkits" / "rover";
+  CHECK(fs::is_regular_file(installed / "targets" / "mk2.toml"));
+  CHECK_FALSE(fs::exists(installed / ".installing"));
+  CHECK_FALSE(fs::exists(tmp / "home" / "toolkits" / ".build"));
   fs::remove_all(tmp, ec);
 }
 

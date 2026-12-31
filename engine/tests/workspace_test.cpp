@@ -1,8 +1,12 @@
 // The workspace and the store every app shares under $PAPERBOAT_HOME (workspace.hpp).
 #include <cstdlib>
 #include <filesystem>
+#include <initializer_list>
+#include <optional>
 #include <string>
 #include <fstream>
+#include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,9 +16,28 @@ namespace fs = std::filesystem;
 namespace ws = paperboat::core::workspace;
 using nlohmann::json;
 
+namespace {
+
+// Variables as the case found them, put back when this goes, however the case ends.
+struct Kept {
+  std::vector<std::pair<const char*, std::optional<std::string>>> was;
+  explicit Kept(std::initializer_list<const char*> names) {
+    for (const char* name : names) {
+      const char* value = std::getenv(name);
+      was.emplace_back(name, value ? std::optional<std::string>(value) : std::nullopt);
+    }
+  }
+  ~Kept() {
+    for (const auto& [name, value] : was) value ? setenv(name, value->c_str(), 1) : unsetenv(name);
+  }
+  Kept(const Kept&) = delete;
+  Kept& operator=(const Kept&) = delete;
+};
+
+}  // namespace
+
 TEST_CASE("$PAPERBOAT_HOME, else $XDG_DATA_HOME/paperboat, else ~/.local/share/paperboat") {
-  const char* keep = std::getenv("PAPERBOAT_HOME");
-  const std::string kept = keep ? keep : "";
+  const Kept env{"PAPERBOAT_HOME", "XDG_DATA_HOME"};
   setenv("PAPERBOAT_HOME", "/tmp/pb-home", 1);
   CHECK(ws::home() == fs::path("/tmp/pb-home"));
   unsetenv("PAPERBOAT_HOME");
@@ -22,16 +45,14 @@ TEST_CASE("$PAPERBOAT_HOME, else $XDG_DATA_HOME/paperboat, else ~/.local/share/p
   CHECK(ws::home() == fs::path("/tmp/xdg/paperboat"));
   unsetenv("XDG_DATA_HOME");
   CHECK(ws::home() == fs::path(std::getenv("HOME")) / ".local" / "share" / "paperboat");
-  if (keep) setenv("PAPERBOAT_HOME", kept.c_str(), 1);
 }
 
 TEST_CASE("recent.json: newest first, one per kind and path, 40 at most, written whole") {
   const fs::path home = fs::temp_directory_path() / "pb_ws_recent";
   fs::remove_all(home);
+  const Kept env{"PAPERBOAT_HOME", "PAPERBOAT_BIN"};
   setenv("PAPERBOAT_HOME", home.c_str(), 1);
   // no CLI: examples::inside would run `paperboat example list`, which keeps its own files in this home
-  const char* bin = std::getenv("PAPERBOAT_BIN");
-  const std::string had = bin ? bin : "";
   setenv("PAPERBOAT_BIN", "/nonexistent/paperboat", 1);
   CHECK(ws::recent() == json{{"version", 1}, {"recent", json::array()}});  // no file yet
   ws::remember("folder", "/p/tank-level");
@@ -62,8 +83,6 @@ TEST_CASE("recent.json: newest first, one per kind and path, 40 at most, written
   ws::forget();
   CHECK(ws::recent()["recent"].empty());
   fs::remove_all(home);
-  if (bin) setenv("PAPERBOAT_BIN", had.c_str(), 1);
-  else unsetenv("PAPERBOAT_BIN");
 }
 
 TEST_CASE("settings.json as paperboat settings reads it: {} without a CLI or an answer that isn't an object") {
@@ -87,13 +106,38 @@ TEST_CASE("a folder in a hub is the hub; any other is itself; a typed path") {
   fs::remove_all(dir);
   fs::create_directories(dir / "lab" / "flows");
   fs::create_directories(dir / "lab-2");
-  const json hubs = json::array({{{"id", "h1"}, {"name", "tank-lab"}, {"path", (dir / "lab").string()}}});
+  const auto toml = [&](const fs::path& folder, const std::string& text) {
+    fs::create_directories(folder / ".paperboat");
+    std::ofstream(folder / ".paperboat" / "hub.toml") << text;
+  };
+  // a hub by its own file, whatever any list says
+  toml(dir / "lab", "schema = 3\nid = \"h1\"\nname = \"tank-lab\"\n");
   const auto lab = fs::weakly_canonical(dir / "lab").string();
-  CHECK(ws::place_of(dir / "lab" / "flows", hubs) ==
+  CHECK(ws::place_of(dir / "lab" / "flows") ==
         json{{"kind", "hub"}, {"root", lab}, {"name", "tank-lab"}, {"hub", "h1"}});
-  CHECK(ws::place_of(dir / "lab", hubs)["hub"] == "h1");
-  CHECK(ws::place_of(dir / "lab-2", hubs) ==
-        json{{"kind", "folder"}, {"root", fs::weakly_canonical(dir / "lab-2").string()}, {"name", "lab-2"}});
+  CHECK(ws::place_of(dir / "lab")["hub"] == "h1");
+  const json plain = {{"kind", "folder"}, {"root", fs::weakly_canonical(dir / "lab-2").string()}, {"name", "lab-2"}};
+  CHECK(ws::place_of(dir / "lab-2") == plain);
+  // settings of its own, no id: not a hub
+  toml(dir / "lab-2", "name = \"notes\"\n[packages]\nid = \"not-the-hubs\"\n");
+  CHECK(ws::place_of(dir / "lab-2") == plain);
+  // the nearest hub around a folder, its name the folder's where the file has none
+  toml(dir / "lab" / "flows" / "inner", "id = \"h2\"\n");
+  CHECK(ws::place_of(dir / "lab" / "flows" / "inner")["hub"] == "h2");
+  CHECK(ws::place_of(dir / "lab" / "flows" / "inner")["name"] == "inner");
+  // not strict TOML: its id and name lines, as Paperboat and Malachite read it
+  toml(dir / "lab", "id = \"h1\"\r\nname = \"Tank\"  # ours\r\nkeep = a year\n[packages]\nid = \"x\"\n");
+  CHECK(ws::place_of(dir / "lab") == json{{"kind", "hub"}, {"root", lab}, {"name", "Tank"}, {"hub", "h1"}});
+  // there and can't be read: a hub still, never a plain folder
+  for (const char* text : {"", "  \n", "keep = a year\n"}) {
+    INFO(text);
+    toml(dir / "lab", text);
+    const json at = ws::place_of(dir / "lab" / "flows");
+    CHECK(at["kind"] == "hub");
+    CHECK(at["root"] == lab);
+    CHECK(at["hub"] == "");
+    CHECK(at["problem"].get<std::string>().find("hub.toml can't be read: ") != std::string::npos);
+  }
   CHECK(ws::typed("~/p/x.psf") == fs::path(std::getenv("HOME")) / "p" / "x.psf");
   CHECK(ws::typed("/a/../b") == fs::path("/b"));
   CHECK(ws::typed("~") == fs::path(std::getenv("HOME")));  // no trailing /: the page shows it as ~

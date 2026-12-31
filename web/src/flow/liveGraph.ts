@@ -82,6 +82,8 @@ function fields<T extends object>(before: T, after: T, onto: T, strict: boolean)
 function groupFields(prev: GraphGroup, change: GraphGroup, current: GraphGroup, strict: boolean): GraphGroup {
   const { nodes: held, values: p, ...from } = prev;
   const { nodes: holds, values: q, ...to } = change;
+  // two windows that saw a linked file change or move write the same source: no clash
+  if (same(current.source, change.source)) from.source = to.source;
   const group = fields<Partial<GraphGroup>>(from, to, current, strict) as GraphGroup;
   const kept = current.nodes.filter((id) => holds.includes(id) || !held.includes(id));
   group.nodes = [...kept, ...holds.filter((id) => !held.includes(id) && !kept.includes(id))];
@@ -129,6 +131,7 @@ function patch<T extends object>(
   id: (v: T) => string,
   strict: boolean,
   merge = fields<T>,
+  carried = false,
 ) {
   const index = (list: T[]) => new Map(list.map((v) => [id(v), v]));
   const next = index(onto),
@@ -139,7 +142,12 @@ function patch<T extends object>(
     const change = b.get(key);
     if (same(prev, change)) continue;
     const current = next.get(key);
-    if (!current) conflict();
+    if (!current) {
+      // carried: it is gone already, or ours is what stays of it
+      if (!carried) conflict();
+      if (change) next.set(key, change);
+      continue;
+    }
     if (!change) {
       if (strict && !same(current, prev)) conflict();
       next.delete(key);
@@ -147,16 +155,58 @@ function patch<T extends object>(
   }
   for (const [key, added] of b) {
     if (a.has(key)) continue;
-    if (next.has(key)) conflict();
+    if (next.has(key)) {
+      // carried: it is there already, with what was done to it since
+      if (carried) continue;
+      conflict();
+    }
     next.set(key, added);
   }
   return [...next.values()];
 }
 
+/** `onto` with the blocks a step of ours needs that are gone from it (another took them out meanwhile): the ones it
+ *  changed or wired, each with the wires and the group it had. */
+function putBack(before: Graph, after: Graph, onto: Graph): Graph {
+  const had = new Map(before.nodes.map((n) => [n.id, n]));
+  const wires = new Map(before.edges.map((e) => [wireId(e), e]));
+  const need = new Set([
+    ...after.nodes.filter((n) => had.has(n.id) && !same(had.get(n.id), n)).map((n) => n.id),
+    ...after.edges.filter((e) => !same(wires.get(wireId(e)), e)).flatMap((e) => [e.from[0], e.to[0]]),
+  ]);
+  for (const n of onto.nodes) need.delete(n.id);
+  const nodes = [...onto.nodes, ...before.nodes.filter((n) => need.has(n.id))];
+  if (nodes.length === onto.nodes.length) return onto;
+  const there = new Set([...nodes, ...(onto.groups ?? [])].map((n) => n.id));
+  const kept = new Set(onto.edges.map(wireId));
+  const edges = before.edges.filter(
+    (e) =>
+      !kept.has(wireId(e)) &&
+      (need.has(e.from[0]) || need.has(e.to[0])) &&
+      there.has(e.from[0].split("/")[0]!) &&
+      there.has(e.to[0].split("/")[0]!),
+  );
+  const result: Graph = { ...onto, nodes, edges: [...onto.edges, ...edges] };
+  if (onto.groups)
+    result.groups = onto.groups.map((g) => {
+      const held = before.groups?.find((x) => x.id === g.id)?.nodes ?? [];
+      const back = held.filter((id) => need.has(id) && !g.nodes.includes(id));
+      return back.length ? { ...g, nodes: [...g.nodes, ...back] } : g;
+    });
+  return result;
+}
+
 /** Strict when rebasing an unconfirmed step or undo. For the editor ↔ file
- * conversion the two representations can have different implicit defaults. */
-export function applyGraphEdit({ before, after }: { before: Graph; after: Graph }, onto: Graph, strict = true): Graph {
-  const nodes = patch(before.nodes, after.nodes, onto.nodes, (n) => n.id, strict, nodeFields);
+ * conversion the two representations can have different implicit defaults.
+ * `carried`: a step that may be in `onto` already, or not fit it any more, goes on it without a clash. */
+export function applyGraphEdit(
+  { before, after }: { before: Graph; after: Graph },
+  file: Graph,
+  strict = true,
+  carried = false,
+): Graph {
+  const onto = carried ? putBack(before, after, file) : file;
+  const nodes = patch(before.nodes, after.nodes, onto.nodes, (n) => n.id, strict, nodeFields, carried);
   const there = new Set(nodes.map((n) => n.id));
   const groups = patch(
     before.groups ?? [],
@@ -165,8 +215,9 @@ export function applyGraphEdit({ before, after }: { before: Graph; after: Graph 
     (x: GraphGroup) => x.id,
     strict,
     groupFields,
+    carried,
   ).map((x) => (x.nodes.every((id) => there.has(id)) ? x : { ...x, nodes: x.nodes.filter((id) => there.has(id)) }));
-  let edges = patch(before.edges, after.edges, onto.edges, wireId, strict);
+  let edges = patch(before.edges, after.edges, onto.edges, wireId, strict, fields, carried);
   const kept = new Set([...nodes, ...groups].map((n) => n.id));
   let { model, short } = topology(onto);
   for (const n of [...onto.nodes, ...(onto.groups ?? [])]) {
@@ -386,22 +437,42 @@ export function recoveryEdits(before: LiveDocument, after: LiveDocument, linked?
   return [{ before, after }];
 }
 
-export function applyEdit(edit: Edit, onto: LiveDocument, strict = true, linked?: Graph): LiveDocument {
+export function applyEdit(
+  edit: Edit,
+  onto: LiveDocument,
+  strict = true,
+  linked?: Graph,
+  carried = false,
+): LiveDocument {
   const { before, after } = edit;
   const rename = checkBindings(edit, linked);
-  if (rename && !strict) return renamed(onto, rename.from, rename.to, linked);
+  if (rename && !strict) {
+    const done = carried && !onto.variables?.some((v) => v.name === rename.from);
+    return done ? onto : renamed(onto, rename.from, rename.to, linked);
+  }
   const { flow: from, board: oldBoard, variableOverrides: prev, ...oldDefinitions } = before;
   const { flow: to, board: newBoard, variableOverrides: next, ...definitions } = after;
   const result: LiveDocument = {
     // Flow variables have names but no stable IDs across a rename. Keep
     // their ordered list together, including dependent formulas.
     ...fields(oldDefinitions, definitions, onto, strict),
-    flow: applyGraphEdit({ before: from, after: to }, onto.flow, strict),
+    flow: applyGraphEdit({ before: from, after: to }, onto.flow, strict, carried),
   };
+  // carried: a variable another added or changed meanwhile stays beside ours
+  if (carried && onto.variables && !same(oldDefinitions.variables, definitions.variables))
+    result.variables = patch(
+      before.variables ?? [],
+      after.variables ?? [],
+      onto.variables,
+      (v) => v.name,
+      false,
+      fields,
+      true,
+    );
   // Cards have stable monitor ids. Preserve independent moves, sizes and
   // settings when rebasing an arrangement or undoing our own gesture.
-  if (!same(oldBoard, newBoard)) {
-    if (same(oldBoard, onto.board)) {
+  if (!same(oldBoard, newBoard) && !(carried && same(newBoard, onto.board))) {
+    if (same(oldBoard, onto.board) || (carried && !(oldBoard && newBoard && onto.board))) {
       if (newBoard) result.board = newBoard;
       else delete result.board;
     } else {
@@ -411,7 +482,15 @@ export function applyEdit(edit: Edit, onto: LiveDocument, strict = true, linked?
       const board = fields(oldLayout, nextLayout, onto.board, strict);
       result.board = {
         ...board,
-        instruments: patch(fromCards ?? [], toCards ?? [], onto.board.instruments ?? [], (c) => c.block, strict),
+        instruments: patch(
+          fromCards ?? [],
+          toCards ?? [],
+          onto.board.instruments ?? [],
+          (c) => c.block,
+          strict,
+          fields,
+          carried,
+        ),
       };
     }
   }
@@ -436,6 +515,12 @@ export function applyEdit(edit: Edit, onto: LiveDocument, strict = true, linked?
   }
   return result;
 }
+
+/** `theirs`, a file as it is now, with the steps of ours the live flow hadn't confirmed. Its writer may have had some
+ *  of them (their answers were lost): what is there is not there twice, what is gone is not missed, and a block of ours
+ *  that another took out meanwhile comes back as we have it. */
+export const carry = (steps: readonly Edit[], theirs: LiveDocument, linked?: Graph): LiveDocument =>
+  steps.reduce((onto, step) => applyEdit(step, onto, false, linked, true), theirs);
 
 export function flowAdapter(
   check: (g: Graph) => void,
@@ -464,7 +549,8 @@ export function flowAdapter(
       }),
     rebase: (local, peer) =>
       guarded(() => {
-        const merged = applyEdit(local, peer.after, true, linked);
+        // the very change another made: ours is in already, and nothing is left to choose
+        const merged = same(local.after, peer.after) ? peer.after : applyEdit(local, peer.after, true, linked);
         const theirs = { ...peer, before: local.after, after: merged };
         checkBindings(theirs, linked);
         check(merged.flow);

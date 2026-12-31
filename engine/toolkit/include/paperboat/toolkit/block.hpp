@@ -61,6 +61,10 @@ struct PortDef {
   bool matrix = false;
   // The id of a boolean param (a switch): the port is there only while it is on. Empty: always.
   std::string if_param = {};
+  // A port that counts only in a simulation, drawn dashed, and a block with one is a block for hardware: a pin block's
+  // input takes a model's signal in place of the pin, its output gives a model what goes to the pin. On this computer
+  // it is a port like any other; what a board's program leaves of it is in codegen/codegen.hpp.
+  bool stand_in = false;
 };
 
 // Why a wire may not join output `from` to input `to`, if it may not.
@@ -101,6 +105,13 @@ struct ParamDef {
   std::string unit = {};                  // a number's unit ("N", "m", "rad"…), shown in the UI; "" none
   // The id of a boolean param (a switch): the UI shows this one only while it is on. Off, it keeps its value.
   std::string if_param = {};
+  // A text setting that names a pin of a board: which of a target's lists holds it ("analog", "digital", "pwm" or
+  // "interrupt"). The page offers that list's pins, and a program gets the text only if the list has it (Code::pin).
+  // "": no pin.
+  std::string pins = {};
+  // A boolean setting that puts on the pull-up of the pin its block reads: on, the pin is held high and the block gives
+  // 1 while it is low. A station behind the pins is told, and its reading is turned round (core::join_pins).
+  bool pull_up = false;
 
   bool is_number() const { return type == "number" || type == "boolean"; }
   // An enum's choice by name, or -1.
@@ -207,6 +218,11 @@ struct BlockDef {
   // the `unit` param: where the definition (its form) has no output, one per element; else its first output is a
   // number, a vector or a matrix as they are. From series' `columns`.
   std::string series_from = {};
+  // The id of a matrix param with a row for each number of the first output: with one row that is the number it is
+  // declared as, with several a list. State space's `C`.
+  std::string rows_from = {};
+  // The id of a text param whose text is the unit of the outputs. A Slider's `unit`.
+  std::string unit_from = {};
   // The block works on numbers one at a time and the engine lifts it to vectors: its signal
   // ports also take a vector wire; scalars broadcast; with any vector in, it runs as N
   // instances ("lanes", one per element, each with its own state) and its outputs are vectors
@@ -273,10 +289,6 @@ SeriesColumns parse_series_columns(std::string_view text);
 
 // Scans `text` for {placeholder} tokens, skipping escaped {{ and }}, returning unique names.
 std::vector<std::string> parse_placeholders(std::string_view text);
-
-// The definition with the inputs its `ports_from` param (`text`) gives: ids a, b, c… of the
-// first input's type. `def` itself if it has no `ports_from`.
-BlockDef with_signs(const BlockDef& def, std::string_view text);
 
 // The definition with the inputs its `inputs_from` expression param (`text`) gives: one per
 // free name in `text`, in order of first appearance, of the first input's type. `def` itself
@@ -350,6 +362,31 @@ struct Value : std::variant<double, Vector, Table, std::string, Handle> {
 };
 using Values = std::map<std::string, Value, std::less<>>;        // port or param id → value
 using KeySet = std::set<std::string, std::less<>>;               // KeyboardEvent.code values
+
+// What a person set a Board control to (a Slider or a Knob: an `input` message with a `value`) is one entry among the
+// keys held, "<node>=<value>", the way a Choice's button is "<node>:<index>": no KeyboardEvent.code has a "=" in it.
+
+// The node whose control an entry sets; "" for a key that is held.
+inline std::string_view control_node(std::string_view entry) {
+  const auto at = entry.rfind('=');
+  return at == std::string_view::npos ? std::string_view() : entry.substr(0, at);
+}
+
+// Sets `node`'s control among `keys`, in place of what it was set to.
+inline void set_control(KeySet& keys, std::string_view node, double value) {
+  std::erase_if(keys, [&](const std::string& entry) { return control_node(entry) == node; });
+  keys.insert(std::string(node) + "=" + nlohmann::json(value).dump());
+}
+
+// What `node`'s control is set to among `keys`.
+inline std::optional<double> control_value(const KeySet& keys, std::string_view node) {
+  const std::string start = std::string(node) + "=";
+  for (auto it = keys.lower_bound(start); it != keys.end() && it->starts_with(start); ++it) {
+    const auto value = nlohmann::json::parse(std::string_view(*it).substr(start.size()), nullptr, false);
+    if (value.is_number()) return value.get<double>();
+  }
+  return std::nullopt;
+}
 
 // The ports its params give a block (see ports_from, outputs_from): a count of inputs
 // ("inputs" = N), a template's placeholders ("template"), names ("names": one port per name,
@@ -592,8 +629,15 @@ class NumericBlock : public Block {
   virtual void zero_crossings_into(const Context& /*ctx*/, std::span<const double> /*in*/,
                                    std::span<double> /*g*/) const {}
 
-  // Its ports' ids, for the Values forms: set by whoever makes it (the engine, from the instance's BlockDef).
+  // The least inputs and outputs its code reads and writes by their place: an instance with fewer would go past them,
+  // so set_ports refuses it (#328). 0, as by default: it takes what its instance has.
+  virtual std::size_t inputs_read() const { return 0; }
+  virtual std::size_t outputs_written() const { return 0; }
+
+  // Its ports' ids, for the Values forms: set by whoever makes it (the engine, from the instance's BlockDef). Fewer
+  // than it reads or writes: std::runtime_error.
   void set_ports(std::vector<std::string> inputs, std::vector<std::string> outputs) {
+    check_ports(inputs.size(), outputs.size());
     inputs_ = std::move(inputs);
     outputs_ = std::move(outputs);
     ++ports_version_;
@@ -616,6 +660,7 @@ class NumericBlock : public Block {
   // `in` as numbers in port order (absent or not a number: 0, as get_or reads it), and which are wired
   std::uint64_t numbers_of(const Values& in, std::vector<double>& x) const;
   Values values_of(const std::vector<double>& y) const;
+  void check_ports(std::size_t inputs, std::size_t outputs) const;
 };
 
 // A NumericBlock's ports as an instance of `def` made with `params` and `text` has them (#258): its form's, a Sum's

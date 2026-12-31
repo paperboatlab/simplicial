@@ -12,12 +12,14 @@
 
 namespace paperboat::toolkit::math {
 
-// Boost gives NaN or an infinity in place of throwing.
+// Boost gives NaN or an infinity in place of throwing, and computes in double. Left to itself it takes a double up to
+// long double, which in WebAssembly is 128 bits in software: 35 to 170 times slower.
 using Quiet =
     boost::math::policies::policy<boost::math::policies::domain_error<boost::math::policies::ignore_error>,
                                   boost::math::policies::pole_error<boost::math::policies::ignore_error>,
                                   boost::math::policies::overflow_error<boost::math::policies::ignore_error>,
-                                  boost::math::policies::evaluation_error<boost::math::policies::ignore_error>>;
+                                  boost::math::policies::evaluation_error<boost::math::policies::ignore_error>,
+                                  boost::math::policies::promote_double<false>>;
 
 // Whether f(u) = y says that f has no value at u; a NaN that came in goes on as one.
 inline bool no_value(double u, double y) { return std::isnan(y) && !std::isnan(u); }

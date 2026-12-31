@@ -194,6 +194,8 @@ class Lti : public NumericBlock {
     else if (order_ > 0) y = s_[0];
     return y;
   }
+  std::size_t inputs_read() const override { return 1; }
+  std::size_t outputs_written() const override { return 1; }
   void outputs_into(std::span<double> out) const override { out[0] = held(); }
 
   // y = D u + C x without advancing x (an algebraic loop's solver). Not for a sampled z block: that needs the step
@@ -302,6 +304,82 @@ inline Design in_domain(Coefficients num, Coefficients den, const Values& p, con
   return {std::move(num), std::move(den), domain, sample_time};
 }
 
+// `a * x` as a term of a sum in the program, `sum` so far: nothing for a of 0, no `1.0f *` for 1.
+inline void add_term(std::string& sum, double a, const std::string& x) {
+  if (a == 0) return;
+  const std::string term = std::abs(a) == 1 ? x : literal(std::abs(a)) + " * " + x;
+  if (sum.empty()) sum = a < 0 ? "-" + term : term;
+  else sum += (a < 0 ? " - " : " + ") + term;
+}
+
+// x' = A x + B u for the run's solver (A by rows), and y = C x + D u, in the program. `read`: what y reads of each x.
+inline void linear_code(Code& c, const std::vector<double>& A, const std::vector<double>& B,
+                        const std::vector<double>& C, double D, const std::vector<std::string>& read) {
+  const std::size_t n = read.size();
+  const std::string u = c.in("u");
+  std::string y;
+  for (std::size_t i = 0; i < n; ++i) add_term(y, C[i], read[i]);
+  add_term(y, D, u);
+  c.out("y", y.empty() ? "0.0f" : y);
+  for (std::size_t i = 0; i < n; ++i) {
+    std::string dx;
+    add_term(dx, B[i], u);
+    for (std::size_t j = 0; j < n; ++j) add_term(dx, A[i * n + j], c.state(j));
+    c.after(c.derivative(i) + " = " + (dx.empty() ? "0.0f" : dx) + ";");
+  }
+}
+
+// The lines that move a z block's states, as one after(): once a step where the solver asks in between, and in braces
+// where they are several there, or `scoped` says they declare something.
+inline void after_moves(Code& c, const std::vector<std::string>& lines, bool scoped) {
+  if (lines.empty()) return;
+  const std::string when = c.sampling();
+  const bool braces = scoped || (!when.empty() && lines.size() > 1);
+  std::string moves;
+  for (const auto& line : lines) moves += (moves.empty() ? "" : braces ? "\n    " : "\n  ") + line;
+  if (braces) moves = "{\n    " + moves + "\n  }";
+  c.after(when.empty() ? moves : "if (" + when + ") " + moves);
+}
+
+// An Lti in z in the program, as step_discrete works it out: y = b0 u + s0, then s_i = b_{i+1} u + s_{i+1} - a_{i+1} y.
+// A coefficient of 0 is no term, 1 is no multiplication, and a last state that both its coefficients leave at 0 is none.
+inline void z_code(Code& c, const ProperTransfer& tf) {
+  std::size_t n = tf.order;
+  while (n > 0 && tf.num[n] == 0 && tf.den[n] == 0) --n;
+  std::vector<std::string> s;
+  for (std::size_t i = 0; i < n; ++i) s.push_back(c.object("float", "0.0f"));
+  const std::string u = c.in("u");
+  std::string y;
+  add_term(y, tf.num[0], u);
+  if (n > 0) add_term(y, 1, s[0]);
+  const std::string given = c.out("y", y.empty() ? "0.0f" : y);
+  std::vector<std::string> moves;
+  for (std::size_t i = 0; i < n; ++i) {
+    std::string next;
+    add_term(next, tf.num[i + 1], u);
+    if (i + 1 < n) add_term(next, 1, s[i + 1]);
+    add_term(next, -tf.den[i + 1], given);
+    moves.push_back(s[i] + " = " + next + ";");
+  }
+  after_moves(c, moves, false);
+}
+
+// An Lti in the program, as Lti works it out.
+inline void lti_code(Code& c, const Design& d) {
+  if (d.domain == "z") return z_code(c, proper_transfer(d.num, d.den));
+  const LinearModel m = *Lti(d).linearize({});
+  const std::size_t n = m.states;
+  // with no state the run holds it between its samples, which only a program without a solver does by itself
+  if (n == 0 && !c.sampling().empty()) throw std::invalid_argument("has no state: use a Gain");
+  std::vector<std::string> x;
+  for (std::size_t i = 0; i < n; ++i) x.push_back(c.state(i));
+  // it starts where its first input leaves it at rest (a Derivative, of one state)
+  if (d.from_input && n > 0)
+    x.back() = c.object("simplicial::FromInput", "false") + "(" + x.back() + ", " + c.in("u") + " / " +
+               literal(-m.A[n - 1]) + ")";
+  linear_code(c, m.A, m.B, m.C, m.D[0], x);
+}
+
 // Registers a block that is one Lti, made from its params. A vector signal gets one per element. A strictly proper one
 // updated each step has no feedthrough (Lti::feedthrough), so a loop may close through it.
 inline void add_lti(Registry& registry, std::string type, std::string label, std::vector<ParamDef> params,
@@ -317,6 +395,7 @@ inline void add_lti(Registry& registry, std::string type, std::string label, std
   t.def.gone_params = {"solver", "realize", "start"};
   if (std::ranges::find(t.def.params, "sample_time", &ParamDef::id) == t.def.params.end())
     t.def.gone_params.push_back("sample_time");  // the Derivative's, which worked in samples
+  t.code = [design](Code& c) { lti_code(c, design(c.params(), c.config())); };
   apply_compact_view(t);
   registry.add(std::move(t));
 }

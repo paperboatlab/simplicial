@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(paperboat VERSION 0.16.0 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
+project(paperboat VERSION 0.18.0 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
 set(PAPERBOAT_PRERELEASE "")  # "" for a stable release; the tag is v<VERSION>[-<PRERELEASE>] (GUIDELINES §9, Versioning)
 set(PAPERBOAT_VERSION "${PROJECT_VERSION}")
 if(PAPERBOAT_PRERELEASE)
@@ -121,6 +121,9 @@ if(MSVC)
   target_compile_options(paperboat_warnings INTERFACE /W4 /permissive-)
 else()
   target_compile_options(paperboat_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+  # Clang's -Wconversion checks signedness and GCC's leaves it out in C++: asked for by name, so that a Mac doesn't
+  # stop on what Linux let through. This build's own code only.
+  target_compile_options(paperboat_warnings INTERFACE $<BUILD_INTERFACE:-Wsign-conversion>)
 endif()
 # Our own code builds with no warning (#306): CI's Linux build makes each one an error. Only this build's, never a
 # station's that links the SDK. No warning is let through here: one that misfires on the standard library's or a bundled
@@ -246,10 +249,17 @@ else()
 endif()
 add_subdirectory(toolkit)
 add_subdirectory(core)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")  # a program is built on the computer the board is plugged into
+  add_subdirectory(codegen)
+endif()
+if(NOT PAPERBOAT_CORE_ONLY)
+  add_subdirectory(boards)
+  add_subdirectory(board_run)
+endif()
 # The .pbr container and its results kind (paperboat::pbr), the files of a folder opened and put in place beneath it
-# (paperboat::files, which it brings), the trash (paperboat::trash), and whose program a connection to a server is
-# (paperboat::local); nothing in the run needs them. paperboat-devel's libraries, built from paperboat's src/pbr, src/trash
-# and src/local at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from paperboat's docs/pbr/kinds, its tests there too);
+# (paperboat::files, which it brings), the trash (paperboat::trash), whose program a connection to a server is
+# (paperboat::local), and the running share of a hub (paperboat::shares); nothing in the run needs them. paperboat-devel's libraries, built from paperboat's src/pbr, src/trash
+# src/local and src/shares at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from paperboat's docs/pbr/kinds, its tests there too);
 # -DFETCHCONTENT_SOURCE_DIR_PAPERBOAT_SRC=<a paperboat checkout> builds another.
 if(NOT PAPERBOAT_CORE_ONLY)
   # miniz, which that commit's src/pbr declares too: declared here first, so that it comes from the kept copy
@@ -271,6 +281,18 @@ if(NOT PAPERBOAT_CORE_ONLY)
   endif()
   add_subdirectory(${paperboat_src_SOURCE_DIR}/src/trash ${paperboat_src_BINARY_DIR}-trash)
   add_subdirectory(${paperboat_src_SOURCE_DIR}/src/local ${paperboat_src_BINARY_DIR}-local)
+  # cpp-httplib, which src/shares declares too: declared here first, so that it comes from the kept copy
+  pinned_url(httplib_url HTTPLIB)
+  FetchContent_Declare(paperboat_httplib
+    URL ${httplib_url}
+    URL_HASH SHA256=${PIN_HTTPLIB_SHA256}
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+    SOURCE_SUBDIR "cmake/do-not-build")
+  add_subdirectory(${paperboat_src_SOURCE_DIR}/src/shares ${paperboat_src_BINARY_DIR}-shares)
+  if(PAPERBOAT_INSTALL)  # its MIT license travels with the binaries
+    FetchContent_GetProperties(paperboat_httplib)
+    install(FILES ${paperboat_httplib_SOURCE_DIR}/LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR}/cpp-httplib COMPONENT runtime)
+  endif()
 endif()
 
 # Apple's libc++ up to the macOS 15 SDK (Xcode 16) still ships <stop_token> and std::jthread as
@@ -301,8 +323,8 @@ if(PAPERBOAT_INSTALL)
   # Shared, the libraries are the runtime's (the binary needs them); their link names and archives are the SDK's.
   set(_pb_installed paperboat_run paperboat_toolkit paperboat_solvers paperboat_warnings)
   if(NOT PAPERBOAT_CORE_ONLY)
-    list(APPEND _pb_installed paperboat_core paperboat_toolkit_host paperboat_files paperboat_pbr paperboat_trash
-         paperboat_local)
+    list(APPEND _pb_installed paperboat_core paperboat_codegen paperboat_board_line paperboat_boards paperboat_board_run
+         paperboat_toolkit_host paperboat_files paperboat_pbr paperboat_trash paperboat_local paperboat_shares)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function
@@ -319,7 +341,8 @@ if(PAPERBOAT_INSTALL)
           ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT dev
           LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT runtime NAMELINK_COMPONENT dev
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
-  install(DIRECTORY core/include/ toolkit/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} COMPONENT dev)
+  install(DIRECTORY core/include/ codegen/include/ boards/include/ board_run/include/ toolkit/include/
+          ${CMAKE_CURRENT_BINARY_DIR}/toolkit/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} COMPONENT dev)
   if(NOT PAPERBOAT_CORE_ONLY)
     install(DIRECTORY ${paperboat_src_SOURCE_DIR}/include/paperboat/pbr ${paperboat_src_SOURCE_DIR}/include/paperboat/files
             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/paperboat COMPONENT dev)
@@ -327,8 +350,8 @@ if(PAPERBOAT_INSTALL)
   install(EXPORT PaperboatTargets NAMESPACE paperboat:: DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
   configure_package_config_file(cmake/PaperboatConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfig.cmake
                                 INSTALL_DESTINATION ${PAPERBOAT_CMAKE_DIR})
-  # 0.x: a station asking for 0.1 builds against any newer 0.x (their C++ API only adds), never against 1.x
-  # (SameMajorVersion; tests/sdk_version_test.cmake). 0.1 stations (the template, Articula's exports) build on 0.2.
+  # A station asking for x.y builds against any newer x (0.x: their C++ API only adds), never against the next major
+  # (SameMajorVersion; tests/sdk_version_test.cmake). `simplicial new` asks for its own major version's .0.
   write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfigVersion.cmake COMPATIBILITY SameMajorVersion)
   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfigVersion.cmake
           DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
@@ -353,8 +376,9 @@ foreach(manifest IN LISTS optional_toolkit_manifests)
     # hosts load at runtime (toolkit/plugin.hpp) instead of linking the toolkit in.
     if(PAPERBOAT_SHARED_LIBS AND TARGET paperboat_toolkit_${toolkit_name} AND NOT TARGET paperboat_plugin_${toolkit_name})
       set(plugin_cpp "${CMAKE_CURRENT_BINARY_DIR}/toolkit/${toolkit_name}/plugin.cpp")
+      string(REPLACE "-" "_" word "${toolkit_name}")  # as C++ takes the name
       file(WRITE "${plugin_cpp}" "#include <paperboat/toolkit/plugin.hpp>\n#include <paperboat/toolkit/${toolkit_name}.hpp>\n"
-                                 "PAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::${toolkit_name}::register_${toolkit_name})\n")
+                                 "PAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::${word}::register_${word})\n")
       add_library(paperboat_plugin_${toolkit_name} SHARED "${plugin_cpp}")
       target_link_libraries(paperboat_plugin_${toolkit_name} PRIVATE paperboat_toolkit_${toolkit_name})
       set_target_properties(paperboat_plugin_${toolkit_name} PROPERTIES
@@ -440,3 +464,4 @@ option(PAPERBOAT_BUILD_BENCH "Build paperboat_bench, the engine's benchmark (eng
 if(PAPERBOAT_BUILD_BENCH)
   add_subdirectory(bench)
 endif()
+include(cmake/direction.cmake)  # who may link whom, once every target is there

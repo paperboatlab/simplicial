@@ -12,9 +12,11 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <shared_mutex>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 
 #include "paperboat/core/guest_list.hpp"
 #include "paperboat/core/module_sources.hpp"
@@ -24,6 +26,7 @@
 #include "paperboat/core/station.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/cache.hpp"
+#include "paperboat/core/boards.hpp"
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/series_file.hpp"
@@ -33,6 +36,9 @@
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/output.hpp>
 #include <paperboat/toolkit/platform.hpp>
+#include <paperboat/toolkit/plugin.hpp>
+#include <paperboat/toolkit/self.hpp>
+#include <paperboat/toolkit/target.hpp>
 #include <paperboat/toolkit/variables.hpp>
 #include <paperboat/toolkit/wasm_plugin.hpp>
 
@@ -161,6 +167,22 @@ std::optional<json> for_guest(const json& event) {
   return out;
 }
 
+// A station that takes a toolkit just installed starts again by itself, once no run of it goes.
+std::mutex g_due_mutex;
+// guarded by it:
+std::optional<std::filesystem::path> g_due;  // a start that waits for the runs: whose program is built first ("": none)
+bool g_starting = false;  // a start is under way, by itself or asked for
+bool g_asked = false;  // somebody asked for it: it waits for no run
+// Shared while a program is being sent to a board: a restart, asked for or not, waits for the send's end.
+std::shared_mutex g_sending;
+void restart_if_due();
+
+// What makes a session's boards, when the program gave one (set_boards).
+MakeBoards& boards_maker() {
+  static MakeBoards make;
+  return make;
+}
+
 // The number of a connection's run that is going, else 0. All of a station's are counted: a restart would end each.
 class RunNumber {
  public:
@@ -177,15 +199,58 @@ class RunNumber {
   static bool any() { return going_ > 0; }
 
  private:
-  static void count(int was, int now) { going_ += (now != 0 ? 1 : 0) - (was != 0 ? 1 : 0); }
+  static void count(int was, int now) {
+    if ((going_ += (now != 0 ? 1 : 0) - (was != 0 ? 1 : 0)) == 0) restart_if_due();
+  }
   std::atomic<int> number_{0};
   static inline std::atomic<int> going_{0};
 };
+
+// The station's process started again, its program built first (`dir` "": only relaunched). A start by itself waits for
+// a run that began meanwhile; one somebody asked for doesn't, whichever of the two was under way first.
+void start_again(std::filesystem::path dir, std::chrono::milliseconds wait) {
+  std::thread([dir = std::move(dir), wait] {
+    std::this_thread::sleep_for(wait);
+    if (!dir.empty() && std::filesystem::is_regular_file(dir / "CMakeLists.txt")) {
+      std::string err;
+      StationManager::ensure_built(dir, false, false, &err);
+    }
+    if (std::unique_lock lock(g_due_mutex); !g_asked && RunNumber::any()) {  // at that run's end, then
+      g_due = dir;
+      g_starting = false;
+      lock.unlock();
+      return restart_if_due();  // it may be over already
+    }
+    static std::mutex once;
+    std::lock_guard going(once);
+    std::unique_lock no_send(g_sending);  // half a program on a board is none
+    {
+      std::lock_guard lock(g_due_mutex);
+      g_starting = g_asked = false;  // nothing is built twice any more: the process goes now
+    }
+    restart_process();
+  }).detach();
+}
+
+void restart_if_due() {
+  std::filesystem::path dir;
+  {
+    std::lock_guard lock(g_due_mutex);
+    if (!g_due || g_starting || RunNumber::any()) return;
+    g_starting = true;
+    dir = std::move(*g_due);
+    g_due.reset();
+  }
+  // after what says so has gone to the pages
+  start_again(std::move(dir), std::chrono::milliseconds(500));
+}
 }  // namespace
 
 void Session::packages_changed() {
   if (shared_station()) guest_list(/*again=*/true);
 }
+
+void set_boards(MakeBoards make) { boards_maker() = std::move(make); }
 
 void set_schema_keys(SchemaKeys keys) {
   std::lock_guard lock(g_schema_keys_mutex);
@@ -212,15 +277,15 @@ struct Session::State {
   const PageInfo& info;
   Send send;
   Session::Remote remote;  // variables.set from a live client (Julix): the server shares them
-  Session::Live live;      // what the live client last sent, as the server keeps it
+  Session::Live live;  // what the live client last sent, as the server keeps it
   SharedRuns::Member member;  // its place among those who see each other's runs
   const std::shared_ptr<MeshFiles> meshes;  // the files the station's meshes are in (file.get)
   // Read and written on the socket's thread, as `moved` says to the run's:
   std::optional<std::string> shown;  // the flow the page shows (flow.watch); none from a page that doesn't say
   RunHold shown_run;  // the run the page shows, when it says one (flow.watch): of this station before it restarted
-  std::string run_flow;              // the flow of this connection's last run (graph.run's flow_file)
-  std::string run_id;                // and that run
-  std::atomic<bool> moved{false};    // the page shows another flow than its run's: that run takes nothing from it
+  std::string run_flow;  // the flow of this connection's last run (graph.run's flow_file)
+  std::string run_id;  // and that run
+  std::atomic<bool> moved{false};  // the page shows another flow than its run's: that run takes nothing from it
   // The flow's variables and, under the names it doesn't use, the live client's (never while holding `mutex`:
   // the server's lock is taken).
   json with_live(const json& own) const { return toolkit::with_live(own, live ? live() : json::array()); }
@@ -254,6 +319,27 @@ struct Session::State {
   std::optional<json> measure;  // a tune.measure, or for tune.stop null or {stop}, until the run takes it
   json measuring = json::object();  // the tune.measure that the run has no answer to yet: its id and pid
   std::shared_ptr<RunResults> results;  // the run's results (simplicial#465), told when something live feeds it
+  // What a run's results start from, whoever computes it; its settings and whether it is guaranteed are the caller's.
+  ResultsStart results_start(const json& msg, const std::string& id, const json& station_now,
+                             const json& variables_now) {
+    ResultsStart start{.run = id,
+                       .engine = info.engine,
+                       .station_dir = info.dir,
+                       .graph = msg.value("graph", json::object()),
+                       .station = station_now,
+                       .variables = variables_now,
+                       .toolkit_root = repo_root(),
+                       .module = station_module_path()};
+    try {
+      start.toolkits = current_toolkits();
+      start.uses = toolkits_used(loaded, start.graph, start.station);
+    } catch (...) {
+      // its results are still worth keeping without the toolkits
+    }
+    if (const json graph = graph_with_flow_folder(msg); graph.is_object() && graph.contains("flow_dir"))
+      start.flow_dir = graph.value("flow_dir", "");
+    return start;
+  }
   int runs = 0;
   std::string next_run_id() { return member.runs ? member.runs->next_run() : "run-" + std::to_string(runs + 1); }
   RunNumber live_run;
@@ -270,14 +356,20 @@ struct Session::State {
       keys.erase(key);
     }
   }
+  // A Slider or a Knob of the run's, set to `value`: the run takes it at its next step.
+  void set(const std::string& node, double value) {
+    std::lock_guard lock(mutex);
+    if (results && live_run != 0) results->key_held();
+    toolkit::set_control(keys, node, value);
+  }
   // Others' runs, as they come to this connection (SharedRuns::Post): queued, and sent on a thread of their own, so
   // a run never waits for somebody watching it. A slow one has only so much waiting (SharedRuns::unsent).
   std::mutex inbox_mutex;
   std::condition_variable_any inbox_wake;
   std::deque<SharedRuns::Outgoing> inbox;
   std::size_t waiting = 0;  // bytes of the messages in it and in flight
-  bool missed = false;      // one was not taken: to be said once all that waits has gone
-  std::jthread poster;      // started with the first message, under `inbox_mutex`
+  bool missed = false;  // one was not taken: to be said once all that waits has gone
+  std::jthread poster;  // started with the first message, under `inbox_mutex`
   bool post(SharedRuns::Outgoing given) {
     std::lock_guard lock(inbox_mutex);
     if (given.text) {
@@ -332,6 +424,7 @@ struct Session::State {
   }
   std::atomic<bool> closed{false};  // the socket closed: sends are dropped
   std::mutex toolkit_mutex;
+  toolkit::TargetCache target_files;
   std::string busy_toolkit;
   std::string busy_action;
   std::jthread toolkit_task;
@@ -431,6 +524,14 @@ struct Session::State {
   }};
   struct Messages;  // the page's messages' handlers (on_message)
 
+  // What the boards say goes through here: the results of a run on one. Before `board`, which says it to its end.
+  MessageResults board_results{[this](const json& m) { emit(m); },
+                               [this](const std::string& why) { log("warn", why); }};
+  // The boards of target.* (boards.hpp), made for the first of them; none in a program that gave none (set_boards).
+  std::unique_ptr<Boards> board;
+  Boards* the_board();
+  void no_board(const json& msg, const char* why, const char* text);  // a target.state that refuses `msg`
+
   std::jthread run;  // declared last: destroyed (stopped and joined) before the rest
 
   ~State() {
@@ -438,6 +539,7 @@ struct Session::State {
     // thread (a broadcast's), before the batch and its mutex go. The run first: it gives its place in the queue back.
     if (member.runs) member.runs->leave(member.connection);
     run = {};
+    board.reset();
     toolkit_task = {};
     machine_task = {};
     versions_task = {};
@@ -598,6 +700,23 @@ struct Session::State {
         told.push_back(std::move(t));
     return told;
   }
+  // The targets a flow can be built for: those of the packages the station's computer has
+  std::vector<toolkit::Target> installed_targets() {
+    std::vector<std::filesystem::path> folders = toolkit::plugin_dirs();
+    folders.push_back(toolkit::toolkits_dir(repo_root()));
+    std::vector<std::string> broken;
+    auto targets = target_files.read(folders, &broken);  // a watched board asks every second
+    for (const auto& why : broken) log("warn", why);
+    return targets;
+  }
+  json current_targets() {
+    const auto targets = installed_targets();
+    json all = json::array();
+    auto named = guests_toolkits();
+    for (const auto& t : targets)
+      if (!shared_station() || named(t.id.substr(0, t.id.find('/')))) all.push_back(toolkit::target_json(t));
+    return all;
+  }
   void emit_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {}, bool fetch_versions = false) {
     emit({{"type", "toolkits.status"}, {"toolkits", current_toolkits(busy_name, busy_state, fetch_versions)}});
   }
@@ -638,7 +757,9 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
     hello["person"] = s.member.runs->join(s.member.connection, s.member.person,
                                           [&s](SharedRuns::Outgoing out) { return s.post(std::move(out)); });
   s.emit(hello);
-  s.emit(parts.catalog);
+  json catalog = parts.catalog;
+  if (json targets = s.current_targets(); !targets.empty()) catalog["targets"] = std::move(targets);
+  s.emit(catalog);
   try {
     s.show(s.station, s.variables, !s.variables.empty());  // checked at load: the starters resolve against the defaults
   } catch (const std::exception& err) {
@@ -653,6 +774,31 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
   if (!s.info.initial_psf.is_null() && s.info.initial_psf.is_object()) {
     s.emit({{"type", "psf.load"}, {"name", s.info.initial_psf_name}, {"psf", s.info.initial_psf}});
   }
+}
+
+std::string Session::restart_for(const PageInfo& info, const json& change) {
+  const auto toolkits = [&](const char* key) {
+    std::set<std::string> names;
+    for (const auto& t : change.value(key, json::array()))
+      if (t.value("kind", "toolkit") != "subsystem-library") names.insert(t.value("name", ""));
+    return names;
+  };
+  const auto added = toolkits("added");
+  if (added.empty()) return "";  // the blocks of one that only went stay until the station starts again
+  bool takes = info.opened_folder;  // the scratchpad imports every toolkit there is
+  const auto removed = toolkits("removed");
+  for (const auto& name : toolkit::load_toolkit_requirements(info.dir)) {
+    if (added.contains(name)) takes = true;
+    else if (removed.contains(name)) return "";  // it couldn't start again without it
+  }
+  if (!takes) return "";
+  {
+    std::lock_guard lock(g_due_mutex);
+    g_due = info.rebuilds ? info.dir : std::filesystem::path();
+  }
+  const bool busy = RunNumber::any();
+  if (!busy) restart_if_due();
+  return busy ? "after-runs" : "now";
 }
 
 void Session::toolkits_changed(const json& change) {
@@ -694,7 +840,7 @@ Session::~Session() = default;
 struct Session::State::Messages {
   State& state;
   void graph_run(const json& msg);
-  void unstarted(const json& run, const std::string& why);
+  void unstarted(const json& request, const std::string& why);
   void station_set(const json& msg);
   void variables_set(const json& msg);
   void analysis_request(const json& msg);
@@ -710,11 +856,16 @@ struct Session::State::Messages {
   void engine_machine(const json& msg);
   void flow_watch(const json& msg);
   void file_get(const json& msg);
+  void target_watch(const json& msg);
+  void target_job(const json& msg);
+  void target_set(const json& msg);
+  // A shared hub's board is its host's alone: says so, and false.
+  bool boards_allowed(const json& msg);
 };
 
 // A run that is asked to measure and doesn't start says why, however it is left: a window waits for that answer.
-void Session::State::Messages::unstarted(const json& run, const std::string& why) {
-  if (const auto asked = run.find("measure"); asked != run.end() && asked->is_object())
+void Session::State::Messages::unstarted(const json& request, const std::string& why) {
+  if (const auto asked = request.find("measure"); asked != request.end() && asked->is_object())
     state.emit(not_measured(*asked, why));
 }
 
@@ -776,6 +927,8 @@ void Session::State::Messages::graph_run(const json& msg) try {
     s.pressed.clear();
     return down;
   };
+  // one thing at a time: what a board does stops too, and has said its end
+  if (s.board) s.board->stop();
   // Stop and join the previous run before starting this one. A new jthread starts as soon as it
   // is constructed, while the old one may still be emitting or pruning the cache.
   if (s.run.joinable()) {
@@ -785,6 +938,8 @@ void Session::State::Messages::graph_run(const json& msg) try {
   {  // the other windows' word went to the previous run alone, and so would their letting go
     std::lock_guard lock(s.mutex);
     for (const auto& key : std::exchange(s.elsewhere, {})) s.keys.erase(key);
+    // and every control starts where its block says
+    std::erase_if(s.keys, [](const auto& key) { return !toolkit::control_node(key).empty(); });
   }
   // What stops the run: its thread's own stop, or anyone who may (SharedRuns::stop).
   std::stop_source stopper;
@@ -801,7 +956,8 @@ void Session::State::Messages::graph_run(const json& msg) try {
                                         std::lock_guard lock(s.mutex);
                                         if (down) s.elsewhere.insert(key);
                                         else s.elsewhere.erase(key);
-                                      }};
+                                      },
+                                  .set = [&s](const std::string& node, double value) { s.set(node, value); }};
     if (!s.member.runs->claim(flow, id, s.member.connection, stopper, std::move(controls))) {
       s.live_run.set(0);  // somebody else's got there first: this connection has no run
       return unstarted(msg, theirs);
@@ -835,30 +991,15 @@ void Session::State::Messages::graph_run(const json& msg) try {
   // Its results (simplicial#465): every run spools them in the engine's cache, the last few kept.
   std::shared_ptr<RunResults> run_results;
   try {
-    ResultsStart start{.run = id,
-                       .engine = s.info.engine,
-                       .station_dir = s.info.dir,
-                       .graph = msg.value("graph", json::object()),
-                       .station = run_station,
-                       .variables = run_variables,
-                       .toolkit_root = s.repo_root(),
-                       .module = station_module_path(),
-                       // computed by a station's module (a page that never rebuilds: Paperboat's station host), with
-                       // nothing from a live client
-                       .guaranteed = !s.info.rebuilds && (!s.live || s.live().empty())};
+    ResultsStart start = s.results_start(msg, id, run_station, run_variables);
+    // computed by a station's module (a page that never rebuilds: Paperboat's station host), with nothing from a live
+    // client
+    start.guaranteed = !s.info.rebuilds && (!s.live || s.live().empty());
     try {
       start.settings = settings_json(with_overrides(s.info.run, msg.value("settings", json())));
     } catch (...) {
       start.settings = msg.value("settings", json::object());  // an invalid setting fails the run, said by it
     }
-    try {
-      start.toolkits = s.current_toolkits();
-      start.uses = toolkits_used(s.loaded, start.graph, start.station);
-    } catch (...) {
-      // its results are still worth keeping without the toolkits
-    }
-    if (const json graph = s.graph_with_flow_folder(msg); graph.is_object() && graph.contains("flow_dir"))
-      start.flow_dir = graph.value("flow_dir", "");
     run_results = std::make_shared<RunResults>(std::move(start));
   } catch (const std::exception& err) {
     s.log("warn", std::string("this run's results are not kept: ") + err.what());
@@ -1028,6 +1169,16 @@ void Session::State::Messages::variables_set(const json& msg) {
   // The variables changed (#36): check them, keep them, and show the station they shape.
   try {
     const json edited = msg.at("variables");
+    // While a board runs the flow the page shows, its program takes the tunable ones' values.
+    if (s.board && s.board->busy() && !s.moved) {
+      s.emit({{"type", "variables.values"}, {"values", s.page->values(s.with_live(edited))}});
+      {
+        std::lock_guard lock(s.mutex);
+        s.variables = edited;
+      }
+      s.board->variables(s.with_live(edited));
+      return;
+    }
     // During a run (#75), of the flow the page shows or of another's on it: the run owns the scene, so it isn't shown
     // again. Keep the list for the next run and, when the run is this one's and of this flow, hand it to it: it takes
     // the tunable variables' values. Another flow's variables are no run's but its own.
@@ -1130,8 +1281,8 @@ void Session::State::Messages::flow_watch(const json& msg) {
     if (s.member.runs) s.member.runs->rename(s.run_id, flow);
   }
   s.shown = flow;
-  const auto run = kept_run(msg.value("results", ""));
-  s.shown_run = run ? RunHold(*run) : RunHold();
+  const auto kept = kept_run(msg.value("results", ""));
+  s.shown_run = kept ? RunHold(*kept) : RunHold();
   s.moved = flow != s.run_flow;
   if (s.member.runs) s.member.runs->watch(s.member.connection, flow);
 }
@@ -1140,6 +1291,8 @@ void Session::State::Messages::flow_watch(const json& msg) {
 void Session::State::Messages::run_cancel(const json& msg) {
   auto& s = state;
   const std::string named = msg.value("run", "");
+  // what a board is doing stops with the same message, and before its run has an id
+  if (s.board && s.board->busy() && (named.empty() || named == s.board->run()) && s.board->cancel()) return;
   const bool own = named.empty() || named == s.run_id;
   // a run others watch: stopped through them, so its end says who
   if (s.member.runs && s.member.runs->stop(own ? s.run_id : named, s.member.connection)) return;
@@ -1169,17 +1322,140 @@ void Session::State::Messages::run_speed(const json& msg) {
   s.speed = asked;
 }
 
+Boards* Session::State::the_board() {
+  if (board) return board.get();
+  MakeBoards& make = boards_maker();
+  if (!make) return nullptr;
+  BoardsHost host;
+  host.emit = [this](const json& m) { board_results.says(m); };
+  host.written = [this](const std::string& id, json settings) { board_results.written(id, std::move(settings)); };
+  host.log = [this](const std::string& level, const std::string& text) { log(level, text); };
+  host.targets = [this] { return installed_targets(); };
+  // A board's job counts as a run while it is under way, so that a station that starts again by itself waits for it
+  // (#1001): the restart would end a run on the board, and cut a program that is being sent in half.
+  host.counted = [] {
+    auto job = std::make_shared<RunNumber>();
+    job->set(1);
+    return std::shared_ptr<void>(job);
+  };
+  host.sending = [] { return std::shared_ptr<void>(std::make_shared<std::shared_lock<std::shared_mutex>>(g_sending)); };
+  board = make(std::move(host));
+  return board.get();
+}
+
+void Session::State::no_board(const json& msg, const char* why, const char* text) {
+  emit({{"type", "target.state"},
+        {"on", msg.value("on", msg.value(json::json_pointer("/settings/on"), std::string()))},
+        {"state", "ready"},
+        {"plugged", false},
+        {"refused", {{"why", why}, {"text", text}}}});
+}
+
+bool Session::State::Messages::boards_allowed(const json& msg) {
+  if (!shared_station()) return true;
+  state.no_board(msg, "host", "The board is plugged into the host's computer: only the host can run a flow on it.");
+  return false;
+}
+
+void Session::State::Messages::target_watch(const json& msg) {
+  if (!boards_allowed(msg)) return;
+  const std::string on = msg.value("on", "");
+  if (Boards* boards = state.the_board()) boards->watch(on, msg.value("port", ""));
+  else if (!on.empty()) state.no_board(msg, "flow", "this station can't run a flow on a board");
+}
+
+// target.run, target.upload and target.end.
+void Session::State::Messages::target_job(const json& msg) {
+  auto& s = state;
+  if (!boards_allowed(msg)) return;
+  Boards* const boards = s.the_board();
+  if (!boards) return s.no_board(msg, "flow", "this station can't run a flow on a board");  // nothing else stops
+  const std::string type = msg.value("type", "");
+  BoardJob job;
+  job.kind = type == "target.run"      ? BoardJob::Kind::run
+             : type == "target.upload" ? BoardJob::Kind::upload
+                                       : BoardJob::Kind::end;
+  if (job.kind == BoardJob::Kind::end) {
+    job.on = msg.value("on", "");
+    job.port = msg.value("port", "");
+  } else {
+    try {
+      job.settings = with_overrides(s.info.run, msg.value("settings", json()));
+    } catch (const std::invalid_argument& err) {
+      return s.emit({{"type", "target.state"},
+                     {"on", msg.value(json::json_pointer("/settings/on"), std::string())},
+                     {"state", "ready"},
+                     {"plugged", false},
+                     {"refused", {{"why", "flow"}, {"text", err.what()}}}});
+    }
+    job.on = job.settings.on;
+    job.port = job.settings.port;
+    job.graph = s.graph_with_flow_folder(msg);
+    {
+      std::lock_guard lock(s.mutex);
+      if (msg.contains("station")) s.station = msg.at("station");
+      if (msg.contains("variables")) s.variables = msg.at("variables");
+      job.station = s.station;
+      job.variables = s.variables;
+    }
+    job.variables = s.with_live(job.variables);
+    job.spec = s.page->station();
+    job.page = s.page.get();
+    if (job.kind == BoardJob::Kind::upload) job.confirmed = msg.value("controls", json());
+    // from the flow's own path alone: what a flow file says of folders is nobody's to write beside
+    const std::filesystem::path file = msg.value("flow_file", s.page->initial_flow.string());
+    job.name = file.stem().string();
+    if (file.is_absolute()) job.beside = file.parent_path();
+    job.id = s.next_run_id();
+    ++s.runs;
+    s.run_flow = msg.value("flow_file", "");
+    s.moved = s.shown && *s.shown != s.run_flow;
+    if (job.kind == BoardJob::Kind::run) {
+      try {
+        ResultsStart start = s.results_start(msg, job.id, job.station, job.variables);
+        start.settings = settings_json(job.settings);
+        s.board_results.next(std::move(start));
+      } catch (const std::exception& err) {
+        s.log("warn", std::string("this run's results are not kept: ") + err.what());
+      }
+    }
+  }
+  if (s.run.joinable()) {  // one thing at a time: a simulation stops
+    s.run.request_stop();
+    s.run.join();
+  }
+  boards->start(std::move(job));
+}
+
+void Session::State::Messages::target_set(const json& msg) {
+  auto& s = state;
+  if (!boards_allowed(msg) || !s.board || s.moved) return;
+  s.board->set(msg.value("node", ""), msg.value("setting", ""), msg.value("value", 0.0));
+}
+
 // read by Key and Switch blocks
 void Session::State::Messages::input(const json& msg) {
   auto& s = state;
   const std::string key = msg.value("key", "");
   const bool down = msg.value("down", false);
+  // a control's, which is set to a number instead of going down and up
+  std::optional<double> value;
+  if (const auto it = msg.find("value"); it != msg.end() && it->is_number()) value = it->get<double>();
+  // a run on a board takes it too; on a shared station there is no board, so a guest reaches none
+  if (s.board && !key.empty()) {
+    if (value) s.board->control(key, *value);
+    else s.board->key(key, down);
+  }
   if (const std::string named = msg.value("run", ""); !named.empty() && named != s.run_id) {
     if (s.member.runs)
-      s.member.runs->control(named, s.member.connection, [&](const auto& run_of) { run_of.input(key, down); });
+      s.member.runs->control(named, s.member.connection, [&](const auto& run_of) {
+        if (value) run_of.set(key, *value);
+        else run_of.input(key, down);
+      });
     return;
   }
-  s.press(key, down);
+  if (value) s.set(key, *value);
+  else s.press(key, down);
 }
 
 void Session::State::Messages::station_restart(const json& /*msg*/) {
@@ -1189,14 +1465,12 @@ void Session::State::Messages::station_restart(const json& /*msg*/) {
   const auto dir = s.info.rebuilds ? s.info.dir : std::filesystem::path();  // a station host's page only relaunches
   if (const auto module = station_module_path(); !s.info.rebuilds && module_is_behind(module, s.info.dir))
     s.log(say("simplicial.msg.module-behind", {{"command", module_build_command(module, s.info.dir)}}));
-  std::thread([dir] {
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    if (!dir.empty() && std::filesystem::is_regular_file(dir / "CMakeLists.txt")) {
-      std::string err;
-      StationManager::ensure_built(dir, false, false, &err);
-    }
-    restart_process();
-  }).detach();
+  {
+    std::lock_guard lock(g_due_mutex);
+    g_asked = true;
+    if (std::exchange(g_starting, true)) return;  // the one under way is it
+  }
+  start_again(dir, std::chrono::milliseconds(50));
 }
 
 void Session::State::Messages::toolkit_change(const json& msg) {
@@ -1227,6 +1501,20 @@ void Session::State::Messages::toolkit_change(const json& msg) {
       s.busy_action.clear();
     }
     s.emit_toolkits();
+    if (type != "toolkit.install" || !res.ok) return;
+    // told like one from anywhere else where the station starts again by itself for it
+    const json toolkits = s.current_toolkits();
+    std::string installed;
+    for (const auto& t : toolkits)
+      if (t.value("name", "") == name) installed = t.value("version", "");
+    json change = {{"added", json::array({{{"kind", "toolkit"}, {"name", name}, {"version", installed}}})},
+                   {"removed", json::array()},
+                   {"package", nullptr},
+                   {"from", "simplicial"}};
+    if (const auto when = Session::restart_for(s.info, change); !when.empty()) {
+      change["restart"] = when;
+      s.emit({{"type", "toolkits.status"}, {"toolkits", toolkits}, {"changed", change}});
+    }
   });
 }
 
@@ -1318,6 +1606,12 @@ void Session::on_message(const std::string& text) try {
       {"input", {&State::Messages::input, true}},
       {"flow.watch", {&State::Messages::flow_watch, true}},
       {"file.get", {&State::Messages::file_get, true}},  // only what the station's meshes are in (mesh_files.hpp)
+      // guest_allowed: each answers a guest itself, with target.state's `refused`
+      {"target.watch", {&State::Messages::target_watch, true}},
+      {"target.run", {&State::Messages::target_job, true}},
+      {"target.upload", {&State::Messages::target_job, true}},
+      {"target.end", {&State::Messages::target_job, true}},
+      {"target.set", {&State::Messages::target_set, true}},
       {"station.restart", {&State::Messages::station_restart, false, "restart the station"}},
       {"toolkit.install", {&State::Messages::toolkit_change, false, "install toolkits"}},
       {"toolkit.uninstall", {&State::Messages::toolkit_change, false, "remove toolkits"}},
@@ -1347,13 +1641,6 @@ json load_json(const std::filesystem::path& path) {
   std::ifstream in(path);
   if (!in) throw std::runtime_error("cannot open " + path.string());
   return json::parse(in);
-}
-
-int port_arg(int argc, char** argv, int fallback) {
-  for (int i = 1; i + 1 < argc; ++i) {
-    if (std::string(argv[i]) == "--port") return std::stoi(argv[i + 1]);
-  }
-  return fallback;
 }
 
 }  // namespace paperboat::core

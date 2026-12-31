@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { arrange } from "@paperboatlab/ui/board";
 import { monitorIdsOf, monitorsOf, readoutsOf, sourcesOf, tapsOf } from "../src/board/boardWiring.ts";
 import { registerInstrument } from "../src/board/host.ts";
+import { fromGraph } from "../src/flow/flowGraph.ts";
 import { makeNode, makeWire } from "../src/flow/flowModel.ts";
 import type { BlockDef } from "../src/protocol.ts";
 
@@ -142,6 +143,26 @@ test("a monitor's unit is its source's, but its own when it declares an output o
   assert.equal(sourcesOf(shown, [1, 2], [{ id: "x" }, { id: "v" }]).in.unit, "rad", "a vector's labels are its own");
 });
 
+test("a Slider's output carries the unit typed into it, so what reads it shows that unit", () => {
+  const slider: BlockDef = {
+    ...display,
+    type: "slider",
+    inputs: [],
+    params: [{ id: "unit", type: "text", default: "" }],
+    outputs: [{ id: "y", type: "signal" }],
+    unit_from: "unit",
+  };
+  const wires = [makeWire({ source: "speed", sourceHandle: "y", target: "shown", targetHandle: "in" }, "signal")];
+  const read = (unit: string) => {
+    const speed = makeNode(slider, "speed", 0, 0);
+    speed.data.params = { unit };
+    return monitorsOf([speed, makeNode(display, "shown", 100, 0)], wires);
+  };
+  assert.equal(read("rpm").shown.sources?.in.unit, "rpm");
+  assert.equal(read("").shown.sources?.in.unit, undefined);
+  assert.equal(sourcesOf(read("rpm").speed, 1).y?.unit, undefined, "a control has no input to name");
+});
+
 test("a saved flow's monitors are the blocks whose type is one, before its canvas exists", () => {
   const graph = {
     nodes: [
@@ -154,4 +175,33 @@ test("a saved flow's monitors are the blocks whose type is one, before its canva
   };
   assert.deepEqual(monitorIdsOf(graph, [plant, display]), ["shown", "other"]);
   assert.deepEqual(monitorIdsOf(graph, []), [], "a catalogue without them knows none");
+});
+
+test("an instrument in a subsystem has the settings its parameters give it", () => {
+  const gauge: BlockDef = {
+    ...display,
+    type: "gauge",
+    instrument: "gauge",
+    params: [
+      { id: "from", type: "number", default: 0 },
+      { id: "to", type: "number", default: 10 },
+    ],
+  };
+  const { nodes, edges } = fromGraph(
+    {
+      nodes: [{ id: "measured", type: "gauge", params: { to: { var: "rated" } }, pos: [0, 0] }],
+      edges: [],
+      groups: [
+        {
+          id: "motor",
+          kind: "subsystem",
+          nodes: ["measured"],
+          mask: [{ name: "rated", type: "number", value: 1500 }],
+          values: { rated: 2000 },
+        },
+      ],
+    },
+    [gauge],
+  );
+  assert.equal(monitorsOf(nodes, edges).measured.params?.to, 2000);
 });

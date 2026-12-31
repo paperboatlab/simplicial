@@ -9,9 +9,11 @@ import type { Entity as StageEntity } from "@paperboatlab/ui/stage";
 import type { EngineState } from "../engine.ts";
 import type { ClientMsg, InstrumentSettings, ParamValue } from "../protocol.ts";
 import type { Size } from "./boardLayout.ts";
+import type { BoardPicture } from "./boardPicture.ts";
 
+export type { BoardPicture } from "./boardPicture.ts";
 export type { Channel } from "../traces.ts";
-export type { InstrumentSettings, ParamValue } from "../protocol.ts";
+export type { InstrumentSettings, ParamValue, TargetDef, TargetPicture, TargetShape } from "../protocol.ts";
 export type { Size } from "./boardLayout.ts";
 
 /** An output a monitor can be wired to ("+ tap"): an id the host understands, and what to show. */
@@ -52,6 +54,10 @@ export interface InstrumentProps {
   /** Save results… (simplicial#466): the run's results as the engine kept them, of this monitor, `range` the time it
    *  shows (null: the whole run); `why` it can't now ("" when it can). */
   saveResults?: { why: string; run: (range: [number, number] | null) => void };
+  /** The board the flow runs on, for a picture of it (boardPicture.ts). Absent: it runs on this computer. */
+  board?: BoardPicture;
+  /** A block picked on the picture, shown on the canvas. */
+  onBlock?: (block: string) => void;
 }
 
 export type InstrumentRenderer = ComponentType<InstrumentProps>;
@@ -60,6 +66,9 @@ export type InstrumentRenderer = ComponentType<InstrumentProps>;
 export interface InstrumentMeta {
   /** The size it opens at: a readout is a card, a plot is read at a glance, a picture is studied. Default normal. */
   size?: Size;
+  /** The cells it opens at, [columns, rows], where none of the sizes fits; only a resizable one. A place or a size the
+   *  Board's layout has for it stays. */
+  span?: [number, number];
   /** Where it goes in the automatic order, lowest first (readouts 0, pictures 1, plots 2). Default 2. */
   order?: number;
   /** It may take any span of cells, up to the grid's columns each way: Arrange shows a grip to drag (a plot, a picture). */

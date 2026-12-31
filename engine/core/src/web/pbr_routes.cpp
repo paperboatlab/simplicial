@@ -91,9 +91,17 @@ Route pbr_route(int port) {
       request.headers[low] = value;
     }
     if (a.gateway.active) request.person = a.gateway.person_name;
+    if (a.events) request.headers["accept"] = "text/event-stream";  // as a page's EventSource asked
     const bool read = request.method == "GET" || request.method == "HEAD";
     const auto answer = std::make_shared<pbr::ServiceAnswer>(
         relays->of(a.gateway.active ? a.gateway.hub_id : "", read).answer(request));
+    if (a.path == kPbrEvents && answer->status == 200) {
+      if (a.events) {
+        *a.events = {[answer](std::string& piece) { return answer->next(piece); }, [answer] { answer->stop(); }};
+        return respond(200, "", "");
+      }
+      return socket_only();
+    }
     auto out = respond(answer->status, "", "");
     out->headers.clear();
     for (const auto& [name, value] : answer->headers)

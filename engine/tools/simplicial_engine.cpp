@@ -28,6 +28,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "paperboat/board_run/board_session.hpp"
 #include "paperboat/core/hubs.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/process.hpp"
@@ -1407,8 +1408,7 @@ int cmd_update(const std::vector<std::string_view>& args) {
     if (deps) step("npm ci", {"npm", "ci"}, root);
     if (deps || touched(changed, "apps/cli/")) step("npm run build:cli", {"npm", "run", "build:cli"}, root);
     step("cmake --build",
-         {platform::cmake_command(running_build_dir(root)), "--build", running_build_dir(root).string(), "--parallel"},
-         root);
+         tk::cmake_build_command(platform::cmake_command(running_build_dir(root)), running_build_dir(root)), root);
   }
 
   // 3. toolkits: each one that moved on, rebuilt into the engine
@@ -2068,6 +2068,7 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 #endif
   core::StationManager::set_registry_extension(add_optional_packages);
+  core::use_boards();  // a Julia or Python station's flows can run on a board (`host`)
   // started in a hub (the app's page server is, by the Launcher): no tool comes from it
   std::error_code cwd_error;
   platform::keep_tools_out_of_hub_at(fs::current_path(cwd_error));

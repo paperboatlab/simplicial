@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { initial, MAX_METRIC_POINTS, reduce, runWord, type EngineState } from "../src/engine.ts";
+import { initial, reduce, runWord, type EngineState } from "../src/engine.ts";
 import type { ServerMsg } from "../src/protocol.ts";
 
 const play = (messages: ServerMsg[], from: EngineState = initial) => messages.reduce(reduce, from);
@@ -47,40 +47,16 @@ test("node.state: queued, then running, then done or cached; one at a time per b
   assert.deepEqual([s6.queued, s6.cached, s6.failed, s6.active], [[], [], [], []]);
 });
 
-test("metric: each block's series in order, with its unit, capped", () => {
-  const s = play([
-    { type: "run.started", run: "r" },
-    { type: "metric", node: "solve", series: "residual", x: 0, y: 1 },
-    { type: "metric", node: "solve", series: "residual", x: 1, y: 0.5 },
-    { type: "metric", node: "solve", series: "cost", x: 10, y: 4, unit: "J" },
-  ]);
-  assert.deepEqual(s.metrics.solve.residual, {
-    points: [
-      [0, 1],
-      [1, 0.5],
+test("metric and monitor.state change nothing, and are not unknown messages", () => {
+  const started = play([{ type: "run.started", run: "r" }]);
+  const s = play(
+    [
+      { type: "metric", node: "solve", series: "residual", x: 0, y: 1 },
+      { type: "monitor.state", node: "lamp", state: "trip", t: 1.1, v: 1.1 },
     ],
-  });
-  assert.deepEqual(s.metrics.solve.cost, { points: [[10, 4]], unit: "J" });
-  let many = s;
-  for (let i = 0; i < MAX_METRIC_POINTS + 5; i++)
-    many = reduce(many, { type: "metric", node: "n", series: "k", x: i, y: i });
-  assert.equal(many.metrics.n.k.points.length, MAX_METRIC_POINTS);
-  assert.deepEqual(many.metrics.n.k.points.at(-1), [MAX_METRIC_POINTS + 4, MAX_METRIC_POINTS + 4]);
-  assert.deepEqual(reduce(many, { type: "run.started", run: "next" }).metrics, {});
-});
-
-test("monitor.state: the latest per monitor and input; it is not an unknown message", () => {
-  const s = play([
-    { type: "run.started", run: "r" },
-    { type: "monitor.state", node: "lamp", state: "warn", t: 0.6, v: 0.6 },
-    { type: "monitor.state", node: "lamp", state: "trip", t: 1.1, v: 1.1 },
-    { type: "monitor.state", node: "scope", state: "trip", t: 2, port: "b" },
-  ]);
-  assert.deepEqual(s.monitorStates.lamp, { in: { state: "trip", t: 1.1, v: 1.1 } });
-  assert.deepEqual(s.monitorStates.scope, { b: { state: "trip", t: 2 } });
-  assert.equal(s.logs.length, 0);
-  const next = reduce(s, { type: "run.started", run: "r2" });
-  assert.deepEqual(next.monitorStates, {});
+    started,
+  );
+  assert.equal(s, started);
 });
 
 test("run.sample_times: the run's resolved sample times, by node, for View › Sample times (#126)", () => {

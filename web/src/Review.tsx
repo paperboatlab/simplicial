@@ -22,17 +22,14 @@ export function Review({
   const n = misfits.length;
   return (
     <Dialog
+      type="sheet"
       help={HELP.review}
       title={`${n} ${n === 1 ? "change doesn't" : "changes don't"} fit ${station}`}
       onClose={onClose}
-      actions={
-        <>
-          <span className="grow" />
-          <Key kind="primary" onClick={() => onApply(misfits.filter((m) => !gone.has(m.key)))}>
-            Apply
-          </Key>
-          <Key onClick={onClose}>Cancel</Key>
-        </>
+      mainKey={
+        <Key kind="primary" onClick={() => onApply(misfits.filter((m) => !gone.has(m.key)))}>
+          Apply
+        </Key>
       }
     >
       <p>

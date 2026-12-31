@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-help-ids/1",
   "app": "simplicial",
-  "version": "0.16.0",
+  "version": "0.18.0",
   "ids": [
     {
       "id": "simplicial.page.start",
@@ -77,6 +77,11 @@
       "id": "simplicial.dialog.toolkits",
       "kind": "dialog",
       "title": "Toolkits"
+    },
+    {
+      "id": "simplicial.dialog.upload",
+      "kind": "dialog",
+      "title": "Upload to a board"
     },
     {
       "id": "simplicial.dialog.run-settings",
@@ -314,9 +319,19 @@
       "title": "Display"
     },
     {
+      "id": "simplicial.block.gauge",
+      "kind": "block",
+      "title": "Gauge"
+    },
+    {
       "id": "simplicial.block.graph",
       "kind": "block",
       "title": "Graph"
+    },
+    {
+      "id": "simplicial.block.knob",
+      "kind": "block",
+      "title": "Knob"
     },
     {
       "id": "simplicial.block.lamp",
@@ -324,9 +339,19 @@
       "title": "Lamp"
     },
     {
+      "id": "simplicial.block.level",
+      "kind": "block",
+      "title": "Level"
+    },
+    {
       "id": "simplicial.block.scope",
       "kind": "block",
       "title": "Scope"
+    },
+    {
+      "id": "simplicial.block.slider",
+      "kind": "block",
+      "title": "Slider"
     },
     {
       "id": "simplicial.block.speaker",
@@ -612,6 +637,46 @@
       "id": "simplicial.block.wrap-angle",
       "kind": "block",
       "title": "Wrap Angle"
+    },
+    {
+      "id": "simplicial.block.analog-in",
+      "kind": "block",
+      "title": "Analog input"
+    },
+    {
+      "id": "simplicial.block.board",
+      "kind": "block",
+      "title": "Board picture"
+    },
+    {
+      "id": "simplicial.block.digital-in",
+      "kind": "block",
+      "title": "Digital input"
+    },
+    {
+      "id": "simplicial.block.digital-out",
+      "kind": "block",
+      "title": "Digital output"
+    },
+    {
+      "id": "simplicial.block.distance-sensor",
+      "kind": "block",
+      "title": "Distance sensor"
+    },
+    {
+      "id": "simplicial.block.encoder",
+      "kind": "block",
+      "title": "Encoder"
+    },
+    {
+      "id": "simplicial.block.pwm-out",
+      "kind": "block",
+      "title": "PWM output"
+    },
+    {
+      "id": "simplicial.block.servo",
+      "kind": "block",
+      "title": "Servo"
     },
     {
       "id": "simplicial.block.clock",
@@ -1179,6 +1244,11 @@
       "title": "no such hub, or its folder is gone"
     },
     {
+      "id": "simplicial.msg.hub-unreadable",
+      "kind": "message",
+      "title": "{why}"
+    },
+    {
       "id": "simplicial.msg.no-folder",
       "kind": "message",
       "title": "no such folder"
@@ -1364,6 +1434,26 @@
       "title": "{name} already exists"
     },
     {
+      "id": "simplicial.msg.drop-exists",
+      "kind": "message",
+      "title": "{name} already exists"
+    },
+    {
+      "id": "simplicial.msg.drop-name",
+      "kind": "message",
+      "title": "{name}: a name Simplicial doesn't take"
+    },
+    {
+      "id": "simplicial.msg.drop-too-large",
+      "kind": "message",
+      "title": "too large: 2 GiB at most"
+    },
+    {
+      "id": "simplicial.msg.drop-broken",
+      "kind": "message",
+      "title": "{name} didn't come whole"
+    },
+    {
       "id": "simplicial.msg.flow-exists",
       "kind": "message",
       "title": "{name} already exists"
@@ -1487,6 +1577,31 @@
       "id": "kit.msg.created",
       "kind": "message",
       "title": "Created {what}"
+    },
+    {
+      "id": "kit.msg.adding",
+      "kind": "message",
+      "title": "Adding {what} to {where}"
+    },
+    {
+      "id": "kit.msg.added",
+      "kind": "message",
+      "title": "{what} added to {where}"
+    },
+    {
+      "id": "kit.msg.added-stopped",
+      "kind": "message",
+      "title": "{what} added to {where}"
+    },
+    {
+      "id": "kit.msg.add-stopped",
+      "kind": "message",
+      "title": "Stopped adding {what}"
+    },
+    {
+      "id": "kit.msg.not-added",
+      "kind": "message",
+      "title": "Couldn't add {what}"
     },
     {
       "id": "kit.msg.restored",

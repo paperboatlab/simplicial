@@ -19,7 +19,7 @@ Default address: `ws://localhost:51301`.
 | `type`         | Fields                                      | Sent                         |
 | -------------- | ------------------------------------------- | ---------------------------- |
 | `hello`        | `protocol: "paperboat/0"`, `engine: string`, `station?: { view: "scene" \| "graph" \| "web", page?: string, visible?: boolean, orientation?: "cube" \| "axes" }`, `run?: RunSettings` (its defaults), `toolkits?: ToolkitStatus[]` (without `versions` and `default`: `toolkit.versions` asks for them), `flows?: FlowType[]` (the flow types a sheet may be, #9), `server?: string` (who it is: new each start, kept by a restart; a page that hears another on its address stops, #395), `files?: true` (the station answers `file.get`), `person?: string` (who this connection is among those who watch runs; present: the station takes `flow.watch`, see [Watching runs](#watching-runs)). A station host may leave out, from any message, the keys an older engine's schema refuses (`core::set_schema_keys`) | on connect. A station whose `view` is `web` is drawn as `scene`: its own page (`station.page`) isn't shown (#860) |
-| `catalog`      | `blocks: BlockDef[]`, `connectors?: Connectors` (see below), `objects?`, `board?` | on connect                   |
+| `catalog`      | `blocks: BlockDef[]`, `connectors?: Connectors` (see below), `objects?`, `board?`, `targets?: TargetDef[]` (the boards a flow can be built for, see [Boards](#boards)) | on connect                   |
 | `scene`        | `entities: Entity[]`, `view?: View`         | on connect, and on reset     |
 | `graph.load`   | `graph: { flow?, nodes, edges }`            | on connect (starter graph), after `station.load` and `variables.load`: the starter is complete once it is here |
 | `station.load` | `station: Station`                          | on connect, before `graph.load`, if the station has a starter (its descriptor's `[station]`) |
@@ -29,7 +29,7 @@ Default address: `ws://localhost:51301`.
 | `variables.patch` | `values: { name: value }` | during a run, when a block set tunable variables (`Context::set_variable`, #166): what changed, formulas that follow included. The UI keeps the non-formula ones in the project; the station already keeps them for the next run |
 | `scene.patch`  | `entities: ({id} & Partial<Entity>)[]`      | during a run                 |
 | `run.queued`   | `run: string`, `after?: Person` (whose run is right before it), `flow?`, `by?` as `run.started` | in a shared hub, when a run waits its turn |
-| `run.started`  | `run: string`, `duration?: number` (s of its clock, 0 until cancelled; a run-once has none), `flow?: string`, `by?: Person` (on a run others may watch: its flow and who started it) | when a run starts |
+| `run.started`  | `run: string`, `duration?: number` (s of its clock, 0 until cancelled; a run-once has none), `flow?: string`, `by?: Person` (on a run others may watch: its flow and who started it), `formulas?: {block: {setting: number}}` (what the formulas typed into the settings of the Board's blocks came to) | when a run starts |
 | `run.starter`  | `run: string`, `stops_in?: number` (s)      | to those who watch a run: its starter's connection is gone and it stops in `stops_in`; without it, they are back |
 | `run.progress` | `run: string`, `fraction: number` (0–1)     | during a run: when it moved by a thousandth at least, at its end, and every frame of a run in real time |
 | `run.speed`    | `run: string`, `speed: number`              | during a run, when it took a `run.speed` from the UI (#219): it goes on at this speed from now. The UI shows it as the run's speed |
@@ -48,6 +48,7 @@ Default address: `ws://localhost:51301`.
 | `tune.result` | `id: string`, `pid: string`, `plant?: { num, den, delay }`, `measured?: [node, port]` (what is compared with the set point), `kind?: "PI" \| "PID" \| "PD"`, `step?`, `load?`, `load_at?: number` (from rest, the set point jumps by `step`; at `load_at` a load comes on the PID's output), `t?: number[]`, `now?`, `new?` (a loop: its `gains`, `stable`, `crossover`, `gain_margin`, `phase_margin`, the numbers of its answer `rise_time`, `overshoot`, `settling_time`, `drop`, and at the times `t` what it measures, `y`, and what the PID gives, `u`), `error?: string`, `block?: string` | the answer to `tune.request`: the plant the PID drives, the loop with the gains it has and with new ones, its limits, filter and anti-windup in both; or why there are none and the block that is the reason |
 | `tune.measuring` | `id: string`, `pid: string`, `measured: [node, port]`, `around: number` (where the measured value stood), `held: number` (the PID's output there), `push: number` (how far that goes to each side), `band: number` (how far the measured value may go), `swing?`, `period?: number` (of the last whole period), `done`, `of: number` (periods), `t`, `y`, `u: number[]` (the new points: what is measured and what the PID gave) | while a PID's plant is measured (`tune.measure`), at most ~20 a second |
 | `tune.measured` | `id: string`, `pid: string`, `plant?: { num, den, delay, speed, around, held }`, `fit?: number` (how much of the movement the plant gives back, %), the numbers of `tune.measuring`, `error?: string`, `block?: string` | the measuring is over, once per `tune.measure`: the plant, for `tune.request`, or why there is none (the measured value left its band, `tune.stop`, the run ended, the PID is at its limit) |
+| `target.state` | `on: string`, `state: "ready" \| "writing" \| "building" \| "sending" \| "running"`, `plugged: boolean`, `port?`, `ports?: { port, name, board }[]`, `uploaded?: number`, `size?: { flash, ram }`, `sent?: number`, `step_us?`, `late?`, `live?: { node, setting }[]`, `refused?: { why, text, node?, command? }` | how a board stands, see [Boards](#boards) |
 
 ## UI → Station
 
@@ -60,18 +61,22 @@ Default address: `ws://localhost:51301`.
 | `run.cancel` | `run?: string`: this connection's own run when absent; else one it started, or the one of the flow it shows |
 | `flow.watch` | `flow: string`: the flow the page shows now, as `graph.run`'s `flow_file` says it (empty: not saved); `renamed?: true`: the same flow by another name (Save as); `results?: string`: the run that the page shows of it, by its results' name (`run.finished`'s `results.run`), so that they stay: the station may have restarted since. See [Watching runs](#watching-runs) |
 | `run.speed`  | `speed: number` (as `RunSettings.speed`: times real time, 0 as fast as it can): the speed changed during a run (#219). The run goes on from where it is at the new speed, neither jumping ahead nor stalling, and answers with a `run.speed`. One out of range is refused with a `log` error; between runs (the run ended on the way) it is ignored, as the next `graph.run` brings its own speed. `run?: string`: a watched run of this person's, started by another connection |
-| `input`      | `key: string` (a `KeyboardEvent.code`, e.g. `"Space"`), `down: boolean`, `run?: string` (as `run.speed`'s) |
+| `input`      | `key: string`, `run?: string` (as `run.speed`'s), and either `down: boolean` (`key` is a `KeyboardEvent.code`, e.g. `"Space"`, a Switch's id, or a Choice's button, `"<id>:<place>"`) or `value: number` (`key` is a Slider's or a Knob's id: the run takes the number at its next step and holds it to the block's From, To and Step; every run starts at the block's `initial`) |
 | `file.get` | `name: string`, `at?: number` (0): the file of a mesh, from byte `at` on, to a station whose `hello` says `files: true`. See [Files](#files) |
 | `station.restart` | — (restarts the station process with its startup arguments) |
 | `toolkit.install` | `name: string`, `version?: string` (installs the named toolkit, as Paperboat lists it, and rebuilds the engine; version is tag like `0.1.0` or `dev`) |
 | `toolkits.list` | — (asks how the toolkits are now: one may have been installed in a terminal. A `toolkits.status` without `versions` answers) |
 | `toolkit.versions` | `name: string` (requests available release tags for the named toolkit) |
-| `toolkit.update`  | `name: string` (updates the named toolkit from its repository and rebuilds the engine) |
 | `toolkit.uninstall` | `name: string` (removes the named toolkit and rebuilds the engine) |
 | `analysis.request` | `id: string`, `analysis: string` (an `AnalysisDef` name from `catalog.analyses`), `graph: { nodes, edges }` (the part to analyse: its blocks and the wires between them), `inputs` / `outputs: [node, port][]` (its boundary: u fed from outside, y read outside), `options?` (the analysis's own), `variables?`. Answered with `analysis.result`, outside any run ([paperboat#370](https://github.com/paperboatlab/paperboat/issues/370)) |
 | `tune.request` | `id: string`, `pid: string` (the PID's node id), `graph` (the whole flow), `kind?: "PI" \| "PID" \| "PD"` (absent: the gains it has), `crossover?: number` (how fast, rad/s; absent: found from the plant), `phase_margin?: number` (how calm, degrees; absent: 60; one the PID can't reach gives the nearest it can), `plant?: { num, den, delay, speed?, around?, held? }` (as `tune.measured` gave it: the answers start where it stood, `around` with the PID giving `held`, and the set point jumps by about a quarter of `around`; absent: as the wires have it, from 0), `variables?`. Answered with `tune.result`, outside any run. The loop is the one around this PID: a loop inside it stays closed, one outside it is open at this PID's set point |
 | `tune.measure` | `id: string`, `pid: string`, `strength?: number` (times the push the station chooses, a tenth of the PID's limits; absent: 1), `band?: number` (how far the measured value may go to each side of where it stands; absent: a quarter of it, or of its set point). During this connection's run: this PID alone swings its output a little around where it stands, for four periods and within its limits, and then its gains go on. Answered with `tune.measuring` and `tune.measured` |
 | `tune.stop` | — (ends the measuring; the PID's gains go on at once) |
+| `target.watch` | `on: string` (a target's id; empty: the page shows no board), `port?: string` |
+| `target.run` | as `graph.run`: `graph`, `flow_file?`, `station?`, `settings?`, `variables?`; `settings.on` says which board |
+| `target.upload` | as `target.run`; the board is then left to run the program by itself. `controls?: {node: number}`: what each control of the Board keeps there, as the person confirmed it; one left out keeps where the flow starts it |
+| `target.end` | `on: string`, `port?: string` (ends the program a board runs by itself) |
+| `target.set` | `node: string`, `setting: string`, `value: number` (one of `target.state.live`, while the board runs) |
 
 ## Files
 
@@ -162,6 +167,13 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
   // one port per element; else the first output is a number, a vector with those components, or a
   // matrix. From series' "columns".
   "series_from": "columns",
+  // optional: the id of a matrix param with a row for each number of the first output (State
+  // space's "C"). With one row the output is as the block declares it; with several it is a list of
+  // numbers. A value that reads a variable leaves the port as declared in the UI, which has no
+  // values there; the engine has them and takes the port from the value.
+  "rows_from": "C",
+  // optional: the id of a text param whose text is the unit of the outputs. A Slider's "unit".
+  "unit_from": "unit",
   // optional: the block works element by element (Gain, Sum, Integrator, PID…). Its signal
   // ports carry "broadcast": true and also join a vector port. With a vector in, the station
   // runs it once per element and its outputs are vectors of that length; with numbers, as
@@ -191,6 +203,10 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
 // RunSettings: hello.run (the station's defaults) and graph.run.settings (this run's
 // changes; any but mode). A value out of range fails the run with a log, not the station.
 // duration: 0 means run indefinitely until cancelled, a Stop block, or every path ending.
+// on, port, late, keep: the board it runs on instead (see Boards). Absent: this computer.
+// emulated: with on, the board's emulator in the board's place (see Boards).
+// behind: what is behind the pins, for a flow with pin blocks on a station with ports called like pins (see Boards).
+// Absent: the station's model.
 { "mode": "clock", "duration": 10, "dt": 0.01, "speed": 1 }   // mode: clock | once; speed: times real time, 0 as fast as it can
 { "solver": "rk45", "solvers": ["rk4", "rk45", "rk2", "euler", "discrete"] }
 // solver: hello.run's default and graph.run.settings' override; solvers: what this engine has,
@@ -324,6 +340,44 @@ Built-in class table:
 ## Articula's protocol
 
 Articula, the OpenModelica editor, talks to its own server over `articula/0`, a separate WebSocket protocol that isn't part of `paperboat/0`. Its operations are in Articula's [ARCHITECTURE.md](https://github.com/paperboatlab/articula/blob/main/ARCHITECTURE.md) and its `server/src/server.cpp`.
+
+## Boards
+
+A flow can run on a board instead of on this computer: a station writes it as a program, builds it and sends it. A
+package declares each board it knows in `targets/<name>.toml`, with the commands of the package's own tools that build
+and send a program; `catalog.targets` lists those this computer has. A file's `[optimize]` table may name what
+`{optimize}` stands for in its compile and link commands, `small` and `fast`: a station builds small. Its `notice` is
+one line that a written program says in its head. Its `[picture]` draws the board for the page: shapes in the page's
+own colours and where each pin is (`TargetDef.picture`), which the Board picture block puts on the Board with the
+flow's blocks at their pins. A flow says where it runs in its run settings: `on` (a target's id;
+absent: this computer), `port` (absent: the board that is found by itself), `late` (`count` or `stop`) and `keep`.
+A target whose file names an emulator of its chip says `emulator`. With `emulated` in the run settings, a run builds the
+program as for the board and starts that emulator in the board's place. Nothing is sent and nothing stays on it, so
+`target.upload` and `behind: "real"` are refused, and the `target.state` of its job says `plugged` and names no `port`.
+In a flow with a pin block, where the station has inputs or outputs called like pins (`D9`, `A0`), each pin block is
+joined to the one that is called like its pin, and `behind` says what is behind the pins: absent, the station, a
+model of what they are wired to, and a board's program runs with it behind its pins, which stay off; `real`, a board's
+own pins, and the station is no part of the program. This computer has no real pins: `real` is refused there, in the
+run's log. An upload is for the real pins whatever `behind` says. Results keep `behind` beside `on`. A flow without a
+pin block, or a station without such ports, takes no notice of it.
+
+A port that counts only in a simulation says `"stand_in": true`, and a block with one is a block for hardware. Such an
+input takes what stands in for the pin on this computer: on a board it takes nothing, and blocks that only feed it are
+not in the program. Such an output gives a model what goes to the pin. A text setting that names a pin of the board says
+which of the target's lists holds the ones to offer (`"pins": "pwm"`); the target's `pins.taken` says which pins can't
+be had, why, and whether only while the flow has a block of some type.
+
+The page says which board it shows with `target.watch` and hears how it stands in `target.state`, again at every
+change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. While
+sending, `sent` goes from 0 to 1, where the target's file says how to read the sender's progress (`[send_progress]`). A
+run that the station follows is `running`, with `run.started`, `signal` and `run.finished` as any run; an upload ends
+in `ready` with `uploaded`. While a board runs a program, `target.set` changes the numbers `live` lists, and `input`
+works the flow's Switch, Choice, Slider, Knob and keys there as in a run here; any other change takes another
+`target.run`. In a program that is uploaded those controls are constants: what they were when it was sent. What can't be done is `refused`: one sentence, the reason as `why`, and the block
+it is about, when it is one's. A board that starts again in the middle of a run ends the run; it isn't told to go on.
+Where the computer stands in the way, `text` says it and `command` is what clears it where one is needed: `unplugged`
+and `rights` stay in `target.state` while they hold, and go by themselves; `busy` is what the last `target.run` or
+`target.upload` met, and the next one takes it away.
 
 ## Station objects
 

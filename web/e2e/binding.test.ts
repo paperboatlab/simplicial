@@ -102,6 +102,7 @@ test("Unbind keeps the variable's value and Show leads to it, on a block's card"
       const c = card(id);
       await mouse(c.plate, 2);
       await until(`${id}'s ${param}, bound`, c.name(param));
+      await settled(); // the canvas may still be gliding after Fit
       await mouse(c.name(param));
       await until(`what ${param} is bound to`, c.line);
       return c;
@@ -634,6 +635,7 @@ test("a rename reaches the station objects, Ctrl Z takes it back, and what one u
       source: `window.__refused = []; window.WebSocket = class extends WebSocket {
         constructor(...a) {
           super(...a);
+          if (!this.url.includes("localhost:${app.station}")) return; // the page's other sockets aren't JSON
           this.addEventListener("message", (e) => {
             if (typeof e.data !== "string") return;
             const m = JSON.parse(e.data);

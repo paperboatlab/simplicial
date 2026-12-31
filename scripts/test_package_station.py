@@ -2,6 +2,7 @@
 
 import errno
 import io
+import json
 import os
 import random
 import stat
@@ -128,6 +129,29 @@ class StationPackTest(unittest.TestCase):
 
     def unpack(self):
         return package_station.cmd_unpack(self.archive, self.dest, verify=True)
+
+    def test_unpack_refuses_a_listed_file_that_is_not_the_packages(self):
+        outside = self.dest.parent / "outside.txt"
+        outside.write_text("not the package's", encoding="utf-8")
+        with zipfile.ZipFile(self.archive) as archive:
+            held = {name: archive.read(name) for name in archive.namelist()}
+        meta = json.loads(held.pop("PACKAGE.json"))
+
+        for path in (str(outside), "../outside.txt", "absent.txt", "PACKAGE.json", None):
+            with self.subTest(path=path):
+                listed = [*meta["files"], {"path": path, "size": 0, "sha256": "0" * 64}]
+                with zipfile.ZipFile(self.archive, "w") as archive:
+                    archive.writestr("PACKAGE.json", json.dumps({**meta, "files": listed}))
+                    for name, data in held.items():
+                        archive.writestr(name, data)
+
+                with patch.object(package_station, "sha256_file") as read:
+                    result = self.unpack()
+
+                self.assertEqual(result, {"ok": False, "error":
+                                          f"PACKAGE.json lists a file that is not one of the package's: {path}"})
+                read.assert_not_called()
+                self.assertFalse(self.dest.exists())
 
     def repack(self):
         result = package_station.cmd_pack(self.station, self.archive)

@@ -1,5 +1,7 @@
 #include "paperboat/core/run.hpp"
 
+#include "paperboat/core/board_step.hpp"
+
 #include "paperboat/core/executor.hpp"
 
 #include "measuring.hpp"
@@ -8,6 +10,7 @@
 #include <paperboat/toolkit/number.hpp>
 #include <paperboat/toolkit/series_data.hpp>
 #include <paperboat/toolkit/solve.hpp>
+#include <paperboat/toolkit/target.hpp>
 #include <paperboat/toolkit/variables.hpp>
 
 #include <algorithm>
@@ -271,7 +274,6 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   last_lag_warn_ = pace_wall_ - std::chrono::seconds(2);  // the first lag warns at once
   json started = {{"type", "run.started"}, {"run", id_}};
   if (settings_.mode == RunSettings::Mode::Clock) started["duration"] = settings_.duration;
-  emit_(started);
   json graph_json, station_json;
   try {  // variables first (#36): blocks and objects get the values they stand for
     vars_ = toolkit::Variables(variables);
@@ -281,22 +283,48 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     station_given_ = station_given;
     variables_given_ = variables;
     live_variables_ = variable_values(vars_);
+    if (json formulas = board_formulas(graph_given, graph_json, *spec_.catalog); !formulas.empty())
+      started["formulas"] = std::move(formulas);
   } catch (const toolkit::VariableError& err) {
+    emit_(started);
     fail(names_node(graph_given, station_given, err.where) ? err.where : "",
          std::string("invalid variables: ") + err.what());
     finish("failed");
     return false;
   } catch (const std::exception&
                err) {  // a graph or a Station of another shape (a node's id a number, #297): never out of the run
+    emit_(started);
     fail("", std::string("invalid flow: ") + err.what());
     finish("failed");
     return false;
   }
+  emit_(started);
   try {
     objects_ = make_station(station_json, *spec_.catalog);
+    // A program has the board's pins behind it and a run here the station: the other way round can't be had (yet).
+    if ((settings_.behind == "real") != real_pins_ && has_pin_ports(graph_json, *spec_.catalog, objects_)) {
+      fail("", real_pins_ ? "a program that runs by itself has the real pins behind it: choose Real pins"
+                          : "this computer has no real pins: run the flow on a board, or choose Model");
+      finish("failed");
+      return false;
+    }
     if (spec_.state) state_ = spec_.state();
     ctx_.state = state_.get();
-    g_ = prepare_graph(graph_json, *spec_.catalog, objects_);
+    g_ = prepare_graph(graph_json, *spec_.catalog, objects_, !real_pins_);
+    if (board_) {
+      if (spec_.executor) {
+        fail("", "this station runs its graphs its own way, which can't be taken a step at a time");
+        finish("failed");
+        return false;
+      }
+      for (auto& [_, node] : g_.nodes)
+        if (auto* step = dynamic_cast<BoardStep*>(node.block.get())) step->exchange = board_;
+    }
+    for (const auto& [node, text] : g_.notes) {
+      json line = log_msg("warn", text);
+      line["node"] = node;
+      emit_(line);
+    }
     std::set<std::string, std::less<>> given;
     for (SeriesInput& input : series) {
       try {
@@ -379,6 +407,15 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
             (std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
              (text == n.text.end() || text->second.empty() || text->second == "auto")));
   });
+  // A step of the board takes what it reads and gives what it writes once: no loop through it can be solved.
+  for (const auto& [first, loop] : g_.loops)
+    if (std::ranges::find(loop.blocks, kBoardType) != loop.blocks.end()) {
+      fail("",
+           "the model passes what the flow writes on a pin straight to what it reads on one, with no step between: "
+           "put a state there (a Transfer function, an Integrator or a Delay)");
+      finish("failed");
+      return false;
+    }
   try {
     sample_times();
   } catch (const GraphError& err) {
@@ -415,6 +452,8 @@ std::string Run::go(const json& graph, const json& station, const json& variable
     auto executor = spec_.executor ? spec_.executor(g_, settings_) : nullptr;
     if (!executor) executor = default_executor(g_, settings_);
     return finish(executor->execute(*this));
+  } catch (const BoardOver&) {
+    return finish(cancelled() ? "cancelled" : "failed");
   } catch (const std::exception& err) {
     return end(err);
   }
@@ -502,6 +541,9 @@ std::string Run::finish(const std::string& as) {
   if (status == "done") {
     if (state_)
       if (auto summary = state_->summary()) emit_(log_msg("info", *summary));
+    // A NumericModel the run integrated was never stepped: it is read where its state is, under its inputs there
+    for (const auto& c : continuous_)
+      if (c.numeric) c.numeric->read_at(states_t_, model_inputs(c));
     for (const auto& item : objects_) {
       try {
         if (auto values = format_values(item.instance->read()); !values.empty())
@@ -743,6 +785,11 @@ void Run::sample_times() {
   for (const auto& id : all) {
     Node& n = g_.nodes.at(id);
     if (n.commented && n.comment_mode == "out") continue;
+    // join_pins' own Constants: not blocks of the flow's, so nothing is said of them
+    if (id == kOpenPins || id == kHeldPins) {
+      constant.insert(id);
+      continue;
+    }
     if (n.object) {
       if (continuous.contains(id)) {
         evaluated.push_back(id);
@@ -1360,10 +1407,21 @@ std::vector<Node*> Run::nodes_of(const std::vector<std::string>& ids) {
   return out;
 }
 
-// A number's input got something else: a text, or a vector or a matrix from a port that says "any". The run fails there.
+// A number's input got something else: a text, or a vector from a port that says "any". The run fails there.
 static void check_number(const Node& node, const Node::Wired& w) {
   if (const auto mismatch = toolkit::number_value_mismatch(*w.value, w.vectors))
     throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+}
+
+// A number's input got a matrix: one of 1 by 1 is its number (the u of a state feedback u = -Kx), and any other stops
+// the run, which says its size.
+static double one_number(const Graph& g, const Node& node, const Node::Wired& w, const toolkit::Table& matrix) {
+  const std::size_t rows = matrix.size(), columns = rows == 0 ? 0 : matrix.front().size();
+  if (rows == 1 && columns == 1) return matrix.front().front();
+  const std::string tall = toolkit::integer_text(rows);
+  const bool an = tall.front() == '8' || rows == 11 || rows == 18;
+  throw GraphError(node.id, g.wires.at({node.id, w.port->id}).first + " gives " + (an ? "an " : "a ") + tall + " by " +
+                                toolkit::integer_text(columns) + " matrix, and " + w.port->id + " takes one number");
 }
 
 const toolkit::Values& Run::inputs_of(const Node& node) {
@@ -1390,12 +1448,29 @@ const toolkit::Values& Run::inputs_of(const Node& node) {
       w.slot = nullptr;
       continue;
     }
-    if (w.checked)
-      if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *w.value))
+    const toolkit::Value* value = w.value;
+    // What the input takes, where the wire brings another form of it: a number that reaches a list input is a list of
+    // one there (State space's one output), a list that reaches a matrix input is its column, and a matrix of one number
+    // is that number at a number's input.
+    toolkit::Value as;
+    if (w.checked) {
+      if (const double* number = std::get_if<double>(value); number && toolkit::is_vector_type(w.port->type))
+        value = &(as = toolkit::Vector{*number});
+      else if (const auto* list = std::get_if<toolkit::Vector>(value); list && w.port->matrix) {
+        toolkit::Table column;
+        column.reserve(list->size());
+        for (const double v : *list) column.push_back({v});
+        value = &(as = std::move(column));
+      }
+      if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *value))
         throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
-    if (w.number) check_number(node, w);
-    if (!w.slot) w.slot = &in.insert_or_assign(w.port->id, *w.value).first->second;
-    else *w.slot = *w.value;
+    }
+    if (w.number) {
+      if (const auto* matrix = std::get_if<toolkit::Table>(value)) value = &(as = one_number(g_, node, w, *matrix));
+      else check_number(node, w);
+    }
+    if (!w.slot) w.slot = &in.insert_or_assign(w.port->id, *value).first->second;
+    else *w.slot = *value;
   }
   return in;
 }
@@ -1431,6 +1506,8 @@ Run::Numbers Run::numbers_in(const Node& node) {
         throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
     if (w.index < 64) wired |= std::uint64_t{1} << w.index;
     if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;
+    else if (const auto* matrix = std::get_if<toolkit::Table>(w.value); matrix && w.number)
+      node.x[w.index] = one_number(g_, node, w, *matrix);
     else if (w.number) check_number(node, w);
   }
   if (n > 64) wired = ~std::uint64_t{0};
@@ -2215,6 +2292,7 @@ void Run::advance_states() {
       ctx_.t = t0;
     }
     ctx_.dt = 0;
+    states_t_ = t0;
     return;
   }
   for (const Node* n : lane_states_)  // stepped in the pass, over this step: to its end
@@ -2295,7 +2373,7 @@ void Run::advance_states() {
     if (changed) solver_->restart();
     const double t = ctx_.t;
     x0 = x1;
-    if (crossings_ && continuous_blocks_) end_holds = end_crossings_hold(t, x0);
+    if (!whole_steps_ && crossings_ && continuous_blocks_) end_holds = end_crossings_hold(t, x0);
     if (!logged_.empty()) {  // for the logging between the step's ends (log_between) alone
       f0 = derivatives(t, x0);
       put_states(x0);
@@ -2308,10 +2386,10 @@ void Run::advance_states() {
     ctx_.t = t;
   }
   // Zero crossings (#114): a sign change of a block's or a Model's event function inside the step ends the
-  // step there, located by bisection.
+  // step there, to 1e-12 s (1e-12 of the time, past 1 s).
   auto& events = step_events_;  // (continuous_ index, its event) at the step's end
   events.clear();
-  if (crossings_ && continuous_blocks_) {
+  if (!whole_steps_ && crossings_ && continuous_blocks_) {
     // Watching changes nothing the run computes: a story's outputs (no pass outside it gives them again) are
     // put back after.
     std::vector<std::pair<Node*, toolkit::Values>> kept;
@@ -2357,11 +2435,53 @@ void Run::advance_states() {
         solve(x, t0, s);
         return x;
       };
+      // The step ends where halving it again and again would put the first change of sign. Looking at every half
+      // would take some thirty looks, so a narrow bracket is closed round the change first (nothing crossed at a,
+      // something at b), and a half that falls outside it is answered without a look. For functions that change sign
+      // once in the step, that is halving's answer, bit for bit.
+      const double near = 1e-12 * std::max(1.0, t0 + h);
+      double a = 0, b = h;
+      auto& ga = step_ga_;
+      auto& gb = step_gb_;
+      ga = g0;
+      gb = g1;
+      std::optional<bool> moved;  // the end the last look moved: true, b
+      const auto look = [&](double s) {
+        crossings(t0 + s, state_at(s), step_g_);
+        const bool over = crossed(g0, step_g_);
+        // An end that stays put two looks running has its values weakened, by how little the new ones at the other
+        // end differ from those they replace (Anderson and Björck), so that the secant goes over to its side.
+        if (over == moved) {
+          auto& stayed = over ? ga : gb;
+          const auto& replaced = over ? gb : ga;
+          for (std::size_t k = 0; k < stayed.size() && k < replaced.size() && k < step_g_.size(); ++k) {
+            const double less = 1 - step_g_[k] / replaced[k];
+            stayed[k] *= less > 0 ? less : 0.5;
+          }
+        }
+        moved = over;
+        (over ? b : a) = s;
+        (over ? gb : ga).swap(step_g_);
+      };
+      // The bracket closes by the secant through its ends, held near enough to the middle that a function that jumps,
+      // or lies flat, never takes more than a few looks over what halving would.
+      const double eps = near / 4;  // half the width it closes to
+      const int most = std::ilogb(h / (2 * eps)) + 5;
+      for (int i = 0; i < 100 && b - a > 2 * eps; ++i) {
+        const double mid = (a + b) / 2;
+        double s = b;  // of the functions that crossed by b, the first to meet zero on its secant
+        for (std::size_t k = 0; k < g0.size() && k < ga.size() && k < gb.size(); ++k)
+          if (cuts(k) && across(g0[k], gb[k])) s = std::min(s, a + (b - a) * (ga[k] / (ga[k] - gb[k])));
+        s = std::clamp(s, a + eps, b - eps);
+        const double room = eps * std::ldexp(1.0, most - i) - (b - a) / 2;
+        if (std::abs(s - mid) > room) s = s < mid ? mid - room : mid + room;
+        look(s > a && s < b ? s : mid);
+      }
       double lo = 0, hi = h;
-      for (int i = 0; i < 100 && hi - lo > 1e-12 * std::max(1.0, t0 + h); ++i) {
+      for (int i = 0; i < 100 && hi - lo > near; ++i) {
         const double mid = (lo + hi) / 2;
-        crossings(t0 + mid, state_at(mid), step_g_);
-        (crossed(g0, step_g_) ? hi : lo) = mid;
+        if (mid > a && mid < b) look(mid);
+        (mid >= b ? hi : lo) = mid;
       }
       x1 = state_at(hi);
       auto& g = step_g_;
@@ -2422,6 +2542,7 @@ void Run::advance_states() {
     ctx_.node = {};
   }
   ctx_.t = t0;
+  states_t_ = t0 + ctx_.dt;  // an event may have ended the step sooner
 }
 
 Run::Origin Run::origin_of(const std::string& id, std::span<const double> own) {
@@ -2912,6 +3033,35 @@ RunSettings with_overrides(RunSettings base, const json& settings) {
       throw std::invalid_argument("run setting refine must be a whole number, 1 to 1000");
     base.refine = v.get<int>();
   }
+  if (settings.contains("on")) {
+    const auto& v = settings.at("on");
+    if (!v.is_string() || !toolkit::is_target_id(v.get<std::string>()))
+      throw std::invalid_argument("run setting on must be \"<package>/<target>\"");
+    base.on = v.get<std::string>();
+  }
+  if (settings.contains("port")) {
+    const auto& v = settings.at("port");
+    if (!v.is_string() || v.get<std::string>().empty()) throw std::invalid_argument("run setting port must be a port");
+    base.port = v.get<std::string>();
+  }
+  if (settings.contains("late")) {
+    const auto& v = settings.at("late");
+    if (v != "count" && v != "stop") throw std::invalid_argument("run setting late must be \"count\" or \"stop\"");
+    base.stop_when_late = v == "stop";
+  }
+  if (settings.contains("keep")) {
+    if (!settings.at("keep").is_boolean()) throw std::invalid_argument("run setting keep must be true or false");
+    base.keep = settings.at("keep").get<bool>();
+  }
+  if (settings.contains("behind")) {
+    if (settings.at("behind") != "real") throw std::invalid_argument("run setting behind must be \"real\"");
+    base.behind = "real";
+  }
+  if (settings.contains("emulated")) {
+    if (!settings.at("emulated").is_boolean())
+      throw std::invalid_argument("run setting emulated must be true or false");
+    base.emulated = settings.at("emulated").get<bool>();
+  }
   if (settings.contains("solver")) {
     if (!settings.at("solver").is_string()) throw std::invalid_argument("run setting solver must be a string");
     const std::string s = settings.at("solver").get<std::string>();
@@ -2966,6 +3116,8 @@ json settings_json(const RunSettings& s) {
   if (!s.solver.empty()) {
     j["solver"] = s.solver;
   }
+  if (!s.behind.empty()) j["behind"] = s.behind;
+  if (s.emulated) j["emulated"] = true;
   j["solvers"] = toolkit::solve::names();
   const auto& o = s.solver_options;
   j["solver_options"] = {{"rtol", o.rtol},         {"atol", o.atol},           {"min_step", o.min_step},
@@ -2973,10 +3125,32 @@ json settings_json(const RunSettings& s) {
   return j;
 }
 
+json board_formulas(const json& given, const json& resolved, const toolkit::Catalog& catalog) {
+  json out = json::object();
+  if (!given.is_object() || !given.contains("nodes") || !resolved.contains("nodes")) return out;
+  for (const auto& node : given.at("nodes")) {
+    if (!node.contains("params") || !node["params"].is_object()) continue;
+    const auto id = node.value("id", std::string{});
+    for (const auto& [setting, value] : node["params"].items()) {
+      if (!value.is_object() || !value.contains("expr")) continue;
+      for (const auto& made : resolved.at("nodes")) {
+        if (made.value("id", std::string{}) != id) continue;
+        const auto* entry = catalog.find(made.value("type", std::string{}));
+        if (entry && !entry->def.instrument.empty()) {
+          const json& number = made.at("params").at(setting);
+          out[id][setting] = number.is_boolean() ? json(number.get<bool>() ? 1 : 0) : number;
+        }
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 std::string run(const std::string& id, const json& graph, const json& station, const Station& spec, const Emit& emit,
                 const KeysNow& keys, const std::stop_token& stop, const json& settings, const json& variables,
                 const VariablesNow& tune, const SpeedNow& speed, RunCache* cache, const Records& records,
-                std::vector<SeriesInput> series, SeriesReader read) {
+                std::vector<SeriesInput> series, SeriesReader read, BoardStep::Exchange board) {
   RunSettings s;
   try {
     s = with_overrides(spec.run, settings);
@@ -2991,8 +3165,13 @@ std::string run(const std::string& id, const json& graph, const json& station, c
     ~Restore() { toolkit::solve::set_defaults(before); }
   } restore;
   toolkit::solve::set_defaults({s.solver, s.solver_options});
+  if (board) {  // the board keeps the time
+    s.real_time = false;
+    s.speed = 0;
+  }
   Run one(id, spec, s, emit, keys, stop, tune, speed, cache, records);
   one.reads(std::move(read));
+  one.behind_pins(std::move(board));
   return one.go(graph, station, variables, std::move(series));
 }
 
@@ -3008,7 +3187,7 @@ struct SolverDefaults {
 }  // namespace
 
 SteppedRun::SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit,
-                       const json& settings, const json& variables, Records records) {
+                       const json& settings, const json& variables, Records records, KeysNow keys, VariablesNow tune) {
   try {
     settings_ = with_overrides(spec.run, settings);
   } catch (const std::invalid_argument& err) {  // as core::run reports it
@@ -3021,8 +3200,8 @@ SteppedRun::SteppedRun(std::string id, const json& graph, const json& station, c
   settings_.real_time = false;  // the host keeps real time
   settings_.speed = 0;
   const SolverDefaults defaults(settings_);
-  run_ = std::make_unique<Run>(std::move(id), spec, settings_, std::move(emit), nullptr, std::stop_token{}, nullptr,
-                               nullptr, nullptr, std::move(records));
+  run_ = std::make_unique<Run>(std::move(id), spec, settings_, std::move(emit), std::move(keys), std::stop_token{},
+                               std::move(tune), nullptr, nullptr, std::move(records));
   if (!run_->start(graph, station, variables)) {
     status_ = "failed";
     return;

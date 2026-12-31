@@ -24,6 +24,8 @@ export type PortDef = {
   if?: string;
   /** A signal port that carries a matrix. It doesn't join a number's input. Absent: false. */
   matrix?: boolean;
+  /** A port that counts only in a simulation; a block with one is a block for hardware. An input takes what stands in for the pin on this computer (a model's signal): on a board it takes nothing, and blocks that only feed it are left out of the program. An output gives a model what goes to the pin. Absent: false. */
+  stand_in?: boolean;
 };
 
 /** A setting on a block, or a property of a station object. number and boolean reach the block as numbers (boolean: a checkbox, 1 or 0); text, key (a KeyboardEvent.code, picked by pressing it) and file (a path, relative to the descriptor) as text; enum (one of options, a dropdown) as its name (and to an expression, its index). */
@@ -47,6 +49,8 @@ export type ParamDef = {
   if?: string;
   type: "text" | "key" | "file" | "variable" | "matrix";
   default: string;
+  /** A text that names a pin of a board: the list of TargetDef.pins that holds the ones to offer. Absent: no pin. */
+  pins?: "analog" | "digital" | "pwm" | "interrupt";
 } | {
   id: string;
   /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
@@ -199,6 +203,90 @@ export type Connectors = Record<string, ConnectorDef>;
 /** What a sheet is (#9): a Signal flow (values flow one way), a Step flow (control passes along step wires), a State flow (transitions between states) or a Model flow (acausal physical connections). */
 export type FlowType = "signal" | "step" | "state" | "model";
 
+/** A board a flow can be built for, as a package declares it (targets/<name>.toml). */
+export type TargetDef = {
+  /** "<package>/<name>": run.on takes it. */
+  id: string;
+  /** What it is called (Rover Mk2). */
+  name: string;
+  /** In a few letters (Mk2). */
+  short: string;
+  /** The USB ids of the board itself, "1209:0001". */
+  usb: string[];
+  /** Room for a program, bytes. */
+  flash: number;
+  /** Memory, bytes. */
+  ram: number;
+  /** Its clock rate, MHz. Absent: not said. */
+  mhz?: number;
+  /** The most signals a program sends back: what a Scope can show of it. */
+  signals: number;
+  /** The steps it can take, s. A step is a whole number of `unit`. */
+  step: {
+    min: number;
+    max: number;
+    unit: number;
+    /** A step of a run the station follows has to be shorter than this; the same as max: a run takes every step the board does. */
+    run_max: number;
+  };
+  /** What a pin setting may name: a setting's `pins` says which list. */
+  pins: {
+    analog: string[];
+    digital: string[];
+    pwm: string[];
+    interrupt: string[];
+    /** Pins that can't be had, whatever the lists say. */
+    taken: ({
+      pins: string[];
+      /** Why, in a few words, for the person. */
+      why: string;
+      /** Only that list loses them. Absent: every one. */
+      of?: "analog" | "digital" | "pwm" | "interrupt";
+      /** Only while the flow has a block of this type. Absent: always. */
+      by?: string;
+    })[];
+  };
+  picture?: TargetPicture;
+  /** The board's file names an emulator of its chip: a run may have it in the board's place (RunSettings.emulated). */
+  emulator?: boolean;
+};
+
+/** A board as the page draws it (targets/<name>.toml [picture]), in the page's own colours: x to the right and y down, from the board's top left corner. Absent from a target: it has no picture. */
+export type TargetPicture = {
+  /** The board's width and height; five units to a millimetre keep the words readable. */
+  size: [number, number];
+  /** Its power light, lit while the board is plugged in. Absent: none. */
+  light?: [number, number];
+  /** The board and its parts, drawn in this order. */
+  shapes: TargetShape[];
+  /** The middle of each pin's pad; a name may be on the board more than once (GND). */
+  pins: {
+    pin: string;
+    /** What the board prints at the pad. Absent: the pin's name. */
+    text?: string;
+    /** x and y. */
+    at: [number, number];
+  }[];
+};
+
+/** A path, a rectangle or a text of a board's picture; `look` says which of the page's colours and letters. */
+export type TargetShape = {
+  /** An SVG path: commands and numbers only. */
+  path: string;
+  look: "board" | "metal" | "dark" | "chip" | "header";
+} | {
+  /** x, y, width, height. */
+  rect: [number, number, number, number];
+  round?: number;
+  look: "board" | "metal" | "dark" | "chip" | "header";
+} | {
+  text: string;
+  /** Where it starts, or its middle or end (align). */
+  at: [number, number];
+  look: "name" | "part" | "small";
+  align?: "middle" | "end";
+};
+
 export type BlockDef = {
   type: string;
   label: string;
@@ -229,6 +317,10 @@ export type BlockDef = {
   outputs_from?: string;
   /** The id of a text param naming a series' elements ("x v a"; a matrix's rows split by ";") that shapes the outputs, in the unit of the `unit` param: a form with no output gets one port per element; else the first output is a number, a vector with those components, or a matrix. From series' columns. */
   series_from?: string;
+  /** The id of a matrix param with a row for each number of the first output: with one row the output is as the block declares it, with several it is a list of numbers. State space's C. */
+  rows_from?: string;
+  /** The id of a text param whose text is the unit of the outputs. A Slider's unit. */
+  unit_from?: string;
   /** It works element by element: its signal ports take vectors too (they are marked broadcast), scalars broadcast, and with any vector in, its outputs are vectors of that length, one instance per element. Absent: false. */
   elementwise?: boolean;
   /** false: its outputs this step don't depend on its inputs this step (an integrator, a delay), so a feedback loop may pass through it. Absent: true. */
@@ -365,6 +457,9 @@ export type ToolkitStatus = {
   /** Set while an operation is running for this toolkit. */
   busy?: "installing" | "updating" | "uninstalling";
 };
+
+/** The numbers of formulas, {block: {setting: number}}, a boolean as 0 or 1. */
+export type Formulas = Record<string, Record<string, number>>;
 
 /** Somebody who watches or runs on a station: one of a shared hub's people, or the one person of a station that isn't shared (no name or colour). */
 export type Person = {
@@ -556,7 +651,7 @@ export type BlockView = {
 export type Replaced = {
   /** The type it had. */
   type: string;
-  /** The form it is now. */
+  /** The form it is now; empty where the block is now that block itself. */
   form: string;
   /** Its settings that have another id now, by the old one. */
   params?: Record<string, string>;
@@ -591,6 +686,18 @@ export type RunSettings = {
   solver?: "rk4" | "rk45" | "rk2" | "euler" | "discrete" | "cvode" | "ida";
   /** The solvers this engine has (solve::names()), the default first. In hello.run only: the UI offers these and hides the rest. */
   solvers?: string[];
+  /** Where the flow runs: a target's id (catalog.targets). Absent: on this computer. */
+  on?: string;
+  /** The board's serial port (/dev/ttyACM0, COM3), with `on`. Absent: the board that is found by itself. */
+  port?: string;
+  /** On a board, what a step that starts late does: count, it is counted and the run goes on (the default); stop, the board stops. */
+  late?: "count" | "stop";
+  /** On a board, the program that is written is also kept beside the flow file. */
+  keep?: boolean;
+  /** With `on`: the board's emulator runs the program in the board's place, on this computer. Nothing is sent, so there is no upload, and it has no real pins (`behind`). */
+  emulated?: boolean;
+  /** What is behind the pins, for a flow with pin blocks on a station whose inputs and outputs are called like pins (D9, A0): absent, the station, a model of what they are wired to (a board's program then runs with it behind its pins, which stay off); real, a board's own pins. This computer has no real pins: real is refused there. A flow without a pin block, or a station without such ports, takes no notice of it. */
+  behind?: "real";
   /** The run's solver options (#196); each left out keeps the station's. */
   solver_options?: {
     /** Relative tolerance (rk45, cvode, ida). */
@@ -919,6 +1026,8 @@ export type ServerMsg =
     board?: BoardLayout;
     /** What the imported toolkits can analyse outside the flows (pb#370): offered on a subsystem or a selection. */
     analyses?: AnalysisDef[];
+    /** The boards a flow can be built for, from the packages this computer has: run.on takes one's id. */
+    targets?: TargetDef[];
   }
   | {
     type: "scene";
@@ -994,6 +1103,8 @@ export type ServerMsg =
     flow?: string;
     /** Who started it. */
     by?: Person;
+    /** What the formulas typed into the settings of the Board's blocks came to: a page can't work a formula out. Absent with none. */
+    formulas?: Formulas;
   }
   | {
     type: "run.starter";
@@ -1156,7 +1267,7 @@ export type ServerMsg =
   | {
     type: "toolkits.status";
     toolkits: ToolkitStatus[];
-    /** What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart. Absent: an install or removal this station ran. */
+    /** What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart or say that the station starts again by itself. Absent: an install or removal this station ran and doesn't start again for. */
     changed?: {
       /** The toolkits, and the packages' subsystems, installed or updated, each at its new version. */
       added: ToolkitChange[];
@@ -1170,6 +1281,8 @@ export type ServerMsg =
       } | null;
       /** Where the change was made: launcher, terminal, an app's name. */
       from: string;
+      /** The station takes a toolkit this installed or updated and starts again by itself: at once, or when no run of it goes. Absent: it doesn't. */
+      restart?: "now" | "after-runs";
     };
   }
   | {
@@ -1284,6 +1397,54 @@ export type ServerMsg =
     size?: number;
     /** Why the page can't have the file, as a sentence about it ("it isn't in the station's folder"). */
     error?: string;
+  }
+  | {
+    type: "target.state";
+    /** The target's id. */
+    on: string;
+    /** ready: nothing under way. writing, building, sending: the program is on its way. running: the board runs it and the station follows, with run.started, signal and run.finished as for any run. */
+    state: "ready" | "writing" | "building" | "sending" | "running";
+    /** A board is plugged in: the port setting's, or one found by itself. */
+    plugged: boolean;
+    /** That board's port. */
+    port?: string;
+    /** This computer's serial ports, for the Port setting. */
+    ports?: {
+      port: string;
+      /** The board's name, or its chip's. */
+      name: string;
+      /** Found by itself: port can be left out. */
+      board: boolean;
+    }[];
+    /** When the station last left a program running alone on this board, Unix time, s. Absent: it has not, or has ended it since. */
+    uploaded?: number;
+    /** What the last program built takes, bytes (of TargetDef.flash and ram). */
+    size?: {
+      flash: number;
+      ram: number;
+    };
+    /** While sending: how much of the send is done, as the sender's own output says. Absent where the target's file doesn't say how to read it. */
+    sent?: number;
+    /** The longest step the board took since the target.state before, µs. */
+    step_us?: number;
+    /** The steps of this run that started late. */
+    late?: number;
+    /** The settings target.set changes while this program runs. Any other change takes another target.run or target.upload. */
+    live?: {
+      node: string;
+      setting: string;
+    }[];
+    /** Why what was asked wasn't done, or what was under way ended. Absent: nothing to say. */
+    refused?: {
+      /** block: a block can't run on a board; flow: the flow or its run settings can't: a loop, a vector, a rate, the solver, the step, too many signals or numbers; package: the target's package isn't here; tools: a tool of the package is missing; unplugged: no board is plugged in; busy: another program holds the port; rights: this account may not use the port; size: the program doesn't fit on the board; build: the build failed; the tool's lines are log messages; send: sending it failed; the tool's lines are log messages; stopped: the board stopped by itself: a step started late, with late "stop", or it started again in the middle of a run; lost: the line to the board went (the cable out); host: a shared hub's board is its host's alone. */
+      why: "block" | "flow" | "package" | "tools" | "unplugged" | "busy" | "rights" | "size" | "build" | "send" | "stopped" | "lost" | "host";
+      /** One sentence for the person. */
+      text: string;
+      /** The block it is about, when it is one block's. */
+      node?: string;
+      /** The command for the station's computer that clears the way, as it is typed, when one is needed. Absent: none. */
+      command?: string;
+    };
   };
 
 /** Every message the UI sends. */
@@ -1324,9 +1485,13 @@ export type ClientMsg =
   }
   | {
     type: "input";
+    /** A KeyboardEvent.code, or what a block of the run's Board is called by: a Switch's id, a Choice's button ("<id>:<place>"), a Slider's or a Knob's id. */
     key: string;
-    down: boolean;
-    /** The run the key is for, when this connection shows it and did not start it: its starter's alone. */
+    /** A key or a button went down (true) or up. */
+    down?: boolean;
+    /** In place of `down`: what the Slider or Knob called `key` is set to. The run takes it at its next step and holds it to the block's From, To and Step. */
+    value?: number;
+    /** The run it is for, when this connection shows it and did not start it: its starter's alone. */
     run?: string;
   }
   | {
@@ -1359,10 +1524,6 @@ export type ClientMsg =
   }
   | {
     type: "toolkit.versions";
-    name: string;
-  }
-  | {
-    type: "toolkit.update";
     name: string;
   }
   | {
@@ -1429,4 +1590,48 @@ export type ClientMsg =
   }
   | {
     type: "engine.machine";
+  }
+  | {
+    type: "target.watch";
+    /** The target's id. Empty: the page shows no board. */
+    on: string;
+    /** As RunSettings.port. */
+    port?: string;
+  }
+  | {
+    type: "target.run";
+    /** As graph.run.flow_file. */
+    flow_file?: string;
+    graph: Graph;
+    station?: Station;
+    settings?: RunSettings;
+    /** As graph.run.variables. */
+    variables?: Variables;
+  }
+  | {
+    type: "target.upload";
+    /** As graph.run.flow_file. */
+    flow_file?: string;
+    graph: Graph;
+    station?: Station;
+    settings?: RunSettings;
+    /** As graph.run.variables. */
+    variables?: Variables;
+    /** What the person confirmed each control of the Board is to keep: {block id: number}. A Switch's is 0 or 1, a Choice's the place of its option. One left out keeps where the flow starts it. */
+    controls?: Record<string, number>;
+  }
+  | {
+    type: "target.end";
+    /** The target's id. */
+    on: string;
+    /** As RunSettings.port. */
+    port?: string;
+  }
+  | {
+    type: "target.set";
+    /** The block's id. */
+    node: string;
+    /** The setting's id. */
+    setting: string;
+    value: number;
   };

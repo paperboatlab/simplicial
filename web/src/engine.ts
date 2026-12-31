@@ -1,22 +1,23 @@
 import type { Entity as StageEntity, MeshFiles } from "@paperboatlab/ui/stage";
 import { heardServer, serverFetch, serverReplaced } from "@paperboatlab/ui/workspace";
+import { playOn, startOrStop, usePlayClock } from "@paperboatlab/ui/plot";
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { PAGE_SERVER, GUEST } from "./hubs.ts";
+import { PAGE_SERVER, GUEST, isOut } from "./hubs.ts";
 import { withObjects } from "./variableEdits.ts";
 import { TraceStore } from "./traces.ts";
 import { runRouter } from "./flowRuns.ts";
 import { ReplayStore, runSpan, type Playback, type ReplayState } from "./replay.ts";
 import { type FilePiece, filePiece, type StationFiles, stationFiles, stationMeshes } from "./stationFiles.ts";
+import { nextTarget, type TargetState } from "./target.ts";
 import type {
-  AnalysisDef,
   BlockDef,
   ClientMsg,
   Connectors,
   BoardLayout,
   Entity,
   FlowType,
+  Formulas,
   Graph,
-  MonitorState,
   ObjectDef,
   Person,
   RunSettings,
@@ -26,6 +27,7 @@ import type {
   StationFlow,
   StationFlow0,
   StationView,
+  TargetDef,
   ToolkitStatus,
   Variables,
   VectorComponent,
@@ -42,6 +44,10 @@ export type RunState = {
   simTime?: number;
   /** How long it goes, s (0: until cancelled): the run's own, whatever this window's next run has. */
   duration?: number;
+  /** The board that computed it, by its target's id (Save results… names it); absent: this computer did. */
+  board?: string;
+  /** That board was an emulated one. */
+  emulated?: boolean;
   /** The speed the run took during it (run.speed, #219); absent: the one it started with. */
   speed?: number;
   /** Where the run was (wall clock, ms, and its own clock) when it took that speed: pacing goes on from there. */
@@ -59,6 +65,10 @@ export type RunState = {
   unbounded?: { msg: "simplicial.msg.not-finite" | "simplicial.msg.not-a-number"; block: string; t: string };
   /** Where the engine kept its results, every sample (run.finished.results): Save results… writes them from there. */
   results?: Extract<ServerMsg, { type: "run.finished" }>["results"];
+  /** The station goes on with it when a connection that watches it goes: it said which flow it is of (flow.watch). */
+  outlives?: boolean;
+  /** This connection went while it ran: the station says it again once the window is back, or runs it no more. */
+  cut?: boolean;
   /** Who started it, on a watched run this connection didn't start: another person, or another window of the same one. */
   by?: Person;
   /** Waiting: whose run is right before it. */
@@ -111,6 +121,8 @@ export type EngineState = {
   toolkits: ToolkitStatus[];
   /** The last toolkit change made anywhere (paperboat#258; toolkits.status' `changed`): a new object for each. */
   toolkitChange?: ToolkitChanged;
+  /** The station said it starts again by itself for a toolkit, and hasn't come back yet. */
+  restartDue?: boolean;
   /** The flow types a sheet may be (from hello, #9); absent: an older station that doesn't say. */
   flows?: FlowType[];
   /** The station hears the folder the page has open (hello.workspace: the scratchpad's, simplicial#412). */
@@ -119,10 +131,12 @@ export type EngineState = {
   /** The catalog's connector classes, for blocks' icon ports (§4). */
   connectors: Connectors;
   objects: ObjectDef[];
+  /** The boards a flow can be built for (catalog.targets), from the packages the station's computer has. */
+  targets: TargetDef[];
+  /** How the board the page watches stands (target.state, after target.watch). */
+  target: TargetState | null;
   /** The station's default Board layout (from catalog), if it shipped one. */
   board?: BoardLayout;
-  /** What the imported toolkits can analyse outside the flows (catalog, pb#370). */
-  analyses: AnalysisDef[];
   entities: Record<string, Entity>;
   /** What reads the files its meshes are in, for whoever draws the scene; another one for each connection. */
   meshes?: MeshFiles;
@@ -167,6 +181,8 @@ export type EngineState = {
   traceVersion: number;
   /** The latest value each monitor sent: what a Display or Image view shows. */
   latest: Record<string, number | string | number[]>;
+  /** What the run says the formulas of the Board's blocks came to (run.started). */
+  formulas: Formulas;
   /** Component labels for a vector a monitor shows (a Display's readout, a Graph's legend). */
   vectorComponents: Record<string, VectorComponent[]>;
   /** Blocks whose last `node.state` was running (where a Step flow run is). */
@@ -179,10 +195,6 @@ export type EngineState = {
   queued: string[];
   /** Blocks the last run reused from an earlier one (node.state cached). */
   cached: string[];
-  /** Each block's metric series (#17): points [x, y] in arrival order, at most MAX_METRIC_POINTS. */
-  metrics: Record<string, Record<string, MetricSeries>>;
-  /** What each monitor says (monitor.state), by its input (`in` when it has one): what a Lamp shows. */
-  monitorStates: Record<string, Record<string, MonitorReading>>;
   /** What each To series has kept (series.state): its tile's count and last value. */
   series: Record<string, SeriesState>;
   /** Console lines; `node` is the block (or station object) that wrote it or failed, `flow` the flow it is on. */
@@ -204,14 +216,13 @@ const RUN_FIELDS = [
   "sceneHistory",
   "replay",
   "latest",
+  "formulas",
   "vectorComponents",
   "active",
   "sampleTimes",
   "failed",
   "queued",
   "cached",
-  "metrics",
-  "monitorStates",
   "series",
 ] as const;
 export type FlowRun = Pick<EngineState, (typeof RUN_FIELDS)[number]>;
@@ -227,7 +238,8 @@ export const initial: EngineState = {
   blocks: [],
   connectors: {},
   objects: [],
-  analyses: [],
+  targets: [],
+  target: null,
   entities: {},
   view: { mode: "3d" },
   loaded: null,
@@ -248,14 +260,13 @@ export const initial: EngineState = {
   playback: { speed: 1, loop: false },
   traceVersion: 0,
   latest: {},
+  formulas: {},
   vectorComponents: {},
   active: [],
   sampleTimes: {},
   failed: [],
   queued: [],
   cached: [],
-  metrics: {},
-  monitorStates: {},
   series: {},
   logs: [],
   flow: "",
@@ -307,12 +318,8 @@ export const consoleLines = (logs: EngineState["logs"], flow: string): EngineSta
   logs.map((l) => (l.flow === undefined || l.flow === flow ? l : { ...l, node: undefined }));
 
 export type SignalMsg = Extract<ServerMsg, { type: "signal" }>;
-export type MetricSeries = { points: [number, number][]; unit?: string };
-export type MonitorReading = { state: MonitorState; t: number; v?: number };
 export type SeriesState = { name: string; kept: number; t: number; v?: number | null | (number | null)[] };
 
-/** Max points kept per metric series (the oldest go first). */
-export const MAX_METRIC_POINTS = 2000;
 /** What a replay control asks for (#284): the app's own, not the station's. */
 export type ReplayAction =
   | { type: "replay.start" }
@@ -339,7 +346,10 @@ export type Action =
   /** A run's message, for the flow that asked for the run (flowRuns.ts). */
   | { type: "flow.message"; flow: string; msg: ServerMsg | SignalsAction }
   | { type: "reset" }
-  | { type: "connection"; value: EngineState["connection"] }
+  /** `kept`: a shared hub's station, which holds a run for a person whose connection goes. */
+  | { type: "connection"; value: EngineState["connection"]; kept?: boolean }
+  /** What a lost connection left running and nothing has said since runs no more. */
+  | { type: "run.gone" }
   | { type: "meshes"; meshes: MeshFiles }
   /** The page's own edit of what the station keeps without sending back. */
   | { type: "edit"; station?: Station; variables?: Variables }
@@ -348,18 +358,6 @@ export type Action =
 
 /** Max Console lines kept in memory. */
 export const MAX_LOGS = 200;
-
-/**
- * Return all toolkits that are required by the current station or by missing blocks in the
- * open graph/project and are not currently installed.
- */
-export function missingRequiredToolkits(
-  toolkits: ToolkitStatus[],
-  missingBlockTypes: Iterable<string> = [],
-): ToolkitStatus[] {
-  const missingTypes = new Set(missingBlockTypes);
-  return toolkits.filter((t) => !t.installed && (t.required || !!t.blocks?.some((type) => missingTypes.has(type))));
-}
 
 /** The word for what the last run says of a block, if anything: failed, running, queued, cached (done says nothing). */
 export function runWord(
@@ -445,11 +443,14 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   connection: (s, m) => {
     if (m.value !== "closed") return { ...s, connection: m.value };
     if (s.connection === "open") {
-      // Lost an open connection: a run in flight won't report back.
+      // Lost an open connection: a run in flight won't report back. A shared hub's station holds the run of the flow on
+      // the canvas, when others may watch it, and says it again to its person once they are back (SharedRuns, 30 s): the
+      // host changing what a guest may do cuts their connections, and the run goes on.
       const lost = (run: RunState | null) => (run?.status === "running" ? { ...run, status: "failed" as const } : run);
       const others = eachRun(s.others, (r) => ({ ...r, run: lost(r.run) }));
+      const run = m.kept && s.run?.status === "running" && s.run.outlives ? { ...s.run, cut: true } : lost(s.run);
       const logs = pushLog(s.logs, { level: "warn", text: "connection lost, reconnecting…" });
-      return { ...s, connection: "closed", run: lost(s.run), others, logs };
+      return { ...s, connection: "closed", run, others, logs, target: null };
     }
     if (s.connection === "connecting" && s.logs.at(-1)?.text !== "waiting for station, reconnecting…") {
       return {
@@ -459,6 +460,15 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       };
     }
     return { ...s, connection: "closed" };
+  },
+  "run.gone": (s) => {
+    const gone = (run: RunState | null) =>
+      run?.cut && run.status === "running" ? { ...run, status: "failed" as const } : run;
+    const run = gone(s.run);
+    const others = eachRun(s.others, (r) => ({ ...r, run: gone(r.run) }));
+    return run === s.run && Object.entries(others).every(([flow, r]) => r.run === s.others[flow]!.run)
+      ? s
+      : { ...s, run, others };
   },
   meshes: (s, m) => ({ ...s, meshes: m.meshes }),
   hello: (s, m) => {
@@ -494,6 +504,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       toolkits: m.toolkits ?? s.toolkits,
       flows: m.flows,
       workspace: m.workspace,
+      restartDue: false,
       logs,
     };
   },
@@ -503,7 +514,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       const had = t.versions ? undefined : s.toolkits.find((x) => x.name === t.name);
       return had?.versions ? { ...t, versions: had.versions, default: had.default } : t;
     });
-    return { ...s, toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
+    const due = m.changed?.restart ? { restartDue: true } : {};
+    return { ...s, toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}), ...due };
   },
   catalog: (s, m) => {
     return {
@@ -511,8 +523,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       blocks: m.blocks,
       connectors: m.connectors ?? {},
       objects: m.objects ?? [],
+      targets: m.targets ?? [],
       board: m.board,
-      analyses: m.analyses ?? [],
     };
   },
   scene: (s, m) => {
@@ -594,6 +606,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       waiting: true,
       ...(m.by ? { by: m.by } : {}),
       ...(m.after ? { after: m.after } : {}),
+      ...(m.flow === undefined ? {} : { outlives: true }),
     },
   }),
   "run.starter": (s, m) => {
@@ -615,17 +628,22 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
         startedAt: Date.now(),
         simTime: 0,
         duration: m.duration,
+        // a board's run starts while its program is on its way there; a computer's never does. An emulated board is
+        // there on no port
+        ...(s.target && s.target.state !== "ready"
+          ? { board: s.target.on, ...(s.target.plugged && !s.target.port ? { emulated: true } : {}) }
+          : {}),
         ...(m.by ? { by: m.by } : {}),
+        ...(m.flow === undefined ? {} : { outlives: true }),
       },
       traceVersion: s.traceVersion + 1,
       latest: {},
+      formulas: m.formulas ?? {},
       vectorComponents: {},
       active: [],
       failed: [],
       queued: [],
       cached: [],
-      metrics: {},
-      monitorStates: {},
       series: {},
       sampleTimes: {}, // the run's come in run.sample_times; a run with none (a run-once) leaves none
     };
@@ -668,6 +686,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       },
     };
   },
+  "target.state": (s, m) => ({ ...s, target: nextTarget(s.target, m) }),
   "node.state": (s, m) => {
     // A block is in one of active, queued and cached at a time (done: none); failed stays.
     const without = (list: string[]) => list.filter((id) => id !== m.node);
@@ -681,18 +700,9 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       failed,
     };
   },
-  metric: (s, m) => {
-    const series = s.metrics[m.node] ?? {};
-    const before = series[m.series]?.points ?? [];
-    const points: [number, number][] = [...before.slice(-(MAX_METRIC_POINTS - 1)), [m.x, m.y]];
-    const one: MetricSeries = m.unit ? { points, unit: m.unit } : { points };
-    return { ...s, metrics: { ...s.metrics, [m.node]: { ...series, [m.series]: one } } };
-  },
-  "monitor.state": (s, m) => {
-    const reading: MonitorReading = m.v === undefined ? { state: m.state, t: m.t } : { state: m.state, t: m.t, v: m.v };
-    const ports = { ...s.monitorStates[m.node], [m.port ?? "in"]: reading };
-    return { ...s, monitorStates: { ...s.monitorStates, [m.node]: ports } };
-  },
+  // the page shows nothing of these two
+  metric: (s) => s,
+  "monitor.state": (s) => s,
   "series.state": (s, m) => {
     const state: SeriesState = { name: m.name, kept: m.kept, t: m.t, v: m.v };
     return { ...s, series: { ...s.series, [m.node]: state } };
@@ -739,10 +749,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   "replay.play": (s, m) => {
     const r = replayOf(s);
     if (!r) return s;
-    // Play from where it is; at the end, play the run again from the start.
-    const atEnd = r.time >= r.to;
-    const time = m.playing && atEnd ? r.from : r.time;
-    return { ...s, replay: { ...r, playing: m.playing, time } };
+    return { ...s, replay: { ...r, ...startOrStop(r, r, m.playing) } };
   },
   "replay.speed": (s, m) => {
     const r = replayOf(s);
@@ -758,18 +765,23 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     if (!s.replay?.playing) return s;
     const { from, to } = s.replay,
       { speed, loop } = s.playback;
-    const ahead = s.replay.time + Math.max(0, m.dt) * speed;
-    // looping, at or past the end goes on from the start (by as much as it went past): frames of
-    // 1/60 s at 10× land on the end exactly, and stopping there would end the loop
-    if (loop && ahead >= to)
-      return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
-    const time = clampTime(ahead, from, to);
-    return { ...s, replay: { ...s.replay, time, playing: time < to } };
+    return { ...s, replay: { ...s.replay, ...playOn(s.replay, { from, to, loop }, Math.max(0, m.dt) * speed) } };
   },
 };
 
-/** Answers the Tune window hears itself (subscribe): nothing of them is kept here. */
-const ELSEWHERE: ReadonlySet<string> = new Set(["tune.result", "tune.measuring", "tune.measured"]);
+/** What a station says that this state keeps nothing of, and the Console says nothing of: the Tune window hears its
+ *  answers and the notices `engine.event` as listeners (engineNotices.ts), `file` is taken before it comes here, a run's
+ *  seeds and recorded series are its results file's, and the page asks for no analysis. */
+const ELSEWHERE: ReadonlySet<string> = new Set([
+  "analysis.result",
+  "engine.event",
+  "file",
+  "run.recorded",
+  "run.seeds",
+  "tune.measured",
+  "tune.measuring",
+  "tune.result",
+]);
 
 export function reduce(s: EngineState, m: Action): EngineState {
   if (ELSEWHERE.has(m.type)) return s;
@@ -780,6 +792,10 @@ export function reduce(s: EngineState, m: Action): EngineState {
 }
 
 const RETRY_MS = 1000;
+/** How long a shared station runs a flow after the person who runs it has gone (SharedRuns' grace). */
+const HELD_MS = 30_000;
+/** How long a station that is back has to say a run it still holds. */
+const SAID_MS = 5_000;
 
 /**
  * One WebSocket to a station that speaks protocol v0. Reconnects when the station
@@ -857,15 +873,25 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
       dispatch({ type: "flow.message", flow: pendingFlow, msg: { type: "signals", list } });
     };
     let greeted = false;
+    // A run that a lost connection left going has as long as the station holds it to come back, and, once the station
+    // is back, a moment to be said again.
+    let away = false; // from the loss to the next hello
+    let unsaid: number | undefined;
+    const goneAfter = (ms: number) => {
+      window.clearTimeout(unsaid);
+      unsaid = window.setTimeout(() => dispatch({ type: "run.gone" }), ms);
+    };
     const again = () => {
       if (stopped) return;
-      dispatch({ type: "connection", value: "closed" });
+      dispatch({ type: "connection", value: "closed", kept: GUEST });
+      if (!away) goneAfter(HELD_MS);
+      away = true;
       retry = window.setTimeout(connect, RETRY_MS);
     };
     // Live variables from Julix come on the WebSocket: the station sends them as a client opens and whenever
     // they change (#175).
     const connect = async () => {
-      if (serverReplaced(url)) return;
+      if (serverReplaced(url) || isOut()) return; // (nor to a hub they are out of)
       if (ours && !greeted && !(await ours())) return again();
       if (stopped) return;
       const ws = new WebSocket(url);
@@ -893,6 +919,8 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
           }
           if (msg.type === "hello") {
             greeted = true;
+            if (away) goneAfter(SAID_MS);
+            away = false;
             me.current = msg.person;
             router.current.hello(msg.person);
             if (named.current || kept.current.has(shown.current)) showing();
@@ -950,6 +978,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
       stopped = true;
       if (frame !== undefined) cancelAnimationFrame(frame);
       window.clearTimeout(retry);
+      window.clearTimeout(unsaid);
       const ws = socket.current;
       if (ws?.readyState === WebSocket.CONNECTING) {
         // Closing a connecting socket logs a browser warning; close it once it is open.
@@ -1016,19 +1045,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
 
   // Playback (#284): while a replay plays, advance its clock once per frame. The reducer stops it
   // at the end; a scrub or a speed change does not restart the loop.
-  useEffect(() => {
-    if (!state.replay?.active || !state.replay.playing) return;
-    let frame = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.25); // a background tab resumes where it left off
-      last = now;
-      dispatch({ type: "replay.advance", dt });
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [state.replay?.active, state.replay?.playing]);
+  usePlayClock(!!state.replay?.active && state.replay.playing, (dt) => dispatch({ type: "replay.advance", dt }));
 
   const run = useRef(state.run);
   run.current = state.run;

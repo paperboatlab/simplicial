@@ -21,8 +21,10 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 import { skipScratch, TOOLKITS } from "./solverStation.ts";
+import { shortcut } from "./shortcuts.ts";
 
 const row = (id: string, more: object = {}) => ({
   id,
@@ -140,7 +142,9 @@ test("kalman offers the control package, installs it and adds the block", {
 
     // what isn't this app's own: another app, one that is not installed, a setting, the guide
     await type("notebook");
-    assert.match((await js<string[]>(ROWS))[0], /Julix/);
+    await until("Julix, from the list", `document.querySelector(".search-row")?.textContent.includes("Julix")`);
+    // a search opened before the list's answer is there asks once more (the kit's doing): counted from its rows on
+    const start = lists();
     await shut();
     await type("modelica");
     assert.match((await js<string[]>(ROWS)).join("\n"), /Articula/);
@@ -152,7 +156,7 @@ test("kalman offers the control package, installs it and adds the block", {
     await type("getting started");
     assert.match((await js<string[]>(ROWS)).join("\n"), /Getting started with Simplicial/);
     await shut();
-    assert.equal(lists(), 1, "asked once: not on a key, nor each time the search opens");
+    assert.equal(lists(), start, "no question on a key, nor each time the search opens");
 
     // Enter on the block: the window with what comes
     await type("kalman");
@@ -167,7 +171,7 @@ test("kalman offers the control package, installs it and adds the block", {
     await inBoth(app, "search-kalman-offer");
     assert.match(await js<string>(`document.querySelector(".dialog p").textContent`), /control 0\.3\.1/);
     const [before] = told;
-    await js(`document.querySelector(".dialog-actions button").click()`);
+    await js(`document.querySelector(".dialog-actions button.primary").click()`);
     await waitFor("the install", () => s.asked().includes("package install control@0.3.1"));
     await until("the block on the flow", `${NODES}.some((id) => id.startsWith("kalman"))`, 60_000);
     assert.equal((await js<string[]>(NODES)).length, 3, "one of it, and the flow's own blocks");
@@ -176,12 +180,12 @@ test("kalman offers the control package, installs it and adds the block", {
     await inBoth(app, "search-kalman-added");
 
     // as this page installed, and as its station came back: what was said meanwhile it did not hear
-    await waitFor("the list asked for again", () => lists() === 3);
+    await waitFor("the list asked for again", () => lists() === start + 2);
 
     // paperboatd says that the list changed: the block is the station's own now
     await waitFor("the station to follow paperboatd again", () => told.size > 0);
     for (const c of told) c.write(`${JSON.stringify({ event: "list.changed" })}\n`);
-    await waitFor("the list asked for once more", () => lists() === 4);
+    await waitFor("the list asked for once more", () => lists() === start + 3);
     await type("kalman");
     const now = await js<string[]>(ROWS);
     assert.equal(now.filter((r) => r.includes("Kalman filter")).length, 1);
@@ -259,6 +263,7 @@ for (const access of ["edit", "look"] as const)
       PAPERBOAT_GATEWAY_TOKEN: token,
       ...(access === "look" ? { PAPERBOAT_EXAMPLE: "lab/one" } : {}),
     });
+    makeHubs([{ id: "one", name: "Shared hub", path: s.folder }]);
     const kids = [spawnServer(web, s.folder, env)];
     let chrome: Awaited<ReturnType<typeof chromium.launch>> | undefined;
     try {
@@ -298,7 +303,7 @@ for (const access of ["edit", "look"] as const)
       await page.waitForFunction(() => document.title.includes("scratchpad"));
       await page.locator(".menubar").waitFor();
       await listed;
-      await page.keyboard.press("Control+k");
+      await page.keyboard.press(shortcut("k"));
       for (const word of ["kalman", "control", "articula", "thesis", "install"]) {
         await page.locator(".search input").fill(word);
         await page.waitForTimeout(100);

@@ -1,14 +1,14 @@
 // Tune: the gains of a PID by how fast and how calm its loop should be (its rules are tune.ts). The station finds the
 // plant the PID drives in the flow, or the PID measures it during a run, and answers with new gains and how the loop does
-// with them and with the present ones. A window over the Flow, not a dialog: the canvas pans, zooms and edits under it.
+// with them and with the present ones. A floating window (the kit's, as the docs window), not a dialog: the canvas pans,
+// zooms and edits under it.
 // Nothing changes in the flow until Apply.
-import { formatNumber, Key, RemoveKey, Segmented, Slider, Tag } from "@paperboatlab/ui";
+import { FloatingWindow, formatNumber, Key, Segmented, Slider, useThemeVersion } from "@paperboatlab/ui";
 import { isRef } from "@paperboatlab/ui/canvas";
 import { Plot2D, type PlotAxes, type PlotSeries } from "@paperboatlab/ui/plot";
 import { useReactFlow } from "@xyflow/react";
 import {
   type Dispatch,
-  type FocusEvent,
   type SetStateAction,
   useEffect,
   useLayoutEffect,
@@ -245,15 +245,19 @@ export function TuneWindow(p: Props) {
   const { state: s, dispatch, silent, slow, current, why, applies, measure, stop } = useTune(p, graph);
 
   const box = useRef<HTMLElement>(null);
-  const has = useKeptFocus(box);
-  useEscape(box, p.onClose);
+  // where it first stands (app.css): nobody sees it
+  const room = useRef<HTMLDivElement>(null);
+  useKeptFocus(box);
   const measuring = busy(s);
   const swinging = measuring || (!!s.swing?.t.length && !s.plant);
   const cannot = unread(s) && !swinging;
   /** Measure is here: for a plant that can't be read and can be measured, and once it swung. */
   const offered = swinging || (cannot && !!s.answer?.measurable);
   const plots = !cannot && !silent;
-  useSeen(id, box, plots);
+  // what it shows has come, so it is as high as it gets; a later change of the flow doesn't move the canvas for this
+  const [filled, setFilled] = useState(false);
+  if (!filled && (s.answer || silent)) setFilled(true);
+  useSeen(id, box, room, filled, plots);
 
   const params = graph.nodes.find((n) => n.id === id)?.params ?? {};
   const number = (name: string) => {
@@ -298,123 +302,122 @@ export function TuneWindow(p: Props) {
   };
 
   const { ends } = s;
-  const title = "Tune";
-  return (
-    <div className="tune-room">
-      <section
-        ref={box}
-        className={`dialog tune${plots ? "" : " low"}`}
-        role="dialog"
-        aria-label={`${title} ${id}`}
-        data-own-keys
-        data-help={HELP.tune}
-        tabIndex={-1}
-        {...has}
-      >
-        <header className="dialog-head">
-          <h2>{title}</h2>
-          <Tag>{id}</Tag>
-          <span className="grow" />
-          <RemoveKey label="Close" onClick={p.onClose} />
-        </header>
-        <Plant
-          s={s}
-          silent={silent}
-          why={offered ? why : ""}
-          again={p.whyNot && !p.run.going ? p.whyNot : ""}
-          measure={measure}
-        />
-        {!silent && (plots || offered) && (
-          <div className="tune-body">
-            {plots && (swinging ? <Swing s={s} id={id} /> : <Loops s={s} id={id} limits={limits} />)}
-            <div className="tune-side">
-              {offered ? (
+  const keys = measuring ? (
+    <>
+      <span className="tune-gains">{periodText(s, p.run)}</span>
+      <Key onClick={stop}>Stop</Key>
+    </>
+  ) : swinging || cannot || silent ? (
+    <>
+      <span className="tune-gains">{!silent && offered && !p.run.going && !p.whyNot && startText(p.run)}</span>
+      <Key onClick={p.onClose}>Close</Key>
+      {!silent && offered && (
+        <Key
+          kind="primary"
+          disabled={!p.run.going && !!p.whyNot}
+          title={(!p.run.going && p.whyNot) || undefined}
+          onClick={measure}
+        >
+          {swinging ? "Measure again" : "Measure"}
+        </Key>
+      )}
+    </>
+  ) : (
+    <>
+      <span className="tune-gains">
+        {changes(s.answer?.now?.gains, s.tuned?.gains).map(({ gain, from, to }) => (
+          <span key={gain}>
+            {gain} {from}
+            {from !== undefined && to !== undefined && " → "}
+            {to !== undefined && <b>{formatNumber(to, 3)}</b>}
+          </span>
+        ))}
+      </span>
+      <Key onClick={p.onClose}>Close</Key>
+      {!p.readOnly && !givers && (
+        <Key kind="primary" disabled={!!whyNot} title={whyNot || undefined} onClick={apply}>
+          Apply
+        </Key>
+      )}
+    </>
+  );
+  const view = (
+    <FloatingWindow
+      name="simplicial.tune"
+      width={720}
+      min={{ w: 360, h: 280 }}
+      opensIn={() => room.current}
+      title="Tune"
+      tags={[id]}
+      label={`Tune ${id}`}
+      help={HELP.tune}
+      className={`tune${plots ? "" : " low"}`}
+      windowRef={box}
+      onClose={p.onClose}
+      actions={keys}
+    >
+      <Plant
+        s={s}
+        silent={silent}
+        why={offered ? why : ""}
+        again={p.whyNot && !p.run.going ? p.whyNot : ""}
+        measure={measure}
+      />
+      {!silent && (plots || offered) && (
+        <div className="tune-body">
+          {plots && (swinging ? <Swing s={s} id={id} /> : <Loops s={s} id={id} limits={limits} />)}
+          <div className="tune-side">
+            {offered ? (
+              <>
+                <Slider
+                  label="Push"
+                  ends={["gentle", "hard"]}
+                  value={s.push}
+                  says={`${formatNumber(strengthAt(s.push), 2)} times the usual push`}
+                  disabled={measuring}
+                  onChange={(value) => dispatch({ type: "push", value })}
+                />
+                {swinging && <Facts s={s} />}
+                {measuring && <p>{say("simplicial.msg.tune-measuring", {}).detail}</p>}
+              </>
+            ) : (
+              ends && (
                 <>
-                  <Slider
-                    label="Push"
-                    ends={["gentle", "hard"]}
-                    value={s.push}
-                    says={`${formatNumber(strengthAt(s.push), 2)} times the usual push`}
-                    disabled={measuring}
-                    onChange={(value) => dispatch({ type: "push", value })}
+                  <Segmented<Kind>
+                    label="Its terms"
+                    options={KINDS.filter((k) => k.value !== "PD" || s.kind === "PD" || s.pd)}
+                    value={s.kind}
+                    onChange={(kind) => dispatch({ type: "kind", kind })}
                   />
-                  {swinging && <Facts s={s} />}
-                  {measuring && <p>{say("simplicial.msg.tune-measuring", {}).detail}</p>}
+                  <Slider
+                    label="Speed"
+                    ends={["slower", "faster"]}
+                    value={placeIn(s.speed, ends.speed, true)}
+                    says={`crosses 1 at ${formatNumber(s.speed, 3)} rad/s`}
+                    onChange={(v) => dispatch({ type: "speed", value: valueAt(v, ends.speed, true) })}
+                  />
+                  <Slider
+                    label="Damping"
+                    ends={["less", "more"]}
+                    value={placeIn(s.damping, ends.damping, false)}
+                    says={`${Math.round(s.damping)}° of phase margin`}
+                    onChange={(v) => dispatch({ type: "damping", value: valueAt(v, ends.damping, false) })}
+                  />
+                  <Table now={s.answer?.now} tuned={s.tuned} />
                 </>
-              ) : (
-                ends && (
-                  <>
-                    <Segmented<Kind>
-                      label="Its terms"
-                      options={KINDS.filter((k) => k.value !== "PD" || s.kind === "PD" || s.pd)}
-                      value={s.kind}
-                      onChange={(kind) => dispatch({ type: "kind", kind })}
-                    />
-                    <Slider
-                      label="Speed"
-                      ends={["slower", "faster"]}
-                      value={placeIn(s.speed, ends.speed, true)}
-                      says={`crosses 1 at ${formatNumber(s.speed, 3)} rad/s`}
-                      onChange={(v) => dispatch({ type: "speed", value: valueAt(v, ends.speed, true) })}
-                    />
-                    <Slider
-                      label="Damping"
-                      ends={["less", "more"]}
-                      value={placeIn(s.damping, ends.damping, false)}
-                      says={`${Math.round(s.damping)}° of phase margin`}
-                      onChange={(v) => dispatch({ type: "damping", value: valueAt(v, ends.damping, false) })}
-                    />
-                    <Table now={s.answer?.now} tuned={s.tuned} />
-                  </>
-                )
-              )}
-            </div>
+              )
+            )}
           </div>
-        )}
-        <Notes s={s} slow={slow} givers={givers} list={swinging || cannot ? [] : list} readOnly={p.readOnly} />
-        <footer className="tune-foot">
-          {measuring ? (
-            <>
-              <span className="tune-gains">{periodText(s, p.run)}</span>
-              <Key onClick={stop}>Stop</Key>
-            </>
-          ) : swinging || cannot || silent ? (
-            <>
-              <span className="tune-gains">{!silent && offered && !p.run.going && !p.whyNot && startText(p.run)}</span>
-              {!silent && offered && (
-                <Key
-                  kind="primary"
-                  disabled={!p.run.going && !!p.whyNot}
-                  title={(!p.run.going && p.whyNot) || undefined}
-                  onClick={measure}
-                >
-                  {swinging ? "Measure again" : "Measure"}
-                </Key>
-              )}
-              <Key onClick={p.onClose}>Close</Key>
-            </>
-          ) : (
-            <>
-              <span className="tune-gains">
-                {changes(s.answer?.now?.gains, s.tuned?.gains).map(({ gain, from, to }) => (
-                  <span key={gain}>
-                    {gain} {from}
-                    {from !== undefined && to !== undefined && " → "}
-                    {to !== undefined && <b>{formatNumber(to, 3)}</b>}
-                  </span>
-                ))}
-              </span>
-              {!p.readOnly && !givers && (
-                <Key kind="primary" disabled={!!whyNot} title={whyNot || undefined} onClick={apply}>
-                  Apply
-                </Key>
-              )}
-              <Key onClick={p.onClose}>Close</Key>
-            </>
-          )}
-        </footer>
-      </section>
-    </div>
+        </div>
+      )}
+      <Notes s={s} slow={slow} givers={givers} list={swinging || cannot ? [] : list} readOnly={p.readOnly} />
+    </FloatingWindow>
+  );
+  return (
+    <>
+      <div ref={room} className="tune-room" />
+      {view}
+    </>
   );
 }
 
@@ -436,56 +439,76 @@ function linkedTo(nodes: FlowNode[], ids: string[]): string {
  *  Escape still closes it. Once the person is on the canvas, they are the canvas's. */
 function useKeptFocus(box: { current: HTMLElement | null }) {
   const inside = useRef(true);
-  useEffect(() => box.current?.focus({ preventScroll: true }), [box]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    const came = () => void (inside.current = true);
+    const left = (e: globalThis.FocusEvent) => {
+      const key = e.target as HTMLElement;
+      if (key instanceof HTMLButtonElement && key.disabled) return;
+      if (e.relatedTarget) return void (inside.current = el.contains(e.relatedTarget as Node));
+      // to nothing: a person pressed beside it, unless the key itself went (a moment later it is out of the page)
+      queueMicrotask(() => {
+        if (key.isConnected) inside.current = false;
+      });
+    };
+    el.addEventListener("focusin", came);
+    el.addEventListener("focusout", left);
+    return () => {
+      el.removeEventListener("focusin", came);
+      el.removeEventListener("focusout", left);
+    };
+  }, [box]);
   useLayoutEffect(() => {
     const at = document.activeElement;
     if (inside.current && (at === document.body || (at instanceof HTMLButtonElement && at.disabled)))
       box.current?.focus({ preventScroll: true });
   });
-  return {
-    onFocus: () => void (inside.current = true),
-    onBlur: (e: FocusEvent<HTMLElement>) => {
-      const gone = e.target instanceof HTMLButtonElement && e.target.disabled;
-      if (!gone) inside.current = !!e.relatedTarget && !!box.current?.contains(e.relatedTarget);
-    },
-  };
 }
 
-/** Escape from inside the window closes it, and nothing else first: the run's notch, right under it, slides open when the
- *  pointer passes, and would take the key as the surface that opened last (the kit's useDismiss, on the document). */
-function useEscape(box: { current: HTMLElement | null }, onClose: () => void) {
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || !box.current?.contains(e.target as Node)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      close.current();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [box]);
-}
-
-/** The canvas moves up when the window would cover its PID, so that the block and the bar under it stay in sight. */
-function useSeen(id: string, box: { current: HTMLElement | null }, tall: boolean) {
+/** The canvas moves when the window would cover its PID, so that the block and the bar under it stay in sight: up, over
+ *  the window, as it first stands; for a window a person put elsewhere, beside it or under it. */
+function useSeen(
+  id: string,
+  box: { current: HTMLElement | null },
+  room: { current: HTMLElement | null },
+  filled: boolean,
+  plots: boolean,
+) {
   const { getViewport, setViewport } = useReactFlow();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: as the window opens and grows, not as the canvas moves
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as the window fills and grows, not as the canvas moves
   useEffect(() => {
-    const at = document
-      .querySelector(`.pg-flow .react-flow__node[data-id="${CSS.escape(id)}"]`)
-      ?.getBoundingClientRect();
-    const own = box.current?.getBoundingClientRect(),
-      room = box.current?.parentElement?.getBoundingClientRect();
-    if (!at || !own || !room) return;
-    const BAR = 64; // the selection's bar under the block
-    if (at.right < own.left || at.left > own.right || at.bottom + BAR <= own.top) return;
-    const top = Math.max(room.top + 16, own.top - BAR - at.height);
-    if (top >= at.top) return;
-    const v = getViewport();
-    void setViewport({ ...v, y: v.y + top - at.top }, { duration: 200 });
-  }, [id, tall]);
+    if (!filled) return;
+    const see = () => {
+      const at = document
+        .querySelector(`.pg-flow .react-flow__node[data-id="${CSS.escape(id)}"]`)
+        ?.getBoundingClientRect();
+      const own = box.current?.getBoundingClientRect(),
+        // the Flow, or in Commander the Flow and the Board under it
+        flow = room.current?.offsetParent?.getBoundingClientRect();
+      if (!at || !own || !flow) return;
+      const BAR = 64; // the selection's bar under the block
+      const GAP = 16;
+      if (at.right < own.left || at.left > own.right || at.bottom + BAR <= own.top || at.top >= own.bottom) return;
+      const above = own.top - BAR - at.height,
+        beside = own.left - GAP - at.width,
+        under = own.bottom + GAP;
+      const by =
+        above >= flow.top + GAP
+          ? { x: 0, y: above - at.top }
+          : beside >= flow.left + GAP
+            ? { x: beside - at.left, y: 0 }
+            : under + at.height + BAR <= flow.bottom
+              ? { x: 0, y: under - at.top }
+              : { x: 0, y: flow.top + GAP - at.top };
+      const v = getViewport();
+      void setViewport({ ...v, x: v.x + by.x, y: v.y + by.y }, { duration: 200 });
+    };
+    // the kit puts the window in its place only after it is first drawn: read it two frames on
+    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(see)));
+    return () => cancelAnimationFrame(frame);
+  }, [id, filled, plots]);
 }
 
 /** What the PID drives, and how it is known; else why it isn't, and what can be done. */
@@ -646,17 +669,7 @@ function periodText(s: TuneState, run: Props["run"]) {
 
 /** The colours a canvas needs as values, read again when the theme changes (the plots draw on it themselves). */
 function useInks() {
-  const [, again] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    const seen = new MutationObserver(again);
-    seen.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
-    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-    scheme.addEventListener("change", again);
-    return () => {
-      seen.disconnect();
-      scheme.removeEventListener("change", again);
-    };
-  }, []);
+  useThemeVersion();
   const read = getComputedStyle(document.documentElement);
   const token = (name: string) => read.getPropertyValue(name).trim();
   return {

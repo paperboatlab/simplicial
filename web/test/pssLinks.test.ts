@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import type { Graph, SubsystemFile } from "../src/protocol.ts";
 import {
@@ -8,6 +9,7 @@ import {
   relinked,
   resolveLinks,
   sha256,
+  withSources,
   type Files,
   type LinkedGroup,
 } from "../src/flow/pssLinks.ts";
@@ -63,6 +65,15 @@ const files = (map: Record<string, string>): Files => ({
     throw new Error("404");
   },
   list: async () => Object.keys(map).filter((p) => p.endsWith(".pss")),
+});
+
+// Over plain http at an address that isn't this computer's, a browser gives a page no crypto.subtle. The sums stay what
+// it gave, so that the links in flows saved before still hold.
+test("a file's sum is its SHA-256 on a page with no crypto.subtle too", async (t) => {
+  Object.defineProperty(crypto, "subtle", { value: undefined, configurable: true });
+  t.after(() => delete (crypto as { subtle?: unknown }).subtle);
+  for (const some of [text, "", "ü µ ° 😀\r\n", "x".repeat(100_000)])
+    assert.equal(await sha256(some), createHash("sha256").update(some, "utf8").digest("hex"));
 });
 
 test("a linked group's inside is its file's, each id under the group's, placed from its corner", () => {
@@ -329,4 +340,30 @@ test("a stored absolute path goes missing: refused, never joined to the hub", as
     r.notes.map((n) => [n.kind, "why" in n ? n.why : ""]),
     [["missing", "/lib/pid.pss is outside this hub or folder"]],
   );
+});
+
+test("a Save writes a linked group's source as the page has it, and nothing else of the page's", () => {
+  const held = (source: object) => ({
+    id: "c1",
+    kind: "subsystem" as const,
+    nodes: [],
+    pos: [1, 2] as [number, number],
+    source: source as never,
+  });
+  const file: Graph = {
+    nodes: [],
+    edges: [],
+    groups: [
+      held({ path: "pid.pss", version: "0.1.0", sha256: "a", note: "mine" }),
+      { id: "g", kind: "visual", nodes: [] },
+    ],
+  };
+  const at = (source: object): Graph => ({ nodes: [], edges: [], groups: [{ ...held(source), pos: [9, 9] }] });
+  // moved, with another sum and no version any more: what else the file's holds stays, as does the group's place
+  assert.deepEqual(withSources(file, at({ path: "parts/pid.pss", name: "pid", sha256: "b" })).groups, [
+    held({ path: "parts/pid.pss", name: "pid", sha256: "b", note: "mine" }),
+    file.groups![1],
+  ]);
+  assert.equal(withSources(file, at({ path: "pid.pss", version: "0.1.0", sha256: "a" })), file, "nothing found new");
+  assert.equal(withSources(file, { nodes: [], edges: [] }), file, "a group the page doesn't have");
 });

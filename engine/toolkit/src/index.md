@@ -25,7 +25,7 @@ A parameter takes a value, the name of a variable or a formula. When the variabl
 
 ## Built-in toolkits
 
-- `continuous`, `base`, `math`, `discrete`, `signal`, `list`, `string`, `board`, `step`, `group`
+- `continuous`, `base`, `math`, `discrete`, `signal`, `list`, `string`, `board`, `pins`, `step`, `group`
 
 ## Optional toolkits
 

@@ -51,23 +51,32 @@ export const otherScratchpadNotice = (file: string, port: number, without: () =>
 /** The title of both dialogs that offer to switch the window's station: what is at hand, never a question. */
 const OTHER_STATION = "Another station";
 
-/** E5: the flow `file`'s station (`to`) isn't this window's (`mine`), both as stationLink's toldApart says them. */
+/** A station as these sentences and their keys say it: the scratchpad is "the scratchpad". */
+const theStation = (told: string) => (/^scratchpad($| )/.test(told) ? `the ${told}` : told);
+
+/** E5: the flow `file`'s station (`to`) isn't this window's (`mine`), both as stationLink's toldApart says them.
+ *  `act.here`, when the flow may be taken onto this window's station: open it on that one, as it is. */
 export const otherStationNotice = (
   file: string,
   mine: string,
   to: string,
-  act: { switch: () => void; newWindow: () => void },
-): Notice => ({
-  title: OTHER_STATION,
-  text: [
-    `${file} is a flow on ${to}, and this window works on ${mine}. Switch it to ${to}, or open ${file} in a new window and keep ${mine} here.`,
-  ],
-  actions: [
-    { label: "Switch", primary: true, run: act.switch },
-    { label: "New window", run: act.newWindow },
-    { label: "Cancel" },
-  ],
-});
+  act: { switch: () => void; newWindow: () => void; here?: () => void },
+): Notice => {
+  const [theirs, ours] = [theStation(to), theStation(mine)];
+  const other = act.here ? `the flow on ${ours}` : `${file} in a new window and keep ${ours} here`;
+  return {
+    title: OTHER_STATION,
+    text: [
+      `${file} is a flow on ${theirs}, and this window works on ${ours}. Switch it to ${theirs}, or open ${other}.`,
+    ],
+    actions: [
+      { label: "Switch", primary: true, run: act.switch },
+      ...(act.here ? [{ label: `Open on ${ours}`, run: act.here }] : []),
+      { label: "New window", run: act.newWindow },
+      { label: "Cancel" },
+    ],
+  };
+};
 
 /** #263: the station this window started for the flow calls itself another name than the flow's. */
 export const startedOtherNotice = (file: string, flow: string, engine: string, open: () => void): Notice => ({

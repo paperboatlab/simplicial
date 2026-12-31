@@ -8,8 +8,20 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
-import { blockOf, port, removeTemp, ROOT, tempDir } from "./harness.ts";
-import { hubCli, listening, packStation, Services, sha256, skip, stop, waitFor, writeFlow } from "./stationFixture.ts";
+import { blockOf, endsWithUs, port, removeTemp, ROOT, tempDir } from "./harness.ts";
+import {
+  HOST,
+  hubCli,
+  listening,
+  packStation,
+  portTaker,
+  Services,
+  sha256,
+  skip,
+  stop,
+  waitFor,
+  writeFlow,
+} from "./stationFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
 const HUB = "Furuta Lab";
@@ -197,7 +209,7 @@ test("with a hub, the page lists the package's flows newest first, and Choose a 
     // in a hub, Open .pst… is the hub's picker over its stations
     const picker = page.getByRole("dialog", { name: "Open a station" });
     await picker.locator(".file-row, [role=treeitem]").filter({ hasText: "tiny.pst" }).first().waitFor();
-    await picker.getByRole("button", { name: "Cancel" }).click();
+    await picker.getByRole("button", { name: "Close", exact: true }).click();
     await choose.getByRole("button", { name: "Cancel" }).click();
     // and the page's own Open .pst… is the same function
     await region.getByRole("button", { name: "Open .pst…" }).click();
@@ -373,20 +385,24 @@ test("a new flow saved in a hub with two packages of its station's name says whi
     const page = await (await sv.open(tmp)).newPage();
     await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
     await switchToPackageFromFiles(page);
-    await station(page, "tiny").getByRole("button", { name: "New flow" }).click();
-    await page.locator(".pg-flow").waitFor();
-    await page.keyboard.press(shortcut("s"));
-    const save = page.getByRole("dialog", { name: "Save the flow as" });
-    await save.getByLabel("File name").fill("fresh.psf");
-    await save.getByRole("button", { name: "Save", exact: true }).click();
-    const file = path.join(hub, "fresh.psf");
-    await waitFor("the saved flow", async () => fs.existsSync(file), 20_000);
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).station, {
-      name: "tiny",
-      version: "0.1.0",
-      sha256: digest,
-      path: "stations/tiny.pst",
-    });
+    /** A new flow from the station page, saved as `name` at the hub's top: the station its header names. */
+    const newFlow = async (name: string) => {
+      await station(page, "tiny").getByRole("button", { name: "New flow" }).click();
+      await page.locator(".pg-flow").waitFor();
+      await page.keyboard.press(shortcut("s"));
+      const save = page.getByRole("dialog", { name: "Save the flow as" });
+      await save.getByLabel("File name").fill(name);
+      await save.getByRole("button", { name: "Save", exact: true }).click();
+      const file = path.join(hub, name);
+      await waitFor("the saved flow", async () => fs.existsSync(file), 20_000);
+      return JSON.parse(fs.readFileSync(file, "utf8")).station;
+    };
+    const mine = { name: "tiny", version: "0.1.0", sha256: digest, path: "stations/tiny.pst" };
+    assert.deepEqual(await newFlow("fresh.psf"), mine);
+    // the package exported again while the window is open: it still runs the first one, and its new file says so
+    packStation(tmp, path.join(hub, "stations/tiny.pst"), sv.env(tmp), 3);
+    await closeToStationPage(page);
+    assert.deepEqual(await newFlow("again.psf"), mine);
   } finally {
     await sv.end(`http://127.0.0.1:${web}`, env, tmp);
     removeTemp(tmp);
@@ -543,14 +559,14 @@ test("Save as in a hub never replaces a flow that came in while its picker was o
     await listed();
     await dialog.getByLabel("File name").fill("rotor-check.psf");
     await key("Replace").waitFor();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
 
     // a picker that has no list yet says Save: not a word about the flow, so it is not replaced either
     await page.reload();
     await page.locator(".pg-flow").waitFor();
     await page.keyboard.press(shortcut("s"));
     await listed();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     let answer = () => {};
     const held = new Promise<void>((done) => (answer = done));
     await page.route("**/__paperboat/hub/files*", async (route) => {
@@ -888,11 +904,13 @@ test("simplicial <path>.pst on the command line opens the window on that station
     assert.equal(code, 1);
     assert.match(said, /no-such\.pst is not a file/);
     // from inside the folder, by its bare name (this was `unknown command`)
-    server = spawn(path.join(ROOT, "bin/simplicial"), ["tiny.pst", "--port", String(web)], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    });
+    server = endsWithUs(
+      spawn(path.join(ROOT, "bin/simplicial"), ["tiny.pst", "--port", String(web)], {
+        cwd: folder,
+        env,
+        stdio: "ignore",
+      }),
+    );
     base = `http://127.0.0.1:${web}`;
     // readiness as a program asks it, by a plain GET of `/` (no Accept for a page): that load is not the window's
     await waitFor(
@@ -918,6 +936,44 @@ test("simplicial <path>.pst on the command line opens the window on that station
   } finally {
     await sv.end(base || undefined, env, tmp);
     await stop(server);
+    removeTemp(tmp);
+  }
+});
+
+// The page server finds a port free and starts the station on it: a program that takes it in between leaves the start
+// with none. The window makes the start again by itself, which takes another port, and the program stays.
+test("a station whose port another program took as it started is started again on another", {
+  skip,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("page-port-taken");
+  const sv = new Services();
+  const { host, lost, end } = portTaker(tmp, HOST);
+  const env = sv.env(tmp, undefined, { PAPERBOAT_STATION: host });
+  const folder = path.join(tmp, "lab");
+  fs.mkdirSync(folder, { recursive: true });
+  packStation(tmp, path.join(folder, "tiny.pst"), env);
+  let web = 0;
+  try {
+    web = await sv.server(folder, env);
+    const page = await (await sv.open(tmp)).newPage();
+    const starts = startRequests(page);
+    // whether the window ever said the start failed, over every load of it
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.body?.textContent?.includes("didn't start")) sessionStorage.setItem("test.said", "1");
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await page.goto(`http://127.0.0.1:${web}/?open=:tiny.pst`);
+    await station(page, "tiny").getByRole("heading", { name: /^tiny/ }).waitFor();
+    const at = new URL(page.url()).searchParams.get("station") ?? "";
+    assert.notEqual(Number(/:(\d+)/.exec(at)?.[1]), lost(), "on another port than the one taken");
+    assert.equal(starts.length, 2, "started once more, by itself");
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("test.said")), null, "no failure was said");
+    assert.ok(await listening(lost()), "the program that took the port stays");
+  } finally {
+    end();
+    await sv.end(web ? `http://127.0.0.1:${web}` : undefined, env, tmp);
     removeTemp(tmp);
   }
 });

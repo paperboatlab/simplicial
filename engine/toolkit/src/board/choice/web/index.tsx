@@ -4,27 +4,24 @@
 import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
 import { ChoiceInstrument } from "@paperboatlab/ui/plot";
 import { useMemo } from "react";
+import { choiceOptions, number, unworked, works } from "../../web/settings.ts";
+import { Unworked } from "../../web/unworked.tsx";
 
 function Choice({ name, latest, state, send, params }: InstrumentProps) {
-  const options = useMemo(
-    () =>
-      (typeof params?.options === "string" ? params.options : "")
-        .split(/[,;\n]/)
-        .map((o) => o.trim())
-        .filter(Boolean),
-    [params?.options],
-  );
-  const initial = Math.min(Math.max(Math.trunc(Number(params?.initial) || 0), 0), Math.max(options.length - 1, 0));
+  const options = useMemo(() => choiceOptions(params?.options), [params?.options]);
+  const at = Math.trunc(number(params?.initial, state) ?? 0);
+  const initial = Math.min(Math.max(at, 0), Math.max(options.length - 1, 0));
   const choose = (i: number) => {
     send?.({ type: "input", key: `${name}:${i}`, down: true });
     send?.({ type: "input", key: `${name}:${i}`, down: false });
   };
+  if (typeof latest !== "number" && unworked(params?.initial, state)) return <Unworked name={name} detail="choice" />;
   return (
     <ChoiceInstrument
       name={name}
       options={options}
       index={typeof latest === "number" ? latest : initial}
-      live={!!send && state.run?.status === "running"}
+      live={works(state, send)}
       onChoose={choose}
     />
   );

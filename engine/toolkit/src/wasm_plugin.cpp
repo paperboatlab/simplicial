@@ -178,6 +178,7 @@ class Plugin {
     if (!plugin) throw std::runtime_error("not a toolkit plugin module (no pb_plugin_* exports)");
     if (wasmtime_func_t f; find("pb_plugin_result_slot", f))
       slot_ = static_cast<uint32_t>(scalar(f, {}));  // one call per op
+    if (wasmtime_func_t f; find("pb_plugin_code", f)) code_ = f;
     const int32_t abi = scalar(abi_, {});
     if (abi != PB_PLUGIN_ABI)
       // nan-ok: ints
@@ -196,6 +197,15 @@ class Plugin {
     return json::parse(result());
   }
 
+  bool writes_code() const { return code_.has_value(); }
+
+  // What a template's code writes for a block (wire::code_request), as notes (wire::write_code).
+  json code(const std::string& request) {
+    std::lock_guard lock(mutex_);
+    status(with_input(*code_, request, {}));
+    return json::parse(result());
+  }
+
   void check_def(const std::string& name, const BlockDef& def, const Config& config) {
     wire::Writer w;
     w.text(name);
@@ -205,16 +215,28 @@ class Plugin {
     status(with_input(check_, w.bytes(), {}));
   }
 
-  // A handle and what it is (PB_PLUGIN_BLOCK, _NUMERIC, _STEP).
-  std::pair<int32_t, int> make(const std::string& name, const Values& params, const Config& config) {
+  // A handle, what it is (PB_PLUGIN_BLOCK, _NUMERIC, _STEP), and what a _NUMERIC reads and writes by place.
+  struct Made {
+    int32_t handle = 0;
+    int kind = -1;
+    std::size_t reads = 0, writes = 0;
+  };
+  Made make(const std::string& name, const Values& params, const Config& config) {
     wire::Writer w;
     w.text(name);
     w.values(params);
     w.config(config);
     std::lock_guard lock(mutex_);
     const int32_t handle = status(with_input(make_, w.bytes(), {}));
-    const std::string kind = result();
-    return {handle, kind.empty() ? -1 : kind[0]};
+    const std::string bytes = result();
+    Made made{.handle = handle};
+    if (!bytes.empty()) made.kind = bytes[0];
+    if (made.kind == PB_PLUGIN_NUMERIC && bytes.size() > 1) {
+      wire::Reader read(std::string_view(bytes).substr(1));
+      made.reads = read.u32();
+      made.writes = read.u32();
+    }
+    return made;
   }
 
   // An op on an instance: its result. `ctx` is the call's, for the callbacks it makes.
@@ -406,6 +428,7 @@ class Plugin {
   uint32_t in_ = 0;
   size_t in_capacity_ = 0;
   std::optional<uint32_t> slot_;  // pb_plugin_result_slot's address, when the module has it
+  std::optional<wasmtime_func_t> code_;  // pb_plugin_code, when the module has it
   const Context* current_ = nullptr;
   std::mutex mutex_;
 };
@@ -513,7 +536,10 @@ class WasmBlock final : public Block {
 // Its ports by position, as the host named them: they go to the module before the first span call after a change.
 class WasmNumericBlock final : public NumericBlock {
  public:
-  WasmNumericBlock(std::shared_ptr<Plugin> p, int32_t h) : i(std::move(p), h) {}
+  WasmNumericBlock(std::shared_ptr<Plugin> p, const Plugin::Made& made)
+      : i(std::move(p), made.handle), reads_(made.reads), writes_(made.writes) {}
+  std::size_t inputs_read() const override { return reads_; }
+  std::size_t outputs_written() const override { return writes_; }
   void step_into(const Context& ctx, Ports ports) override { spans(PB_OP_STEP_INTO, ctx, ports); }
   bool outputs_for_into(const Context& ctx, Ports ports) const override {
     return spans(PB_OP_OUTPUTS_FOR_INTO, ctx, ports);
@@ -570,6 +596,7 @@ class WasmNumericBlock final : public NumericBlock {
     copy(wire::Reader(i.call(op, w, &ctx)).f64s(), out);
   }
   Instance i;
+  std::size_t reads_, writes_;
   mutable uint64_t sent_ = ~uint64_t{0};
 };
 #undef PB_WASM_BLOCK_COMMON
@@ -690,19 +717,21 @@ std::vector<std::string> load_wasm_plugin(Registry& registry, const fs::path& wa
       t.make = [stores, name, file_params](const Values& params, const Config& given) -> std::unique_ptr<Block> {
         Config config = given;
         const auto in = stores->for_make(name, file_params(given), config);
-        const auto [handle, kind] = in->make(name, params, config);
-        if (kind == PB_PLUGIN_NUMERIC) return std::make_unique<WasmNumericBlock>(in, handle);
-        return std::make_unique<WasmBlock>(in, handle);
+        const auto made = in->make(name, params, config);
+        if (made.kind == PB_PLUGIN_NUMERIC) return std::make_unique<WasmNumericBlock>(in, made);
+        return std::make_unique<WasmBlock>(in, made.handle);
       };
     } else if (makes == "step") {
       t.make_step = [stores, name, file_params](const Values& params, const Config& given) -> std::unique_ptr<Step> {
         Config config = given;
         const auto in = stores->for_make(name, file_params(given), config);
-        return std::make_unique<WasmStep>(in, in->make(name, params, config).first);
+        return std::make_unique<WasmStep>(in, in->make(name, params, config).handle);
       };
     }
     if (j.at("checks").get<bool>())
       t.check = [plugin, name](const BlockDef& def, const Config& config) { plugin->check_def(name, def, config); };
+    if (j.value("code", false) && plugin->writes_code())
+      t.code = [plugin, name](Code& block) { wire::write_code(plugin->code(wire::code_request(name, block)), block); };
     registry.add(std::move(t));
     added.push_back(name);
   }

@@ -12,6 +12,7 @@ import { asMatrices } from "./replaced.ts";
 import { type FlowNode, type Wire, withoutLooseWires, wireEnd, withSizes } from "./flowModel.ts";
 import {
   applyEdit,
+  carry,
   expandGraph,
   canonical,
   type Edit,
@@ -25,7 +26,7 @@ import {
   topology,
   unknownLinks,
 } from "./liveGraph.ts";
-import { collapseLinks, resolveLinks, under } from "./pssLinks.ts";
+import { collapseLinks, resolveLinks, under, withSources } from "./pssLinks.ts";
 import { wireRules } from "./wireRules.ts";
 
 type View = { board?: StationFlow["board"]; nodes: FlowNode[]; edges: Wire[]; variables: Variables };
@@ -47,7 +48,14 @@ type Options = View & {
   setEdges: (edges: Wire[]) => void;
   /** An edit of this window's own was sent: one that arrives from another's isn't. */
   edited?: () => void;
+  /** The hub is shared and the flow is live at the share, beside the guests: the host's window. */
+  shared: boolean;
+  /** The flow was renamed or moved: it goes on as `file`. */
+  moved: (file: OpenedFile) => void;
+  /** A share of the hub started or ended while the flow was live (`shared`: what is now): the window takes it on. */
+  elsewhere: (shared: boolean) => void;
 };
+type Calls = Pick<Options, "moved" | "elsewhere">;
 type Draft = { base: LiveDocument | Graph; document: StationFlow };
 const changedDraft = "The file changed since this draft. Download the draft to keep both.";
 const asGraph = (view: Pick<View, "nodes" | "edges">) => toFlow(view.nodes, withoutLooseWires(view.nodes, view.edges));
@@ -69,7 +77,10 @@ function documentOf(original: StationFlow, { flow, variables, board, variableOve
   }
   return result;
 }
-const selected = <T extends { id: string; selected?: boolean }>(items: T[], old: T[]) => {
+const draftKey = (root: string | undefined, hub: string | undefined, path: string | undefined) =>
+  canonical(["live-flow", root, hub, path]);
+/** `items`, with those selected that were among `old`. */
+export const selected = <T extends { id: string; selected?: boolean }>(items: T[], old: T[]) => {
   const keys = new Set(old.filter((n) => n.selected).map((n) => n.id));
   return items.map((n) => (keys.has(n.id) ? { ...n, selected: true } : n));
 };
@@ -102,11 +113,9 @@ class GraphSession extends DocumentSession<LiveDocument, Edit> {
     }
     const received = super.receive(steps);
     if (!received) return null;
-    let graph = this.state;
     for (const step of steps as Edit[]) {
-      // The server's graphs omit local edits still waiting to be sent.
-      graph = this.hasUnconfirmedEdits ? applyEdit(step, graph, true, this.linked) : step.after;
-      this.history.peer(graph);
+      // The server's graphs omit local edits still waiting to be sent, but for those another made too.
+      this.history.peer(this.hasUnconfirmedEdits ? carry(this.steps, step.after, this.linked) : step.after);
     }
     return received;
   }
@@ -118,12 +127,23 @@ class GraphSession extends DocumentSession<LiveDocument, Edit> {
   get hasUnconfirmedEdits() {
     return this.live.unconfirmed.length > 0;
   }
+
+  /** Our own steps the server hasn't confirmed, as they stand over the others'. */
+  get steps() {
+    return this.live.unconfirmed.map((x) => x.change);
+  }
 }
 
 // SessionStorage is a recovery copy for this tab only. Neither delivery
 // nor discovery ever reads another window's storage.
-function start(o: Options, original: StationFlow, key: string, render: () => void) {
-  const { hub, path } = o.file!;
+function start(o: Options, original: StationFlow, render: () => void, calls: Calls) {
+  const { hub } = o.file!;
+  let file = o.file!,
+    path = file.path,
+    key = draftKey(o.root, hub, path);
+  const atShare = !GUEST && o.shared;
+  // the server this flow is live at isn't the one any more: nothing more is sent from here
+  let moving = false;
   const initial = asGraph(o);
   // what the linked subsystems hold, from their files: a step has only the group, wherever it was placed
   const known = insidesOf(initial, original.flow);
@@ -140,6 +160,7 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
   let previous = asView(initial, o.variables, o.board);
   let alive = true,
     joined = "",
+    server: string | null = null, // the one that gave `joined`
     failure = "",
     why = "",
     windows = 0,
@@ -201,10 +222,26 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
     void session.close(true);
   }
   function reject(e: unknown) {
-    if (!alive) return;
+    if (!alive || moving) return;
     failure = e instanceof Error ? e.message : String(e);
     stop();
     render();
+  }
+
+  /** The flow was renamed or moved: its session goes on under the new name, with its draft. */
+  function follow(to: string) {
+    const was = key;
+    path = to;
+    key = draftKey(o.root, hub, to);
+    const draft = sessionStorage.getItem(was);
+    if (draft !== null) {
+      sessionStorage.setItem(key, draft);
+      sessionStorage.removeItem(was);
+    }
+    session.moved(to);
+    if (!alive) return;
+    file = { ...file, path: to };
+    calls.moved(file);
   }
 
   const ask: Ask = async (route, body, keepalive) => {
@@ -212,22 +249,50 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
       reject("The file changed while your edits were waiting.");
       return { status: 412, body: null };
     }
+    if (moving && route !== "leave") return { status: 503, body: null };
     requests++;
     try {
-      const answer = await askLive(
-        hub!,
-        path,
-        {
-          ...body,
-          route,
-          ...(route === "save" && stationOnSave ? { station: stationOnSave } : {}),
-          ...(route === "save" && o.scratchpad ? { scratchpad: true } : {}),
-          ...(route === "leave" && closing ? { closing: true } : {}),
-          ...(joined ? { session: joined } : { header: header(baseline), expected: session.recovery && opened }),
-        },
-        keepalive,
-        route === "leave" ? undefined : controller.signal,
-      );
+      const post = () =>
+        askLive(
+          hub!,
+          path,
+          {
+            ...body,
+            route,
+            ...(atShare ? { shared: true } : {}),
+            ...(route === "save" && stationOnSave ? { station: stationOnSave } : {}),
+            ...(route === "save" && o.scratchpad ? { scratchpad: true } : {}),
+            ...(route === "leave" && closing ? { closing: true } : {}),
+            ...(joined ? { session: joined } : { header: header(baseline), expected: session.recovery && opened }),
+          },
+          keepalive,
+          route === "leave" ? undefined : controller.signal,
+        );
+      const [sent, from] = [joined, server];
+      let answer = await post();
+      if (answer.status === 409 && typeof answer.body?.moved === "string") {
+        follow(answer.body.moved);
+        answer = await post();
+      }
+      // A shared hub's share started again (after an update, say) is another server, with no session of this window's:
+      // the window joins there as it did the first time, and what it hasn't sent goes on (#976). To the session, 409 is
+      // "not in there any more".
+      if (answer.status === 412 && sent && answer.server !== from) {
+        if (joined === sent) joined = "";
+        if (route !== "join") return { status: 409, body: null };
+        answer = await post();
+      }
+      if (moving) return { status: 503, body: null };
+      if (answer.status === 503 && typeof answer.body?.shared === "boolean") {
+        // (a block being dragged is put down first: where it lands is one of the words that go along)
+        if (alive && route !== "leave" && dragging()) await new Promise<void>((done) => afterDrag.push(done));
+        if (alive && route !== "leave" && !moving) {
+          moving = true;
+          render();
+          calls.elsewhere(answer.body.shared);
+        }
+        return answer;
+      }
       if (alive && dragging() && (route === "join" || route === "steps"))
         await new Promise<void>((done) => afterDrag.push(done));
       const b = answer.body;
@@ -244,6 +309,7 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
         }
         if (route === "join") {
           joined = b.session;
+          server = answer.server;
           const state = JSON.parse(b.text) as LiveDocument;
           const graph = state.flow;
           try {
@@ -352,7 +418,7 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
   // Poll the cursor only. DocumentSession rejoins for changed versions,
   // reconciles missing batches and handles its own outstanding receipt.
   const timer = window.setInterval(async () => {
-    if (!begun || requests || dragging()) return;
+    if (!begun || requests || dragging() || moving) return;
     if (!joined || session.status().away) return session.again();
     try {
       const answer = await ask("here", { window: windowId });
@@ -388,9 +454,46 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
   begin().catch(reject);
 
   return {
-    file: o.file,
+    get file() {
+      return file;
+    },
+    /** Its session, for the others' marks on the canvas (a guest's page, and the host's in a share). */
     get room() {
-      return GUEST && alive && joined && hub && session.status().joined && !session.status().away ? joined : undefined;
+      return (GUEST || atShare) && alive && !moving && joined && session.status().joined && !session.status().away
+        ? joined
+        : undefined;
+    },
+    shared: atShare,
+    reject,
+    /** What the window goes on from, and what it shows, when it leaves this live flow: the steps the server hadn't
+     *  confirmed go on the file as it is on `disk`. A file that can't be read (it is in the trash, say), or can't take
+     *  them, is taken as the window last had it confirmed: its words stay, and a Save finds out what the file is by then.
+     *  With `settings` also the run settings and overrides of `view`. */
+    async carried(
+      disk: StationFlow | undefined,
+      view: StationFlow,
+      settings: boolean,
+    ): Promise<{ base: StationFlow; doc: StationFlow }> {
+      let base = disk,
+        merged: LiveDocument | undefined;
+      if (disk)
+        try {
+          const theirs = shared(disk);
+          // (a subsystem file another window placed: its inside, which the check needs)
+          await readLinks(theirs.flow);
+          merged = same(theirs, session.state) ? theirs : carry(session.steps, theirs, known);
+          check(merged.flow);
+        } catch {
+          merged = undefined;
+        }
+      if (!base || !merged) {
+        base = documentOf(baseline, session.confirmedDocument);
+        merged = session.state;
+      }
+      const doc = documentOf(base, merged);
+      if (!settings) return { base, doc };
+      const overrides = { ...view.overrides, variables: merged.variableOverrides };
+      return { base, doc: { ...doc, run: view.run, overrides } };
     },
     settings,
     history,
@@ -406,19 +509,28 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
         board: _board,
         ...extra
       } = baseline;
-      return { ...extra, ...doc, flow: failure ? collapseLinks(doc.flow) : session.state.flow };
+      return { ...extra, ...doc, flow: failure ? collapseLinks(doc.flow) : withSources(session.state.flow, doc.flow) };
     },
     get dirty() {
       return pending || !!failure;
     },
+    /** It goes on no more: its lock stays. */
+    get failed() {
+      return !!failure;
+    },
     get lock() {
       return (
         failure ||
-        (session.recovery ? "Recovering the live draft" : !session.status().joined ? "Joining the live flow" : "")
+        (session.recovery
+          ? "Recovering the live draft"
+          : moving || !session.status().joined
+            ? "Joining the live flow"
+            : "")
       );
     },
     get label() {
       if (failure) return "Live conflict";
+      if (moving) return "Joining…";
       if (why || session.status().away) return pending ? "Not saved · retrying" : "Reconnecting";
       if (!session.status().joined) return "Joining…";
       return pending ? "Live · saving" : "Live · saved";
@@ -477,6 +589,12 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
     /** True when all this window shows is in the file. False when what was there as Save was asked for is, and words
      *  typed since are still on their way. Rejects when the file didn't take it. */
     async save(station?: StationRef) {
+      // A linked file this window found changed or moved is nobody's edit until a Save: sent then, and no step of Undo's.
+      if (alive && !session.recovery) {
+        const before = session.state;
+        const flow = withSources(before.flow, asGraph(view));
+        if (flow !== before.flow) send({ before, after: { ...before, flow } });
+      }
       stationOnSave = station;
       try {
         const { saved, movedOn, why: saveWhy } = alive ? await session.save() : { saved: false, movedOn: false };
@@ -503,15 +621,20 @@ export function useLiveFlow(o: Options) {
   const [, refresh] = useState(0);
   const current = useRef<ReturnType<typeof start> | null>(null);
   const live = current.current?.file === o.file ? current.current : null;
-  const key = canonical(["live-flow", o.root, o.file?.hub, o.file?.path]);
+  const key = draftKey(o.root, o.file?.hub, o.file?.path);
   const otherChanges = live && live.settings !== canonical(o.settings);
-  useLayoutEffect(
-    () => () => {
+  // what the live flow calls back, as the window has them now
+  const latest = useRef(o);
+  latest.current = o;
+  useLayoutEffect(() => {
+    const file = o.file;
+    return () => {
+      // (a flow that was renamed goes on: it has the new file already)
+      if (current.current && current.current.file !== file) return;
       current.current?.stop();
       current.current = null;
-    },
-    [o.file],
-  );
+    };
+  }, [o.file]);
   useLayoutEffect(() => {
     live?.update(o);
   }, [live, o.nodes, o.edges, o.variables, o.board]);
@@ -538,18 +661,39 @@ export function useLiveFlow(o: Options) {
   }, [live, o.file]);
   function join() {
     if (o.original && o.file?.hub && !current.current) {
-      current.current = start(o, o.original, key, () => refresh((n) => n + 1));
+      current.current = start(o, o.original, () => refresh((n) => n + 1), {
+        moved: (file) => latest.current.moved(file),
+        elsewhere: (shared) => latest.current.elsewhere(shared),
+      });
       refresh((n) => n + 1);
     }
   }
   const step = (redo: boolean) => {
     if (!o.locked) live?.step(redo);
   };
+  /** Saves what isn't saved yet of this flow as a file of its own; nothing to call when all of it is. */
+  const keepDraft = () => {
+    const draft = storedDraft(key);
+    if (!draft) return;
+    return () => {
+      const text = JSON.stringify(draft.document, null, 2);
+      download(`${stem(o.file?.path ?? "flow")}-draft.psf`, new Blob([text], { type: "application/json" }));
+    };
+  };
 
   return {
     live,
     join,
+    keepDraft,
     dirty: live?.dirty || !!otherChanges,
+    /** This flow's live session, to leave it by: its file, and what goes along (`carried`). */
+    carried: (disk: StationFlow | undefined, view: StationFlow) => live!.carried(disk, view, !!otherChanges),
+    /** The window goes on without this live flow, and keeps no draft of it: it has its words. */
+    leave() {
+      live?.discard();
+      current.current = null;
+      refresh((n) => n + 1);
+    },
     control(project: { canJoin: () => boolean; tell: (notice: Notice) => void }, automatic = false) {
       const close = { label: "Close" };
       if (live)
@@ -558,15 +702,8 @@ export function useLiveFlow(o: Options) {
           title: live.detail,
           click: () => {
             const actions: Notice["actions"] = [];
-            const draft = storedDraft(key);
-            if (draft)
-              actions.push({
-                label: "Download draft",
-                run: () => {
-                  const text = JSON.stringify(draft.document, null, 2);
-                  download(`${stem(o.file?.path ?? "flow")}-draft.psf`, new Blob([text], { type: "application/json" }));
-                },
-              });
+            const run = keepDraft();
+            if (run) actions.push({ label: "Download draft", run });
             project.tell({
               title: live.label,
               text: [live.detail, "Use Save as to keep other changes in a separate file."],

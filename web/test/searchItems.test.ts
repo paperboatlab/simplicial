@@ -26,10 +26,22 @@ const cmd = (id: string, more: Partial<Command> = {}): Command => ({
 });
 
 test("the blocks one can add: no station object's, sorted by toolkit", () => {
-  const list = addableBlocks([def("b", "zeta"), def("cart", "domain", { linked: true }), def("a", "alpha")]);
+  const list = addableBlocks([def("b", "zeta"), def("cart", "domain", { linked: true }), def("a", "alpha")], false);
   assert.deepEqual(
     list.map((b) => b.type),
     ["a", "b"],
+  );
+});
+
+test("a board's pin blocks can be added only with a board's package installed", () => {
+  const all = [def("pwm_out", "pins"), def("gain", "math")];
+  assert.deepEqual(
+    addableBlocks(all, false).map((b) => b.type),
+    ["gain"],
+  );
+  assert.deepEqual(
+    addableBlocks(all, true).map((b) => b.type),
+    ["gain", "pwm_out"],
   );
 });
 
@@ -137,7 +149,7 @@ test("a block of a toolkit installed since the station started waits for its res
     row("block:control/pid"), // the station has it
     row("block:meshop/mesh", { package: "meshop", installed: false }),
     row("block:rig/lift", { package: "rig" }),
-    row("package:control", { kind: "package" }),
+    row("package:control", { kind: "package", label: "Control design", alias: ["regulator"] }),
   ];
   const at = { blocks: [def("pid", "control")], toolkits: [], every: true, guest: false };
   const waits = waitingBlocks(rows, at);
@@ -148,8 +160,8 @@ test("a block of a toolkit installed since the station started waits for its res
   const [kalman] = waits;
   assert.equal(kalman.label, "Kalman filter");
   assert.equal(kalman.description, "Estimates a state.");
-  assert.equal(kalman.alias?.[0], "estimator");
-  assert.equal(kalman.group, "control");
+  assert.deepEqual(kalman.alias?.slice(0, 3), ["estimator", "Control design", "regulator"]);
+  assert.equal(kalman.group, "Control design");
   assert.deepEqual(
     [kalman.disabled, kalman.why, kalman.first],
     [true, "The station loads it when it starts again", "run.restart"],
@@ -159,6 +171,11 @@ test("a block of a toolkit installed since the station started waits for its res
     [theirs.disabled, theirs.why, theirs.first],
     [true, "The station loads it when the host starts it again", undefined],
   );
+  // a station that said it starts again by itself: nothing to do first, for its host or a guest
+  const [later] = waitingBlocks(rows, { ...at, due: "after-runs" });
+  assert.deepEqual([later.why, later.first], ["Its blocks come when the run ends", undefined]);
+  const [soon] = waitingBlocks(rows, { ...at, guest: true, due: "now" });
+  assert.deepEqual([soon.why, soon.first], ["Its blocks come in a moment", undefined]);
   // a station of one's own loads the toolkits it imports, whatever else is installed
   const control = { name: "control", repo: "", installed: true, required: true };
   assert.deepEqual(

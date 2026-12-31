@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <functional>
 #include <iostream>
 #include <map>
@@ -48,6 +49,7 @@ extern char** environ;
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/platform.hpp"
+#include "paperboat/toolkit/sdk_headers.hpp"
 #include "paperboat/toolkit/wasm_plugin.hpp"
 #include "trim.hpp"
 
@@ -112,14 +114,26 @@ int run_cmd(const std::vector<std::string>& args, const fs::path& cwd, const Too
   return core::ProcessRunner::run_stream(args, cwd, {{"GIT_TERMINAL_PROMPT", "0"}}, line, {}, /*background=*/true);
 }
 
+// A toolkit's name as C++ and a shell take it: its `-` as `_` (the namespace and register_<name> of its plugin, the
+// words in an environment variable's name).
+static std::string word_name(std::string_view name) {
+  std::string word(name);
+  std::ranges::replace(word, '-', '_');
+  return word;
+}
+
+static std::string env_name(std::string_view name) {
+  std::string upper = word_name(name);
+  std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+  return upper;
+}
+
 // An explicit `source` wins. Otherwise the per-toolkit env override, then the general override,
 // then the manifest's suggested repo. The last is only a convenience for an explicit install;
 // check/launch never call this.
 std::string resolve_repo_url(const ToolkitEntry& entry, std::string_view source) {
   if (!source.empty()) return std::string(source);
-  std::string upper = entry.name;
-  std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-  const std::string env_key = "PAPERBOAT_TOOLKIT_REPO_" + upper;
+  const std::string env_key = "PAPERBOAT_TOOLKIT_REPO_" + env_name(entry.name);
   if (const char* v = std::getenv(env_key.c_str()); v && *v) return v;
   if (const char* v = std::getenv("PAPERBOAT_TOOLKIT_REPO"); v && *v) return v;
   return entry.repo;
@@ -186,7 +200,7 @@ ToolkitResult rebuild_host(const HostBuild& host, const fs::path& root, const To
     return {false, "cmake configure failed" + (last.empty() ? "" : ": " + last)};
   }
   if (log) log("info", "building…");
-  std::vector<std::string> build = {cmake, "--build", bld.string()};
+  std::vector<std::string> build = cmake_build_command(cmake, bld);
 #ifdef _WIN32
   // Programs of this build that are running (this paperboat.exe, the scratchpad the console
   // started) cannot be overwritten on Windows, but they can be renamed: move them aside so the
@@ -237,6 +251,34 @@ fs::path toolkit_folder(const fs::path& source, std::string_view name) {
   for (const fs::path& dir : {source, source / "engine" / "toolkit" / name})
     if (fs::is_regular_file(dir / "toolkit.toml", ec)) return dir;
   return {};
+}
+
+// The oldest Simplicial a toolkit's own manifest asks for, `engine = "0.17.0"` (#164): why this one doesn't take the
+// toolkit, naming both versions; empty when it does, as for a manifest that asks for none. One that isn't TOML is
+// said where it is read.
+std::string engine_refusal(std::string_view name, const fs::path& manifest) {
+  std::string asked;
+  try {
+    const toml::table doc = toml::parse_file(manifest.string());
+    const toml::node* node = doc.get("engine");
+    if (!node) return {};
+    asked = node->value<std::string>().value_or(std::string{});
+  } catch (const toml::parse_error&) {
+    return {};
+  }
+  const std::string quoted = "toolkit \"" + std::string(name) + "\" was not installed: ";
+  const auto oldest = parse_version(asked);
+  if (!oldest) return quoted + "its toolkit.toml has an `engine` that isn't a version, like engine = \"0.17.0\"";
+  if (*parse_version(PAPERBOAT_SDK_VERSION) >= *oldest) return {};
+  return quoted + "it needs Simplicial " + oldest->str() +
+         " or newer, and this is " PAPERBOAT_SDK_VERSION
+         ". Update Simplicial with `paperboat app update simplicial`, then install it again";
+}
+
+// A board's package may be its board alone, the targets and the library they name: no block, so no C++ to compile.
+bool board_only(const fs::path& toolkit_dir) {
+  std::error_code ec;
+  return fs::is_directory(toolkit_dir / "targets", ec) && !fs::exists(toolkit_dir / "CMakeLists.txt", ec);
 }
 
 // Extract the toolkit folder from a cloned repository into `target_dir`.
@@ -361,6 +403,22 @@ std::vector<int> leading_numbers(std::string_view s, std::size_t max) {
 
 }  // namespace
 
+int compile_jobs(unsigned cores, std::uint64_t free_mb) {
+  constexpr std::uint64_t kCompilerMb = 512;  // the largest of control's takes about 450 MB
+  const std::uint64_t counted = free_mb / 2;  // the other half stays for what the person is doing meanwhile
+  return static_cast<int>(std::clamp<std::uint64_t>(counted / kCompilerMb, 1, std::max(cores, 1U)));
+}
+
+std::vector<std::string> cmake_build_command(const std::string& cmake, const fs::path& dir) {
+  std::vector<std::string> command;
+#ifndef _WIN32
+  if (runnable("nice")) command = {"nice", "-n", "10"};
+#endif
+  const int jobs = compile_jobs(std::thread::hardware_concurrency(), platform::free_memory_mb());
+  command.insert(command.end(), {cmake, "--build", dir.string(), "--parallel", std::to_string(jobs)});
+  return command;
+}
+
 int run_command(const std::vector<std::string>& args, const fs::path& cwd, const ToolkitLog& log,
                 std::string* last_line, std::string* all_output) {
   return run_cmd(args, cwd, log, last_line, all_output);
@@ -455,16 +513,6 @@ class InstallFileLock {
 std::unique_lock<std::mutex> lock_build() {
   static std::mutex builds;
   return std::unique_lock<std::mutex>(builds);
-}
-
-bool valid_version_range(std::string_view range) { return !leading_numbers(range, 3).empty(); }
-
-bool version_in_range(std::string_view version, std::string_view range) {
-  const auto v = parse_version(version);
-  const auto r = leading_numbers(range, 3);
-  if (!v || r.empty()) return false;
-  const int parts[] = {v->major, v->minor, v->patch};
-  return std::equal(r.begin(), r.end(), parts);
 }
 
 std::vector<std::string> parse_release_tags(std::string_view ls_remote_output, bool include_prereleases) {
@@ -572,9 +620,9 @@ static std::vector<fs::path> paperboat_clis() {
   return out;
 }
 
-// A toolkit's name is a package name, as paperboat's CLI checks it: it becomes a folder (toolkit_dir), so never `..`.
+// A toolkit's name is a package name (`-`), or one of your own (`_` too): it becomes a folder (toolkit_dir), so never `..`.
 static bool valid_toolkit_name(std::string_view n) {
-  static const std::regex re(R"([a-z0-9][a-z0-9-]{0,63})");
+  static const std::regex re(R"([a-z0-9][a-z0-9_-]{0,63})");
   return std::regex_match(n.begin(), n.end(), re);
 }
 
@@ -993,11 +1041,15 @@ static std::optional<ToolkitEntry> folder_entry(std::string_view name, const fs:
   const std::string named = manifest["name"].value_or(std::string{});
   if (named.empty()) return refuse("has no name");
   if (named != name) return refuse("names it \"" + named + "\": install it under that name");
-  static const std::regex identifier(R"([a-z][a-z0-9_]{0,63})");  // it names the toolkit's C++ namespace
-  if (!std::regex_match(named, identifier)) return refuse("needs a name of a-z, 0-9 and _, a letter first");
+  static const std::regex identifier(R"([a-z][a-z0-9_-]{0,63})");  // as word_name, the toolkit's C++ namespace
+  if (!std::regex_match(named, identifier)) return refuse("needs a name of a-z, 0-9, - and _, a letter first");
   const auto packages = builtins().packages();
   if (std::ranges::find(packages, named) != packages.end())
     return refuse("takes the name of a package built into Simplicial: give yours another");
+  // a station includes it as paperboat/toolkit/<name>.hpp, where Simplicial's own headers are
+  static constexpr std::string_view headers[] = {PAPERBOAT_SDK_HEADER_NAMES};
+  if (std::ranges::find(headers, named) != std::end(headers))
+    return refuse("takes the name of one of Simplicial's headers: give yours another");
   if (!parse_version(manifest["version"].value_or(std::string{})))
     return refuse("needs a version, like version = \"0.1.0\"");
   auto needs = needs_of(manifest);
@@ -1068,6 +1120,73 @@ fs::path toolkits_dir(const fs::path& root) {
 }
 
 fs::path toolkit_dir(const fs::path& root, std::string_view name) { return toolkits_dir(root) / std::string(name); }
+
+std::vector<Target> installed_targets(const std::vector<fs::path>& folders, std::vector<std::string>* broken) {
+  std::vector<Target> out;
+  std::set<std::string> had;
+  std::error_code ec;
+  for (const auto& folder : folders)
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+      const std::string package = it->path().filename().string();
+      const fs::path targets = it->path() / "targets";
+      std::error_code tec;
+      if (!ready(it->path()) || !had.insert(package).second || !fs::is_directory(targets, tec)) continue;
+      for (fs::directory_iterator f(targets, tec); !tec && f != end; f.increment(tec)) {
+        if (f->path().extension() != ".toml") continue;
+        try {
+          std::ifstream in(f->path(), std::ios::binary);
+          const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+          out.push_back(read_target(text, package, f->path().stem().string(), it->path()));
+        } catch (const TargetError& err) {
+          if (broken) broken->push_back(package + "/targets/" + f->path().filename().string() + ": " + err.what());
+        }
+      }
+    }
+  std::ranges::sort(out, {}, &Target::id);
+  return out;
+}
+
+namespace {
+// What installed_targets would read, by name, time and size: asked without opening a file.
+std::string targets_stamp(const std::vector<fs::path>& folders) {
+  std::string out;
+  std::error_code ec;
+  for (const auto& folder : folders) {
+    std::vector<std::string> lines;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+      if (!ready(it->path())) continue;
+      std::error_code tec;
+      for (fs::directory_iterator f(it->path() / "targets", tec), none; !tec && f != none; f.increment(tec)) {
+        if (f->path().extension() != ".toml") continue;
+        std::error_code sec;
+        // as a long long: Apple's count is 128 bits wide, which to_string doesn't take
+        const auto time = static_cast<long long>(fs::last_write_time(f->path(), sec).time_since_epoch().count());
+        const auto size = fs::file_size(f->path(), sec);
+        lines.push_back(f->path().string() + " " + std::to_string(time) + " " + std::to_string(size));
+      }
+    }
+    std::ranges::sort(lines);
+    for (const auto& line : lines) out += line + "\n";
+    out += "\n";  // the folders' order says whose package wins
+  }
+  return out;
+}
+}  // namespace
+
+std::vector<Target> TargetCache::read(const std::vector<fs::path>& folders, std::vector<std::string>* newly_broken) {
+  std::string stamp = targets_stamp(folders);
+  std::lock_guard lock(mutex_);
+  if (stamp != stamp_) {
+    std::vector<std::string> broken;
+    targets_ = installed_targets(folders, &broken);
+    if (newly_broken)
+      for (const auto& why : broken)
+        if (std::ranges::find(broken_, why) == broken_.end()) newly_broken->push_back(why);
+    broken_ = std::move(broken);
+    stamp_ = std::move(stamp);
+  }
+  return targets_;
+}
 
 namespace {
 bool web_part_name(std::string_view n) {
@@ -1328,10 +1447,8 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
   // The source is explicit (--repo/--path), an env override, or the manifest's suggestion.
   const std::string source_text = resolve_repo_url(entry, source);
   if (source_text.empty()) {
-    std::string upper = entry.name;
-    std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     return {false, "no source for toolkit \"" + entry.name +
-                       "\": pass --repo <url> or --path <dir>, or set PAPERBOAT_TOOLKIT_REPO_" + upper};
+                       "\": pass --repo <url> or --path <dir>, or set PAPERBOAT_TOOLKIT_REPO_" + env_name(entry.name)};
   }
   const fs::path source_path(source_text);
   const bool local = fs::is_directory(source_path);
@@ -1441,6 +1558,12 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
     fs::remove_all(stage_dir, ec);
     return {false, "\"" + entry.name + "\" links outside itself (" + out +
                        "), so it was not installed: it links outside its folder"};
+  }
+  if (const fs::path dir = toolkit_folder(stage_dir, entry.name); !dir.empty()) {
+    if (auto why = engine_refusal(entry.name, dir / "toolkit.toml"); !why.empty()) {
+      fs::remove_all(stage_dir, ec);
+      return {false, std::move(why)};
+    }
   }
   const fs::path prev_backup = toolkits_dir(root) / ".toolkit-cache" / ("prev-" + entry.name);
   fs::remove_all(prev_backup, ec);
@@ -1639,9 +1762,10 @@ ToolkitResult build_plugin(const ToolkitEntry& entry, const std::vector<ToolkitE
        << " PROPERTIES IMPORTED_LOCATION \\\"$<TARGET_FILE:" << plugin << ">\\\"\n"
        << "    INTERFACE_INCLUDE_DIRECTORIES \\\"" << (dir / "include").generic_string() << ";${_incs}\\\"\n"
        << "    INTERFACE_LINK_LIBRARIES \\\"paperboat::toolkit" << reqs << ";${_libs}\\\")\nendif()\n\")\n";
+    const std::string word = word_name(entry.name);
     std::ofstream(project / "plugin.cpp")
         << "#include <paperboat/toolkit/plugin.hpp>\n#include <paperboat/toolkit/" << entry.name
-        << ".hpp>\nPAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::" << entry.name << "::register_" << entry.name << ")\n";
+        << ".hpp>\nPAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::" << word << "::register_" << word << ")\n";
   }
   const fs::path bld = project / "build";
   const std::string cmake = platform::cmake_command(bld);
@@ -1668,7 +1792,7 @@ ToolkitResult build_plugin(const ToolkitEntry& entry, const std::vector<ToolkitE
   };
   std::string out;
   if (run_cmd(configure, project, {}, &last, &out) != 0) return {false, "cmake configure failed:\n" + tail(out)};
-  if (run_cmd({cmake, "--build", bld.string(), "--parallel"}, project, {}, &last, &out) != 0)
+  if (run_cmd(cmake_build_command(cmake, bld), project, {}, &last, &out) != 0)
     return {false, "cmake build failed:\n" + tail(out)};
 
   return {true, "built"};
@@ -1747,6 +1871,13 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
   }
   const ToolkitEntry* entry = find_entry(entries, name);
   if (entry->builtin) return {false, "cannot install built-in toolkit"};
+  // From a folder, a toolkit that asks for a newer Simplicial is refused before anything is written; a clone is asked
+  // once it is here (install_files).
+  std::error_code fec;
+  if (const fs::path dir = fs::is_directory(fs::path(source), fec) ? toolkit_folder(source, name) : fs::path{};
+      !dir.empty()) {
+    if (auto too_old = engine_refusal(name, dir / "toolkit.toml"); !too_old.empty()) return {false, std::move(too_old)};
+  }
   // A checkout compiles toolkits into its engine; an installed paperboat builds each as a plugin (pb#354).
   const bool checkout = toolkits_dir(root) == root / "engine" / "toolkit";
 #ifdef _WIN32
@@ -1818,8 +1949,12 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
   add(*entry);
   if (!error.empty()) return {false, error};
 
-  // An installed paperboat builds each one as a plugin with the host's CMake: say what is missing before writing anything
-  const auto to_build = std::ranges::find_if(order, [&](const ToolkitEntry* e) { return !from_module(*e); });
+  // An installed paperboat builds each one as a plugin with the host's CMake: say what is missing before writing anything.
+  // A board alone in the folder it comes from needs neither.
+  const auto to_build = std::ranges::find_if(order, [&](const ToolkitEntry* e) {
+    const fs::path from = e->name == name && !source.empty() ? toolkit_folder(source, name) : fs::path{};
+    return !from_module(*e) && (from.empty() || !board_only(from));
+  });
   if (!checkout && host.source_dir.empty() && !host.skip_rebuild && to_build != order.end()) {
     if (const std::string missing = plugin_build_tools_missing(
             platform::cmake_command(toolkits_dir(root) / ".build" / (*to_build)->name / "build"));
@@ -1870,7 +2005,8 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
     for (std::size_t i = 0; i < todo.size(); ++i) {
       if (!rebuilt.insert(todo[i]->name).second) continue;
       // a WebAssembly plugin carries what it requires inside it: nothing to build, now or when a requirement changes
-      if (!from_module(*todo[i]) && plugin_kind(toolkit_dir(root, todo[i]->name), todo[i]->name) != "wasm")
+      if (!from_module(*todo[i]) && !board_only(toolkit_dir(root, todo[i]->name)) &&
+          plugin_kind(toolkit_dir(root, todo[i]->name), todo[i]->name) != "wasm")
         if (const auto r = build_plugin(*todo[i], entries, root, log); !r.ok)
           return {false, "toolkit \"" + todo[i]->name + "\" installed but its plugin did not build: " + r.message};
       bundle_web(*todo[i], root, log);

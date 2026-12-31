@@ -20,9 +20,10 @@ import { Component, useEffect, useMemo } from "react";
 import { consoleLines, latestOf, sceneOf, type EngineState } from "../engine.ts";
 import { GUEST } from "../hubs.ts";
 import type { ClientMsg, ParamValue, Variables } from "../protocol.ts";
-import type { BoardLayout, Monitor } from "./boardLayout.ts";
+import { type BoardLayout, type Monitor, withSpans } from "./boardLayout.ts";
 import { sourcesOf } from "./boardWiring.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
+import type { BoardPicture } from "./boardPicture.ts";
 import { instrumentFor, vectorText, type InstrumentProps, type InstrumentRenderer, type TapPort } from "./host.ts";
 import { reloadParts, usePartsVersion } from "./toolkits.ts";
 
@@ -121,6 +122,8 @@ export type BoardProps = {
   onToolkits?: (toolkit: string) => void;
   /** Save results… from an instrument's Export (a Scope's): its monitor and the time it shows. */
   saveResults?: { why: string; run: (monitor: string, range: [number, number] | null) => void };
+  /** The board the flow runs on, for a package's picture of it. */
+  picture?: BoardPicture;
 };
 
 export function Board({
@@ -138,6 +141,7 @@ export function Board({
   onTap,
   onToolkits,
   saveResults,
+  picture,
 }: BoardProps) {
   // the toolkits' parts placed since the page loaded: a station's hello (its module built) or a toolkit installed says
   // the toolkits again, and the parts are loaded then; the Board draws again with each that registers (QA B1)
@@ -152,6 +156,8 @@ export function Board({
     for (const [name, v] of Object.entries(state.latest)) if (!(name in out)) out[name] = v;
     return out;
   }, [monitors, state]);
+  // a block that opens at cells of its own, where the layout says nothing about it
+  const drawn = useMemo(() => withSpans(monitors, layout), [monitors, layout]);
   const vars = useMemo(() => varValues(state.variables, state.varValues), [state.variables, state.varValues]);
   const scene = sceneOf(state);
   // At a replay playhead, instruments see the run up to it: a Scope or Graph draws the traces so far, as live.
@@ -169,7 +175,7 @@ export function Board({
   );
   // an instrument's own settings (a Scope's mode) kept in the layout, recorded at the layout's own columns
   const settle = (block: string, next: InstrumentProps["settings"]) =>
-    commit(setSettings(arrange(monitors, layout, layout?.columns ?? DEFAULT_COLUMNS), block, next));
+    commit(setSettings(arrange(monitors, drawn, drawn?.columns ?? DEFAULT_COLUMNS), block, next));
 
   const frame = (d: PlacedDeco) =>
     d.kind === "console" ? (
@@ -184,7 +190,7 @@ export function Board({
   return (
     <KitBoard<Monitor>
       cards={monitors}
-      layout={layout}
+      layout={drawn}
       custom={custom}
       onLayout={commit}
       arrange={arranging}
@@ -223,6 +229,8 @@ export function Board({
               taps={taps}
               onTap={(id) => onTap(p.block, id)}
               saveResults={saveResults && { why: saveResults.why, run: (range) => saveResults.run(p.block, range) }}
+              board={picture}
+              onBlock={onBlock}
             />
             {missing && <MissingPart {...missing} onToolkits={onToolkits} />}
           </>

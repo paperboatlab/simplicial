@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -746,7 +747,10 @@ for (const replace of [false, true]) {
     const response = await refused;
     assert.equal(response.status(), 403);
     const intended = JSON.parse(response.request().postDataJSON().text);
-    assert.deepEqual(intended, linked("changed"));
+    const wanted = linked("changed");
+    // the link had no sum: a Save writes the one of the file it was opened with
+    wanted.flow.groups![0].source!.sha256 = createHash("sha256").update(subsystem).digest("hex");
+    assert.deepEqual(intended, wanted);
     assert.deepEqual(await autosave(a), intended);
     assert.deepEqual(fs.readFileSync(file), bytes);
     fs.chmodSync(file, 0o600);
@@ -1139,6 +1143,45 @@ test("a rename merges with a concurrent move and conflicts with a competing rena
   assert.equal(await draft(a), undefined);
   assert.deepEqual(disk(), moved("theirs"));
   await runBound(b);
+});
+
+test("two people who make the same change at the same moment both go on", { skip: missing }, async (t) => {
+  const { a, b, at } = await pair(t);
+  let resume!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await a.route("**/__paperboat/hub/live?*", async (r) => {
+    if (r.request().postDataJSON().steps?.length) await gate;
+    await r.continue();
+  });
+  const value = (id: string) => at(id).params?.value;
+  const sent = a.waitForRequest((r) => r.url().includes("/hub/live?") && r.postDataJSON().steps?.length);
+  try {
+    await setValue(a, "x", "15");
+    await sent;
+    // one more of this window's, still waiting as the other's arrives
+    await setValue(a, "y", "73");
+    // the other makes both, the one still waiting first
+    await setValue(b, "y", "73");
+    await setValue(b, "x", "15");
+    await waitFor("the other's", () => value("x") === 15 && value("y") === 73);
+  } finally {
+    resume();
+  }
+  await Promise.all([live(a, 2), live(b, 2)]);
+
+  // one undoes, the other goes on
+  await a.keyboard.press(shortcut("z"));
+  await waitFor("y undone", () => value("y") === 34);
+  await a.keyboard.press(shortcut("z"));
+  await waitFor("x undone", () => value("x") === 12);
+  await node(b, "x").getByText("12", { exact: true }).waitFor();
+  await node(b, "y").getByText("34", { exact: true }).waitFor();
+  await setValue(b, "y", "5");
+  await node(a, "y").getByText("5", { exact: true }).waitFor();
+  assert.equal(value("x"), 12);
+  await Promise.all([live(a, 2), live(b, 2)]);
 });
 
 test("a live flow that another program writes shows it in both windows, and what was typed meanwhile is kept", {

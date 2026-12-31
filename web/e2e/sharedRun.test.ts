@@ -20,7 +20,9 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
+import { shortcut } from "./shortcuts.ts";
 
 const SHOTS = process.env.SIMPLICIAL_E2E_SHOTS;
 
@@ -75,6 +77,22 @@ const driven = {
   },
 };
 
+/** A Knob that starts at a variable's value, and a Gauge that ends at a formula. */
+const dials = {
+  ...flow,
+  variables: [
+    { name: "home", type: "number", value: 30 },
+    { name: "rated", type: "number", value: 1500 },
+  ],
+  flow: {
+    nodes: [
+      { id: "heading", type: "knob", pos: [0, 0], params: { from: -180, to: 180, initial: { var: "home" } } },
+      { id: "measured", type: "gauge", pos: [220, 0], params: { from: 0, to: { expr: "2 * rated" } } },
+    ],
+    edges: [{ from: ["heading", "y"], to: ["measured", "in"] }],
+  },
+};
+
 /** A hub "lab" with its flows, its station and page server, and a browser. */
 async function lab(t: TestContext, shared: boolean) {
   const tmp = tempDir("shared-run");
@@ -86,11 +104,12 @@ async function lab(t: TestContext, shared: boolean) {
     "balance.psf": flow,
     "inertia.psf": failing,
     "drive.psf": driven,
+    "dials.psf": dials,
   }))
     fs.writeFileSync(path.join(hub, name), JSON.stringify(doc));
   fs.writeFileSync(
     cli,
-    `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${JSON.stringify([{ id: "lab", name: "Lab", path: hub }])}'\n`,
+    `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${JSON.stringify(makeHubs([{ id: "lab", name: "Lab", path: hub }]))}'\n`,
     { mode: 0o755 },
   );
   const env = testEnv(tmp, { PAPERBOAT_BIN: cli });
@@ -187,9 +206,9 @@ async function shot(page: Page, name: string) {
   };
   await all("");
   if (!asking) {
-    await page.keyboard.press("Control+."); // the notch, open
+    await page.keyboard.press(shortcut(".")); // the notch, open
     await all("-open");
-    await page.keyboard.press("Control+.");
+    await page.keyboard.press(shortcut("."));
     // the focus is on the notch's key now, which opens it again as it comes back from a dialog: let it go
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   }
@@ -209,7 +228,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
   const ada = await window(viaAda),
     bo = await window(viaBo);
 
-  await ada.keyboard.press("Control+r");
+  await ada.keyboard.press(shortcut("r"));
   await until("Ada's run on her page", ada, running);
   await until("Ada's run on Bo's page, by name", bo, (d) => running(d) && d.disc === "Ada's run" && d.value > 0);
   assert.equal((await dock(ada)).disc, ""); // her own, from this window
@@ -240,7 +259,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
 
   // Bo's flow of another file waits for Ada's, and says so
   const other = await window(viaBo, "balance.psf");
-  await other.keyboard.press("Control+r");
+  await other.keyboard.press(shortcut("r"));
   await until("Bo's run waits after Ada's", other, (d) => d.words.startsWith("after") && d.disc === "Ada's run");
   await shot(other, "waiting");
   await esc(other);
@@ -256,7 +275,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
   await shot(bo, "ended");
 
   // Ada goes while her run goes: Bo's dock counts down; she is back and holds it
-  await ada.keyboard.press("Control+r");
+  await ada.keyboard.press(shortcut("r"));
   await until("the next run", bo, running);
   // a change of his own while it goes is for the next run, and says so
   await bo.getByRole("button", { name: "Variable", exact: true }).click();
@@ -279,7 +298,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
 
   // she goes and nobody of hers comes: her run is stopped, and Bo is told why
   await until("and she sees it", back, (d) => d.status === "cancelled");
-  await back.keyboard.press("Control+r");
+  await back.keyboard.press(shortcut("r"));
   await until("a run again", bo, running).catch((e) => {
     const of = (p: Page) => (p as unknown as { frames_: string[] }).frames_.slice(-10).join("\n");
     throw new Error(`${e.message}\nBACK\n${of(back)}\nBO\n${of(bo)}`);
@@ -291,7 +310,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
 
   // a run that fails is said to both, with whose it was
   const [fails, sees] = [await window(viaAda, "inertia.psf"), await window(viaBo, "inertia.psf")];
-  await fails.keyboard.press("Control+r");
+  await fails.keyboard.press(shortcut("r"));
   await until("failed, for Bo", sees, (d) => d.status === "failed" && d.disc === "Ada's run");
   await toast(sees, "Ada's run failed");
   await shot(sees, "failed");
@@ -313,7 +332,7 @@ test("one person's two windows: the second watches the first's run and stops it 
   const { station, window, errors } = await lab(t, false);
   const first = await window(station),
     second = await window(station);
-  await first.keyboard.press("Control+r");
+  await first.keyboard.press(shortcut("r"));
   await until("the run in the first", first, running);
   await until("in the second", second, (d) => running(d) && d.disc === "Your run in another window" && d.value > 0);
   assert.equal((await dock(first)).disc, "");
@@ -324,6 +343,64 @@ test("one person's two windows: the second watches the first's run and stops it 
   assert.deepEqual(errors, []);
 });
 
+test("after another window's run, what is changed here since wins over what that run left and worked out", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { station, window, errors } = await lab(t, false);
+  const first = await window(station, "dials.psf"),
+    second = await window(station, "dials.psf");
+  /** The Knob's number, and the Gauge's end or what its card says instead. */
+  const cards = async (when: string, page: Page, knob: string, end: string) => {
+    let seen: unknown;
+    const check = async () => {
+      const now = await page.evaluate(() => {
+        const card = (id: string) => document.querySelector(`.pg-board [data-card="${id}"]`);
+        return [
+          card("heading")?.querySelector("output")?.textContent?.trim(),
+          card("measured")?.querySelector('[role="meter"]')?.getAttribute("aria-valuemax") ??
+            card("measured")?.querySelector(".instrument-hint")?.textContent,
+        ];
+      });
+      seen = now;
+      return now[0] === knob && now[1] === end;
+    };
+    await waitFor(when, check).catch((e) => {
+      throw new Error(`${e.message}: ${JSON.stringify(seen)}`);
+    });
+  };
+  const unworked = "Run to work out its formula";
+  await cards("before a run", second, "30", unworked);
+
+  await first.keyboard.press(shortcut("r"));
+  await cards("the run, in the second window", second, "30", "3000");
+  const knob = first.locator('.pg-board [data-card="heading"] .dial-control');
+  await waitFor("the Knob to work", async () => (await knob.getAttribute("inert")) === null);
+  await knob.press("End");
+  await cards("turned in the first window", second, "180", "3000");
+  await esc(first);
+  await until("stopped", second, (d) => d.status === "cancelled");
+  await cards("after the run", second, "180", "3000");
+
+  const set = async (name: string, text: string) => {
+    await second.locator(".var-row-head").filter({ hasText: name }).click();
+    const value = second.locator(".vedit label").filter({ hasText: "value" }).locator("input");
+    await value.fill(text);
+    await value.press("Enter");
+  };
+  await set("rated", "1000");
+  await cards("the formula's variable changed", second, "180", unworked);
+  await set("home", "60");
+  await cards("the start changed", second, "60", unworked);
+
+  // a window that comes after the run has what it left, and nothing to tell whether its formulas' numbers still hold
+  const late = await window(station, "dials.psf");
+  await until("the ended run, for one who comes later", late, (d) => d.status === "cancelled");
+  await late.waitForTimeout(1000); // nothing marks that no number will come
+  await cards("after the run had ended", late, "180", unworked);
+  assert.deepEqual(errors, []);
+});
+
 test("in a shared hub a person's keys go to their own run, not to another's they watch", {
   skip: missing,
   timeout: 180_000,
@@ -331,9 +408,13 @@ test("in a shared hub a person's keys go to their own run, not to another's they
   const { station, window, errors } = await lab(t, true);
   const ada = await window(await gateway(t, station, "ada", "Ada", 1), "drive.psf"),
     bo = await window(await gateway(t, station, "bo", "Bo", 2), "drive.psf");
-  await ada.keyboard.press("Control+r");
+  await ada.keyboard.press(shortcut("r"));
   await until("Ada's run", ada, (d) => running(d) && d.value === 0);
   await until("Ada's run on Bo's page", bo, (d) => running(d) && d.value === 0);
+  // her controls on the Board are hers to work: on Bo's page they are as they are without a run of his
+  const stands = (page: Page) => page.locator('.pg-board [data-card="lights"] .switch-face').getAttribute("inert");
+  await waitFor("the Switch to work for Ada", async () => (await stands(ada)) === null);
+  assert.equal(await stands(bo), "", "Bo can't work the Switch of Ada's run");
   await ada.keyboard.down("w");
   await until("her key, for Ada", ada, (d) => d.value === 1);
   await until("her key, for Bo", bo, (d) => d.value === 1);
@@ -353,7 +434,7 @@ test("one person's second window, and theirs after a reload, work the run's keys
   const { station, window, errors } = await lab(t, false);
   const first = await window(station, "drive.psf"),
     second = await window(station, "drive.psf");
-  await first.keyboard.press("Control+r");
+  await first.keyboard.press(shortcut("r"));
   await until("the run in the first", first, (d) => running(d) && d.value === 0);
   const lights = (page: Page) => page.locator('.pg-board [data-card="lights"]').getByRole("switch");
   const works = async (page: Page, on: boolean) => {

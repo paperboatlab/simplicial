@@ -3,6 +3,7 @@
 #include "common.hpp"
 #include "board/instruments_shared.hpp"
 #include "key_name.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::board {
 namespace {
@@ -70,6 +71,8 @@ Template switch_template() {
                R"({"w":1,"h":1,"g":[{"t":"line","p":[[5,65],[25,65]]},{"t":"ellipse","x":25,"y":60,"w":10,"h":10},{"t":"line","p":[[35,60],[70,30]]},{"t":"ellipse","x":70,"y":60,"w":10,"h":10},{"t":"line","p":[[80,65],[95,65]]}]})")},  // an open knife switch
   };
   t.def.interactive = true;
+  // a momentary one is on only while held: after an Upload it is off, and nothing to confirm
+  t.code = [](Code& c) { c.input_out("y", /*confirmed=*/c.choice("mode") == 0); };
   t.make = [](const Values& p, const Config& config) {
     const int mode = config.contains("mode") && config.at("mode") == "momentary" ? 1 : 0;
     double initial = get_or(p, "initial", 1.0);

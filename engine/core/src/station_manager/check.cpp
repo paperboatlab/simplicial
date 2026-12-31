@@ -425,7 +425,8 @@ bool check_catalog(StationCheck& c) {
       res.warnings.push_back("domain defines its blocks in code: " + msg);
       catalog_success = true;
     } else if ((msg.find("no block type") != std::string::npos || msg.find("no template") != std::string::npos ||
-                msg.find("no station template") != std::string::npos) &&
+                msg.find("no station template") != std::string::npos ||
+                msg.find("no station object type") != std::string::npos) &&
                is_domain_type(c.dir, res.domain, quoted_type(msg))) {
       std::string why;
       const bool counted = count_from_station(c, why);
@@ -593,6 +594,11 @@ bool check_smoke(StationCheck& c) {
 
   if (!smoke_res.ok()) return c.fail(step, why_failed(smoke_res, "smoke test"));
   fs::remove(log_path, ec);  // a failed check's stays, to be read
+  std::istringstream printed(smoke_res.stdout_text);
+  for (std::string line; std::getline(printed, line);) {
+    if (line.ends_with('\r')) line.pop_back();
+    if (line.starts_with("warn  ")) c.res.warnings.push_back("starter run: " + line.substr(6));
+  }
 
   step.ok = true;
   step.message = "protocol smoke test passed on port " + std::to_string(smoke_port);
@@ -664,9 +670,10 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
     const fs::path unpacked = temp_cleaner.dir / ("pb_check_" + target.stem().string());
     auto u_res = unpack_station(target, unpacked, /*verify=*/true);
     if (!u_res.ok) {
-      // an FMU's refusal as it is (fmu_refusal), naming the package
+      // an FMU's refusal (fmu_refusal, naming the package) and what the check of the unpacked folder found, as they are
       const bool fmu = u_res.errors.size() == 1 && u_res.errors.front().starts_with("It runs an FMU");
-      res.errors.push_back(fmu ? u_res.errors.front() : "failed to unpack archive for verification");
+      if (fmu || u_res.unverified) res.errors = u_res.errors;
+      else res.errors.push_back("failed to unpack archive for verification");
       return res;
     }
     target = unpacked;

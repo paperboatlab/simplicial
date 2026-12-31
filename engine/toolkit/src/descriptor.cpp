@@ -543,6 +543,46 @@ void drop_gone(Json& node, const BlockDef& def, std::vector<std::string>* said) 
   if (said && count) said->push_back(named + ": the block has " + (count == 1 ? "it" : "them") + " no more");
 }
 
+// A block that replaces the type a saved node has, and what that type was to it.
+struct Replacing {
+  const CatalogEntry* entry = nullptr;
+  const Replaced* was = nullptr;
+};
+
+// Which of them `node` is, where two blocks replace one type (two toolkits' "save"): the first with the ports its wires
+// are on and its settings, else the first with those ports, else the first.
+template <class Json>
+Replacing meant(const Json& graph, const Json& node, const std::vector<Replacing>& all) {
+  if (all.size() == 1) return all.front();
+  const auto id = node.value("id", Json());
+  std::set<std::string> inputs, outputs;
+  if (graph.contains("edges") && graph["edges"].is_array())
+    for (const auto& e : graph["edges"])
+      for (const auto& [end, ports] : {std::pair{"to", &inputs}, std::pair{"from", &outputs}}) {
+        if (!e.is_object() || !e.contains(end)) continue;
+        const auto& at = e[end];
+        if (at.is_array() && at.size() == 2 && at[0] == id && at[1].is_string())
+          ports->insert(at[1].template get<std::string>());
+      }
+  const auto has = [](const auto& list, const std::string& name) {
+    return std::ranges::any_of(list, [&](const auto& one) { return one.id == name; });
+  };
+  const auto wired = [&](const Replacing& r) {
+    return std::ranges::all_of(inputs, [&](const std::string& port) { return has(r.entry->def.inputs, port); }) &&
+           std::ranges::all_of(outputs, [&](const std::string& port) { return has(r.entry->def.outputs, port); });
+  };
+  const auto set = [&](const Replacing& r) {
+    if (!node.contains("params") || !node["params"].is_object()) return true;
+    for (const auto& [param, value] : node["params"].items())
+      if (!has(r.entry->def.params, param)) return false;
+    return true;
+  };
+  for (const auto& r : all)
+    if (wired(r) && set(r)) return r;
+  const auto first = std::ranges::find_if(all, wired);
+  return first == all.end() ? all.front() : *first;
+}
+
 // with_replaced, on either kind of JSON.
 template <class Json>
 void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>* said = nullptr) {
@@ -553,13 +593,13 @@ void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>
     if (const auto* entry = catalog.find(type)) drop_gone(n, entry->def, said);
     // An entry of that type is the block meant; only its own list says what is saved with it.
     const auto* own = catalog.find(type);
-    const CatalogEntry* now = nullptr;
-    const Replaced* was = nullptr;
+    std::vector<Replacing> all;
     for (const auto& entry : catalog.entries)
-      if (!was && (!own || own == &entry))
+      if (!own || own == &entry)
         for (const auto& r : entry.def.replaces)
-          if (r.type() == type) now = &entry, was = &r;
-    if (!was) continue;
+          if (r.type() == type) all.push_back({&entry, &r});
+    if (all.empty()) continue;
+    const auto [now, was] = meant(graph, n, all);
     n["type"] = now->def.type;
     if (!n.contains("params") || !n["params"].is_object()) n["params"] = Json::object();
     auto& params = n["params"];
@@ -568,7 +608,7 @@ void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>
       if (!params.contains(id)) params[id] = params[before];
       params.erase(before);
     }
-    if (!params.contains("form")) params["form"] = was->form;
+    if (!was->form.empty() && !params.contains("form")) params["form"] = was->form;
   }
 }
 
@@ -765,12 +805,17 @@ Values with_enums(const BlockDef& def, Values values, const Config& text) {
 std::unique_ptr<Block> CatalogEntry::make(const Values& params, const Config& text) const {
   if (!from) throw std::logic_error("\"" + def.type + "\" is a linked block: its station object acts for it");
   if (!from->make) throw std::logic_error("\"" + def.type + "\" is a step block: use make()");
-  const BlockDef shape = in_form(def, text);
-  const Config t = resolve_text(shape, config, text);
-  const Values resolved = with_enums(shape, resolve(shape, params), t);
+  const auto [resolved, t] = settings(params, text);
   auto block = from->make(resolved, t);
   if (block) set_instance_ports(*block, def, resolved, t);  // as this entry's instance has them (#258)
   return block;
+}
+
+std::pair<Values, Config> CatalogEntry::settings(const Values& params, const Config& text) const {
+  const BlockDef shape = in_form(def, text);
+  Config t = resolve_text(shape, config, text);
+  Values resolved = with_enums(shape, resolve(shape, params), t);
+  return {std::move(resolved), std::move(t)};
 }
 
 std::unique_ptr<Step> CatalogEntry::make_step(const Values& params, const Config& text) const {
@@ -908,6 +953,13 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
       std::erase(imports, builtin);
       imports.insert(imports.begin(), builtin);
     }
+  // A toolkit is a package that doesn't come with the engine, and isn't the station's own. Two of them may each have a
+  // block of one type (opencv's and meshop's "save"): both are kept, and named after their toolkit below.
+  const auto shipped = builtins().packages();
+  const auto toolkit = [&](const std::string& package) {
+    return package != catalog.domain && std::ranges::find(shipped, package) == shipped.end();
+  };
+  std::vector<std::size_t> of_toolkits;  // the entries imported whole from one
   for (const auto& package : imports) {
     const auto templates = registry.package(package);
     const auto station = registry.objects(package);
@@ -930,8 +982,10 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
           // nan-ok: names only, no number
           std::cerr << package << "'s " << t->def.type << " is built in now: the engine's is used (" << t->name
                     << " is skipped)\n";
-        continue;
+        const auto other = static_cast<std::size_t>(had - catalog.entries.data());
+        if (!toolkit(package) || had->group == package || !std::ranges::binary_search(of_toolkits, other)) continue;
       }
+      if (toolkit(package)) of_toolkits.push_back(catalog.entries.size());
       catalog.entries.push_back({.def = t->def, .from = t, .config = t->config, .group = package});
     }
     for (const StationTemplate* t : station) {
@@ -943,6 +997,25 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
       catalog.connectors[c->name] = c->def;
     }
     for (const AnalysisTemplate* a : analyses) catalog.analyses.push_back(a);
+  }
+  // "save" of two toolkits is "opencv_save" and "meshop_save", and what was saved as "save" is read as the one it was
+  // (read_replaced). Each toolkit block also reads what was saved under its toolkit's name for it, so a flow made with
+  // both opens where only one of them is.
+  std::map<std::string, int> named;
+  for (const auto& e : catalog.entries) ++named[e.def.type];
+  for (const std::size_t i : of_toolkits) {
+    auto& def = catalog.entries[i].def;
+    const std::string package = catalog.entries[i].group, type = def.type;
+    auto before = def.replaces;
+    before.push_back({.name = package + "/" + type});
+    if (named[type] > 1) {
+      def.type = package + "_" + type;
+      def.replaces.push_back(before.back());
+    }
+    for (auto& r : before) {
+      r.name = package + "/" + package + "_" + r.type();
+      if (r.type() != def.type) def.replaces.push_back(std::move(r));
+    }
   }
   // A block that took over one of an imported package's comes along without its own package: a station with math and
   // not base still sets a matrix, with Constant.
@@ -1182,6 +1255,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
       if (p.broadcast) port["broadcast"] = true;
       if (!p.if_param.empty()) port["if"] = p.if_param;
       if (p.matrix) port["matrix"] = true;
+      if (p.stand_in) port["stand_in"] = true;
       if (!p.components.empty()) {
         json components = json::array();
         for (const auto& component : p.components) {
@@ -1206,6 +1280,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
       else out.push_back({{"id", p.id}, {"type", p.type}, {"default", p.default_text}});
       if (!p.unit.empty()) out.back()["unit"] = p.unit;
       if (!p.if_param.empty()) out.back()["if"] = p.if_param;
+      if (!p.pins.empty()) out.back()["pins"] = p.pins;
     }
     return out;
   };
@@ -1237,6 +1312,8 @@ std::string catalog_message(const Catalog& catalog, int indent) {
     if (!e.def.inputs_from.empty()) block["inputs_from"] = e.def.inputs_from;
     if (!e.def.outputs_from.empty()) block["outputs_from"] = e.def.outputs_from;
     if (!e.def.series_from.empty()) block["series_from"] = e.def.series_from;
+    if (!e.def.rows_from.empty()) block["rows_from"] = e.def.rows_from;
+    if (!e.def.unit_from.empty()) block["unit_from"] = e.def.unit_from;
     if (e.def.elementwise) block["elementwise"] = true;
     if (!e.def.flows.empty()) block["flows"] = e.def.flows;  // absent: every flow type
     if (!e.def.view.empty()) block["view"] = view_json(e.def.view);
@@ -1292,6 +1369,143 @@ std::string catalog_message(const Catalog& catalog, int indent) {
     msg["objects"] = std::move(objects);
   }
   return msg.dump(indent);
+}
+
+namespace {
+
+// What stands where a program hasn't the code of a block or a station object: it does nothing.
+struct NoBlock final : Block {
+  Values step(const Context&, const Values&) override { return {}; }
+};
+struct NoStep final : Step {
+  std::string tick(const Context&, const Values&) override { return {}; }
+};
+struct NoObject final : StationObject {
+  Values read() const override { return {}; }
+  void step(const Context&, const Values&) override {}
+  std::vector<Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+std::vector<PortDef> described_ports(const json& list) {
+  std::vector<PortDef> out;
+  for (const auto& p : list) {
+    PortDef port{.id = p.at("id").get<std::string>(),
+                 .type = p.at("type").get<std::string>(),
+                 .unit = p.value("unit", std::string{}),
+                 .broadcast = p.value("broadcast", false),
+                 .matrix = p.value("matrix", false),
+                 .stand_in = p.value("stand_in", false)};
+    if (p.contains("dimension")) port.dimension = p.at("dimension").get<std::size_t>();
+    for (const auto& c : p.value("components", json::array()))
+      port.components.push_back({.id = c.at("id").get<std::string>(), .unit = c.value("unit", std::string{})});
+    out.push_back(std::move(port));
+  }
+  return out;
+}
+
+void set_default(ParamDef& p, const json& value) {
+  if (value.is_null()) return;
+  if (!p.is_number()) p.default_text = value.get<std::string>();
+  else p.default_value = value.is_boolean() ? (value.get<bool>() ? 1.0 : 0.0) : value.get<double>();
+}
+
+std::vector<ParamDef> described_params(const json& list) {
+  std::vector<ParamDef> out;
+  for (const auto& p : list) {
+    ParamDef param{.id = p.at("id").get<std::string>(),
+                   .type = p.at("type").get<std::string>(),
+                   .options = p.value("options", std::vector<std::string>{}),
+                   .unit = p.value("unit", std::string{}),
+                   .pins = p.value("pins", std::string{})};
+    set_default(param, p.at("default"));
+    out.push_back(std::move(param));
+  }
+  return out;
+}
+
+BlockDef described_block(const json& b) {
+  BlockDef def;
+  def.type = b.at("type").get<std::string>();
+  def.label = b.at("label").get<std::string>();
+  const auto kind = b.at("kind").get<std::string>();
+  for (const Kind k : {Kind::Source, Kind::Probe, Kind::Function, Kind::Monitor})
+    if (to_string(k) == kind) def.kind = k;
+  def.inputs = described_ports(b.at("inputs"));
+  def.outputs = described_ports(b.at("outputs"));
+  def.params = described_params(b.at("params"));
+  def.flows = b.value("flows", std::vector<std::string>{});
+  def.feedthrough = b.value("feedthrough", true);
+  return def;
+}
+
+// The registry's template for a catalog's block of this package and type, or the one added for it that does nothing.
+const Template* template_of(const Registry& registry, const std::string& package, const std::string& type) {
+  for (const auto& from : {package, std::string("elsewhere")})
+    for (const Template* t : registry.package(from))
+      if (t->def.type == type) return t;
+  return nullptr;
+}
+
+}  // namespace
+
+Catalog described_catalog(std::string_view message, Registry& registry) {
+  Catalog out;
+  out.behind_pins = BehindPins::none;
+  try {
+    const json said = json::parse(message);
+    // what the registry lacks first: adding one moves the templates it has
+    for (const auto& b : said.at("blocks")) {
+      if (b.value("linked", false) ||
+          template_of(registry, b.value("group", std::string{}), b.at("type").get<std::string>()))
+        continue;
+      Template stub;
+      stub.def = described_block(b);
+      stub.name = "elsewhere/" + stub.def.type;
+      stub.make = [](const Values&, const Config&) -> std::unique_ptr<Block> { return std::make_unique<NoBlock>(); };
+      stub.make_step = [](const Values&, const Config&) -> std::unique_ptr<Step> { return std::make_unique<NoStep>(); };
+      registry.add(std::move(stub));
+    }
+    if (!registry.find_object("elsewhere/object"))
+      registry.add(StationTemplate{.name = "elsewhere/object", .def = {}, .make = [](const Values&) {
+                                     return std::unique_ptr<StationObject>(std::make_unique<NoObject>());
+                                   }});
+
+    for (const auto& b : said.at("blocks")) {
+      CatalogEntry entry{.def = {},
+                         .from = nullptr,
+                         .config = {},
+                         .group = b.value("group", std::string{}),
+                         .linked = b.value("linked", false)};
+      if (entry.linked) {
+        entry.def = described_block(b);
+      } else {
+        entry.from = template_of(registry, entry.group, b.at("type").get<std::string>());
+        entry.def = entry.from->def;
+        entry.config = entry.from->config;
+        for (const auto& p : b.at("params")) {  // the station's own defaults
+          auto it = std::ranges::find(entry.def.params, p.at("id").get<std::string>(), &ParamDef::id);
+          if (it != entry.def.params.end()) set_default(*it, p.at("default"));
+        }
+      }
+      out.entries.push_back(std::move(entry));
+    }
+    for (const auto& o : said.value("objects", json::array())) {
+      ObjectEntry entry{
+          .def = {}, .from = registry.find_object("elsewhere/object"), .group = o.value("group", std::string{})};
+      entry.def.type = o.at("type").get<std::string>();
+      entry.def.label = o.value("label", std::string{});
+      entry.def.links = o.value("links", std::vector<std::string>{});
+      entry.def.props = described_params(o.at("props"));
+      for (auto& p : entry.def.props)
+        if (p.type == "file") p.type = "text";  // its files are where the station is
+      if (const auto* linked = out.find(o.value("block", std::string{}))) entry.def.block = linked->def;
+      out.objects.push_back(std::move(entry));
+    }
+    out.flows = flow_types();
+  } catch (const json::exception& err) {
+    throw DescriptorError(std::string("catalog message: ") + err.what());
+  }
+  return out;
 }
 
 }  // namespace paperboat::toolkit

@@ -12,11 +12,14 @@
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
+
+#include <condition_variable>
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -25,11 +28,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <ixwebsocket/IXWebSocket.h>
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/files/files.hpp"
 #include "paperboat/pbr/results.hpp"
+#include "test_port.hpp"
 
 #ifdef PAPERBOAT_TEST_CLI
 
@@ -180,7 +185,8 @@ struct SharedHub {
 
   // `own_runs` false: as a Paperboat that names no folder for the share's runs starts the page server. `run_code`: as
   // `paperboat share --run-code` does. `guests` false: the host's own page server on that hub, and the host's requests.
-  explicit SharedHub(bool own_runs = true, bool run_code = false, bool guests = true) {
+  // `listed` false: the hub is in no list of Paperboat's, as one just copied onto this computer.
+  explicit SharedHub(bool own_runs = true, bool run_code = false, bool guests = true, bool listed = true) {
     root = fs::temp_directory_path() / ("pb_shared_guest_" + std::to_string(::getpid()));
     fs::remove_all(root);
     fs::create_directories(root / "web" / "dist");
@@ -202,8 +208,9 @@ struct SharedHub {
 )";
     const fs::path cli = root / "paperboat";
     std::ofstream(cli)
-        << "#!/bin/sh\ncase \"$*\" in\n  \"hub list --json\") echo '[{\"id\":\"lab\",\"name\":\"Lab\",\"path\":"
-        << json(hub.string()).dump() << "}]' ;;\n"
+        << "#!/bin/sh\ncase \"$*\" in\n  \"hub list --json\") echo '"
+        << (listed ? json::array({{{"id", "lab"}, {"name", "Lab"}, {"path", hub.string()}}}) : json::array()).dump()
+        << "' ;;\n"
         << "  \"example list\"*) echo '" << examples().dump() << "' ;;\n"
         << "  \"list --guest " << hub.string() << " --json\") cat '" << (root / "list.json").string()
         << "' 2>/dev/null || { cat '" << (root / "no-command.json").string() << "'; exit 2; } ;;\n"
@@ -212,7 +219,7 @@ struct SharedHub {
         << "  \"example copy simplicial/broken --to \"*) echo '{\"error\":\"/secret/broken is not readable\"}'; exit 1 ;;\n"
         << kPackageCli << "  *) exit 1 ;;\nesac\n";
     fs::permissions(cli, fs::perms::owner_all);
-    port = 24000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+    port = test_port();
     std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
                                                             {"PAPERBOAT_NO_SCRATCHPAD", "1"},
                                                             {"PAPERBOAT_BIN", cli.string()},
@@ -233,7 +240,7 @@ struct SharedHub {
     REQUIRE(connects(port));
   }
   void host() {
-    host_port = port + 1000;
+    host_port = test_port();
     host_pid = core::ProcessRunner::run_detached(
         {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(host_port), "--folder", hub.string()}, root,
         {{"PAPERBOAT_ROOT", root.string()},
@@ -677,6 +684,28 @@ TEST_CASE(
   CHECK(row("flows/lost.psf").value("warn", "") == "pendulum 0.2.0 not found");
 }
 
+TEST_CASE("the hub's subsystems come in one answer: every .pss with what it holds, none a guest doesn't see (#243)") {
+  SharedHub shared;
+  shared.host();
+  const std::string tank = R"({"paperboat":1,"kind":"subsystem","name":"tank"})";
+  shared.flow("tank.pss", tank);
+  shared.flow("lib/deep/valve.pss", R"({"paperboat":1,"kind":"subsystem","name":"valve"})");
+  shared.flow("lib/broken.pss", "not json");
+  shared.flow(".kept/hidden.pss", tank);
+  shared.flow("flows/sketch.psf");
+  const auto listed = [](int port, const std::string& who) {
+    const Reply reply = ask(port, "GET", "/__paperboat/hub/subsystems?hub=lab", "", who);
+    REQUIRE(reply.status == 200);
+    std::map<std::string, std::string> names;  // by path
+    for (const json& row : json::parse(reply.body))
+      names[row.at("path").get<std::string>()] = row.at("pss").at("name").get<std::string>();
+    return names;
+  };
+  const std::map<std::string, std::string> both = {{"lib/deep/valve.pss", "valve"}, {"tank.pss", "tank"}};
+  CHECK(listed(shared.port, shared.who) == both);
+  CHECK(listed(shared.host_port, "") == both);  // the host's own page
+}
+
 std::string read_all(const fs::path& file) {
   std::ifstream in(file, std::ios::binary);
   return {std::istreambuf_iterator<char>(in), {}};
@@ -895,6 +924,17 @@ TEST_CASE("what a shared hub doesn't have is said in a guest's words, not the wo
   const Reply chosen = ask(shared.port, "POST", "/__paperboat/workspace", R"({"hub":"lab"})");
   CHECK(chosen.status == 403);
   CHECK(chosen.msg == "simplicial.msg.not-shared");
+}
+
+TEST_CASE("a shared hub that Paperboat doesn't list yet shows its files") {
+  SharedHub shared(true, false, true, /*listed=*/false);
+  shared.flow("flows/sketch.psf");
+  const Reply workspace = ask(shared.port, "GET", "/__paperboat/workspace");
+  REQUIRE(workspace.status == 200);
+  CHECK(json::parse(workspace.body).at("workspace").at("hub") == "lab");
+  const Reply files = ask(shared.port, "GET", "/__paperboat/hub/files?hub=lab");
+  REQUIRE(files.status == 200);
+  CHECK(files.body.find("flows/sketch.psf") != std::string::npos);
 }
 
 TEST_CASE("a guest lists examples with no path of this computer's, and copies one into a new folder of the hub") {
@@ -1712,6 +1752,78 @@ TEST_CASE("a guest changes nothing in a hub inside the hub, on every route that 
   CHECK(ask(shared.port, "POST", "/__paperboat/package/make", made).status == 200);
 }
 
+TEST_CASE("a guest's drop adds where they may write, and nowhere else, and never over what is there") {
+  SharedHub shared;
+  for (const char* rel :
+       {"free/there.psf", "customtools/mytools/live.psf", "packages/mytools/live.psf", "lab/Inner/live.psf"})
+    shared.flow(rel);
+  shared.inner("lab/Inner");
+  shared.toml(kHead + "[packages]\nx = { path = \"customtools/mytools\" }\n");
+  const fs::path outside = shared.root / "outside";
+  fs::create_directories(outside);
+  fs::create_directory_symlink(outside, shared.hub / "out");
+  // a file in one part, or a folder
+  const auto add = [&](const std::string& rel, const std::string& more = "id=0123456789abcdef&at=0&size=2") {
+    return ask(shared.port, "POST", shared.at + "add?hub=lab&path=" + rel + "&" + more, "hi");
+  };
+  const auto before = everything_in(shared.root);
+  for (const std::string rel : {"customtools/mytools/x.txt", "customtools/mytools/new/x.txt", "packages/mytools/x.txt",
+                                "lab/Inner/x.txt", ".paperboat/x.txt", ".git/hooks/x", "out/x.txt", "../x.txt"}) {
+    INFO(rel);
+    for (const int status : {add(rel).status, add(rel, "dir=1").status}) CHECK((status == 400 || status == 403));
+  }
+  CHECK(add("free/there.psf").status == 412);
+  CHECK(add("free", "dir=1").status == 412);
+  // a dot file of theirs is refused by its name
+  const Reply dot = add("free/.gitignore");
+  CHECK(dot.status == 403);
+  CHECK(dot.msg == "simplicial.msg.drop-name");
+  CHECK(everything_in(shared.root) == before);
+  // beside them it is theirs
+  CHECK(add("free/new.txt").status == 200);
+  CHECK(add("free/parts", "dir=1").status == 200);
+  CHECK(fs::is_regular_file(shared.hub / "free" / "new.txt"));
+  CHECK(fs::is_directory(shared.hub / "free" / "parts"));
+}
+
+TEST_CASE("a drop never reaches what Git or Paperboat or Simplicial keep through a link") {
+  SharedHub shared;
+  shared.host();
+  const At ada{shared, "Ada"}, host{shared, ""};
+  const std::string id = "0123456789abcdef", half = ".pb-drop-" + id + ".part";
+  for (const std::string kept : {".git", ".paperboat", ".simplicial"}) {
+    const std::string via = "to-" + kept.substr(1);
+    const fs::path inside = shared.hub / kept / "in";
+    fs::create_directories(inside);
+    std::ofstream(inside / "theirs") << "kept";
+    fs::create_directory_symlink(fs::path(kept) / "in", shared.hub / via);
+    for (const At& one : {ada, host}) {
+      INFO(one.person << ": " << kept);
+      const auto add = [&](const std::string& rel, const std::string& more, const std::string& bytes = "") {
+        return one.send("POST", "/__paperboat/hub/add?hub=lab&path=" + rel + "&" + more, bytes).status;
+      };
+      const std::string first = "id=" + id + "&at=0&size=6", last = "id=" + id + "&at=3&size=6";
+      CHECK(add(via + "/more", "dir=1") == 403);
+      CHECK(add(via + "/a", first, "abc") == 403);
+      // nor at the last part, where the folder the first one went into has become such a link
+      fs::create_directories(shared.hub / "box");
+      CHECK(add("box/a", first, "abc") == 200);
+      fs::rename(shared.hub / "box" / half, inside / half);
+      fs::remove(shared.hub / "box");
+      fs::create_directory_symlink(fs::path(kept) / "in", shared.hub / "box");
+      CHECK(add("box/a", last, "def") == 403);
+      CHECK_FALSE(fs::exists(inside / "a"));
+      CHECK(read_all(inside / half) == "abc");
+      fs::remove(inside / half);
+      fs::remove(shared.hub / "box");
+      // and the drop's Undo, which is the trash, takes nothing from there
+      CHECK(one.trash(via + "/theirs").status == 403);
+      CHECK(read_all(inside / "theirs") == "kept");
+      CHECK_FALSE(fs::exists(inside / "more"));
+    }
+  }
+}
+
 TEST_CASE("Restore writes only where Files shows files, whatever an entry of the trash says") {
   SharedHub shared;
   shared.host();
@@ -2078,6 +2190,82 @@ TEST_CASE(
   CHECK(ada.write("runs/ada.pbr") == 200);
   CHECK(ada.write("lab/beside.pbr") == 200);
   CHECK(ada.write("closed/new.pbr") >= 400);
+}
+
+// A page's socket at `target` of the server on `port`: what it heard and how it was closed.
+struct Socket {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::string heard;
+  int closed = 0;  // its close code
+  ix::WebSocket ws;
+
+  Socket(int port, const std::string& target, const ix::WebSocketHttpHeaders& headers = {}) {
+    ws.setUrl("ws://127.0.0.1:" + std::to_string(port) + target);
+    ws.setExtraHeaders(headers);
+    ws.disableAutomaticReconnection();
+    ws.setOnMessageCallback([this](const ix::WebSocketMessagePtr& m) {
+      std::lock_guard lock(mutex);
+      if (m->type == ix::WebSocketMessageType::Message) heard += m->str;
+      if (m->type == ix::WebSocketMessageType::Close) closed = m->closeInfo.code;
+      if (m->type == ix::WebSocketMessageType::Error) closed = -1;
+      changed.notify_all();
+    });
+    ws.start();
+  }
+  ~Socket() { ws.stop(); }
+  bool hears(const std::string& text) {
+    std::unique_lock lock(mutex);
+    return changed.wait_for(lock, std::chrono::seconds(10), [&] { return heard.find(text) != std::string::npos; });
+  }
+  int close_code() {
+    std::unique_lock lock(mutex);
+    changed.wait_for(lock, std::chrono::seconds(10), [&] { return closed != 0; });
+    return closed;
+  }
+};
+
+TEST_CASE("the results service's events come to a page over a socket, never a request that is held") {
+  SharedHub shared;
+  shared.service();
+  shared.host();
+  results_at(shared.hub / "runs" / "a.pbr");
+  const std::string events = "/__paperboat/pbr/events?dir=runs";
+  const ix::WebSocketHttpHeaders ada = {{"X-Paperboat-Gateway", "guest-token"},
+                                        {"X-Paperboat-Hub-Id", "lab"},
+                                        {"X-Paperboat-Session-Id", "s1"},
+                                        {"X-Paperboat-Person-Id", "p1"},
+                                        {"X-Paperboat-Person-Name", "Ada"}};
+  // a plain request would hold one of the few connections a browser has to the hub's address
+  CHECK(ask(shared.port, "GET", events).status == 426);
+  CHECK(ask(shared.host_port, "GET", events, "", "").status == 426);
+  Socket guest(shared.port, events, ada), host(shared.host_port, events);
+  REQUIRE(guest.hears(":\n\n"));
+  REQUIRE(host.hears(":\n\n"));
+  results_at(shared.hub / "runs" / "b.pbr");
+  CHECK(guest.hears("b.pbr"));
+  CHECK(host.hears("b.pbr"));
+  // who may not ask by a request may not by a socket: another site's page, and a guest who isn't signed in
+  CHECK(Socket(shared.host_port, events, {{"Origin", "http://elsewhere.example"}}).close_code() == 4403);
+  CHECK(Socket(shared.port, events).close_code() == 4403);
+}
+
+TEST_CASE("the host's live settings come to a page over a socket, and a guest's page gets none") {
+  SharedHub shared;
+  shared.host();
+  const std::string settings = "/__paperboat/settings/events";
+  // a plain request would hold one of the few connections a browser has to the hub's address
+  CHECK(ask(shared.host_port, "GET", settings, "", "").status == 426);
+  Socket host(shared.host_port, settings);
+  CHECK(host.hears("data: {"));
+  CHECK(Socket(shared.host_port, settings, {{"Origin", "http://elsewhere.example"}}).close_code() == 4403);
+  // a guest's settings are their browser's
+  const ix::WebSocketHttpHeaders ada = {{"X-Paperboat-Gateway", "guest-token"},
+                                        {"X-Paperboat-Hub-Id", "lab"},
+                                        {"X-Paperboat-Session-Id", "s1"},
+                                        {"X-Paperboat-Person-Id", "p1"},
+                                        {"X-Paperboat-Person-Name", "Ada"}};
+  CHECK(Socket(shared.port, settings, ada).close_code() == 4403);
 }
 
 #endif

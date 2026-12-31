@@ -178,6 +178,22 @@ test("a toolkit this station uses, updated anywhere: Restart station or Later; t
   );
 });
 
+test("a toolkit the station starts again for by itself: said so, with no key, now or at the run's end", () => {
+  for (const [restart, said] of [
+    ["now", "its blocks come in a moment"],
+    ["after-runs", "its blocks come when the run ends"],
+  ]) {
+    const [n] = news(cart, {
+      ...cart,
+      toolkitChange: change({ added: [toolkit("mpc", "0.1.2")], restart }),
+    });
+    assert.deepEqual(
+      { detail: n.detail, restart: n.restart, state: n.state },
+      { detail: `${said} · from the Launcher`, restart: undefined, state: "done" },
+    );
+  }
+});
+
 test("while a run goes the notice has no Restart station and says why; after it, it is as it was", () => {
   const act = (label: string) => ({ label, run: () => {} });
   const asks = { detail: "it runs the old blocks", actions: [act(RESTART_LABEL), act("Later")] },
@@ -315,4 +331,33 @@ test("an engine error is a toast also when the station's restart ends the connec
   );
   // said once
   assert.deepEqual(news(now, { ...now, logs: [...now.logs, lost] }), []);
+});
+
+test("a shared station's run is not failed by a lost connection: it is said again, or it went away", () => {
+  const open2 = reduce({ ...initial, engine: "cartpole" }, { type: "connection", value: "open" });
+  const started = (flow?: string) =>
+    reduce(open2, { type: "run.started", run: "r1", duration: 10, ...(flow ? { flow } : {}) });
+  const lost = (s: EngineState) => reduce(s, { type: "connection", value: "closed", kept: true });
+  const cut = lost(started("flow.psf"));
+  assert.equal(cut.run?.status, "running");
+  assert.deepEqual(
+    news(started("flow.psf"), cut).map((n) => n.about),
+    ["station"],
+  );
+  // the station says it again, from its start
+  const back = reduce(reduce(cut, { type: "connection", value: "open" }), {
+    type: "run.started",
+    run: "r1",
+    duration: 10,
+    flow: "flow.psf",
+  });
+  assert.equal(reduce(back, { type: "run.gone" }), back);
+  assert.equal(back.run?.status, "running");
+  // it never does
+  const gone = reduce(reduce(cut, { type: "connection", value: "open" }), { type: "run.gone" });
+  assert.equal(gone.run?.status, "failed");
+  assert.match(news(cut, { ...gone, connection: "open" }).at(-1)!.detail!, /went away/);
+  // a run nobody else may watch ends with its connection, and so does every run of a station that holds none
+  assert.equal(lost(started()).run?.status, "failed");
+  assert.equal(reduce(started("flow.psf"), { type: "connection", value: "closed" }).run?.status, "failed");
 });

@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -191,6 +192,97 @@ defaults = { k = -1 }
 
   CHECK_THROWS_WITH(tk::load_descriptor(descriptor("import = [\"bse\"]\n")),
                     Catch::Matchers::ContainsSubstring("no package \"bse\""));
+}
+
+// opencv's and meshop's "save" and "stats" (#938), as blocks of the same types and ports, which do nothing.
+namespace {
+struct Idle final : tk::Block {
+  tk::Values step(const tk::Context&, const tk::Values&) override { return {}; }
+};
+tk::Registry toolkits(bool meshop, bool opencv) {
+  tk::Registry r = tk::builtins();
+  const auto add = [&](const char* package, tk::BlockDef def) {
+    r.add(tk::define_block<Idle>(package, std::move(def)));
+  };
+  if (meshop) {
+    add("meshop", {.type = "save",
+                   .label = "Save mesh",
+                   .inputs = {{"mesh"}},
+                   .outputs = {{"saved"}},
+                   .params = {{.id = "file", .type = "file"}}});
+    add("meshop", {.type = "stats", .label = "Mesh stats", .inputs = {{"mesh"}}, .outputs = {{"vertices"}}});
+  }
+  if (opencv) {
+    add("opencv", {.type = "save",
+                   .label = "Save image",
+                   .inputs = {{"image"}},
+                   .outputs = {{"image"}, {"saved"}},
+                   .params = {{.id = "file", .type = "file"}, {.id = "format", .type = "text"}}});
+    add("opencv", {.type = "stats", .label = "Image stats", .inputs = {{"image"}}, .outputs = {{"mean"}}});
+  }
+  return r;
+}
+std::map<std::string, std::string> types_of(const nlohmann::json& graph) {
+  std::map<std::string, std::string> types;
+  for (const auto& n : graph.at("nodes")) types[n.at("id")] = n.at("type");
+  return types;
+}
+}  // namespace
+
+TEST_CASE("two toolkits' blocks of one type are both offered, and what was saved with either is read as it (#938)") {
+  const auto saved = nlohmann::json::parse(R"({"nodes": [
+      {"id": "in-image", "type": "save"}, {"id": "in-mesh", "type": "save"},
+      {"id": "out-mean", "type": "stats"}, {"id": "in-stats", "type": "stats"},
+      {"id": "by-setting", "type": "save", "params": {"file": "a", "format": "jpg"}},
+      {"id": "bare", "type": "save"}],
+    "edges": [
+      {"from": ["x", "y"], "to": ["in-image", "image"]}, {"from": ["x", "y"], "to": ["in-mesh", "mesh"]},
+      {"from": ["out-mean", "mean"], "to": ["x", "u"]}, {"from": ["x", "y"], "to": ["in-stats", "mesh"]}]})");
+  const tk::DescriptorOptions optional{.optional_imports = {"meshop", "opencv"}};
+
+  // both: each block under its toolkit's name, its own name as it was
+  const auto both = tk::load_descriptor(descriptor(R"(
+import = ["meshop", "opencv"]
+
+[graph]
+nodes = [{ id = "s", type = "save" }, { id = "i", type = "stats" }]
+edges = [{ from = ["i", "mean"], to = ["s", "image"] }]
+)"),
+                                        toolkits(true, true), optional);
+  for (const auto& [type, label] : std::map<std::string, std::string>{{"meshop_save", "Save mesh"},
+                                                                      {"meshop_stats", "Mesh stats"},
+                                                                      {"opencv_save", "Save image"},
+                                                                      {"opencv_stats", "Image stats"}}) {
+    REQUIRE(both.find(type) != nullptr);
+    CHECK(both.find(type)->def.label == label);
+  }
+  CHECK(both.find("save") == nullptr);
+  CHECK(types_of(nlohmann::json::parse(both.graph)) ==
+        std::map<std::string, std::string>{{"s", "opencv_save"}, {"i", "opencv_stats"}});
+  const auto read = tk::with_replaced(saved, both);
+  CHECK(types_of(read) == std::map<std::string, std::string>{{"in-image", "opencv_save"},
+                                                             {"in-mesh", "meshop_save"},
+                                                             {"out-mean", "opencv_stats"},
+                                                             {"in-stats", "meshop_stats"},
+                                                             {"by-setting", "opencv_save"},
+                                                             {"bare", "meshop_save"}});  // nothing says: the first
+  CHECK(read["nodes"][4]["params"] == nlohmann::json{{"file", "a"}, {"format", "jpg"}});  // no form among them
+  // the page reads it the same way, from what the block says it replaces
+  const auto message = nlohmann::json::parse(tk::catalog_message(both));
+  for (const auto& block : message.at("blocks"))
+    if (block.at("type") == "opencv_save")
+      CHECK(block.at("replaces") == nlohmann::json::array({{{"type", "save"}, {"form", ""}}}));
+
+  // one of them: its own type, and what was saved with both opens
+  const auto alone =
+      tk::load_descriptor(descriptor("import = [\"meshop\", \"opencv\"]\n"), toolkits(false, true), optional);
+  REQUIRE(alone.find("save") != nullptr);
+  CHECK(alone.find("opencv_save") == nullptr);
+  const auto with_both = nlohmann::json::parse(
+      R"({"nodes": [{"id": "s", "type": "opencv_save"}, {"id": "i", "type": "opencv_stats"}], "edges": []})");
+  const auto opened = tk::with_replaced(with_both, alone);
+  CHECK(types_of(opened) == std::map<std::string, std::string>{{"s", "save"}, {"i", "stats"}});
+  CHECK(opened["nodes"][0]["params"].empty());
 }
 
 TEST_CASE("a key param is text: its default and value reach the block") {
@@ -510,6 +602,10 @@ defaults = { level = 0.3 }
   CHECK(threshold["kind"] == "function");
   CHECK(threshold["inputs"][0] == nlohmann::json{{"id", "u"}, {"type", "signal"}, {"broadcast", true}});  // elementwise
   CHECK(threshold["params"][0] == nlohmann::json{{"id", "level"}, {"type", "number"}, {"default", 0.3}});
+  // the canvas is told which setting shapes an output by its rows
+  const auto& state_space =
+      *std::ranges::find_if(msg["blocks"], [](const nlohmann::json& b) { return b["type"] == "state_space"; });
+  CHECK(state_space["rows_from"] == "C");
 }
 
 TEST_CASE("descriptor mistakes are reported with where they are") {
@@ -945,19 +1041,6 @@ i	refs/tags/v0.1.0+build.5
   CHECK_FALSE(tk::parse_version("0.1"));
   CHECK_FALSE(tk::parse_version("0.1.0-"));
   CHECK_FALSE(tk::parse_version("0.1.0-a..b"));
-}
-
-TEST_CASE("a version range is the leading numbers of a version, prereleases included") {
-  CHECK(tk::version_in_range("0.1.0-alpha.2", "0.1"));
-  CHECK(tk::version_in_range("0.1.7", "0.1"));
-  CHECK(tk::version_in_range("v0.1.7", "0"));
-  CHECK(tk::version_in_range("0.1.2-rc.1", "0.1.2"));
-  CHECK_FALSE(tk::version_in_range("0.2.0", "0.1"));
-  CHECK_FALSE(tk::version_in_range("1.1.0", "0.1"));
-  CHECK_FALSE(tk::version_in_range("dev", "0.1"));
-  CHECK(tk::valid_version_range("0.1"));
-  CHECK_FALSE(tk::valid_version_range("0.1.x"));
-  CHECK_FALSE(tk::valid_version_range(""));
 }
 
 TEST_CASE("optional imports in descriptor ignore missing packages and clean starters") {

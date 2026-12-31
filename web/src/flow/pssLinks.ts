@@ -4,6 +4,7 @@
 // the wires that reach it. Pure, but for reading files: expanding one, collapsing all for a save, and resolving them
 // when a flow opens: a moved file found again by its sha256 in the same hub or folder, a missing one kept with its ports and wires, a
 // changed one noticed by its sha256. A .pss holds others by link the same way, their paths relative to it.
+import { sha256Hex } from "@paperboatlab/ui";
 import type { Graph, GraphEdge, GraphGroup, PortSides, SubsystemFile, SubsystemSource } from "../protocol.ts";
 import { besidePath, relPath } from "../project.ts";
 import { PORT_IN, PORT_OUT } from "./portBlocks.ts";
@@ -15,9 +16,10 @@ export type LinkedGroup = GraphGroup & { lost?: string };
 /** An id inside group `gid`. */
 export const under = (gid: string, id: string) => `${gid}/${id}`;
 
+/** A file's sum as its links name it: the SHA-256 of its text, by the kit's own, which a page over plain http has too
+ *  (it has no `crypto.subtle`). */
 export async function sha256(text: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(new TextEncoder().encode(text));
 }
 
 /** Group `gid`'s blocks and groups at any depth. */
@@ -150,6 +152,23 @@ export function collapseLinks(graph: Graph): Graph {
         return { ...kept, nodes: [] };
       }),
   };
+}
+
+/** `flow`, as a file or a live flow holds it, with each linked group's source as `page` has it: the file found, at its
+ *  path and with its sum. Opening learns these from the .pss, so no edit carries them; a Save writes them by this.
+ *  `flow` itself when all are so already. */
+export function withSources(flow: Graph, page: Graph): Graph {
+  const found = new Map(page.groups?.map((g) => [g.id, g.source]));
+  let changed = false;
+  const groups = flow.groups?.map((g) => {
+    const now = found.get(g.id);
+    if (!g.source || !now) return g;
+    const { path, name, version, sha256: sum, ...other } = g.source;
+    if (path === now.path && name === now.name && version === now.version && sum === now.sha256) return g;
+    changed = true;
+    return { ...g, source: { ...other, ...now } };
+  });
+  return changed ? { ...flow, groups } : flow;
 }
 
 /** A group's inside as a new .pss at `to` keeps it (Save as .pss), from a file at `from`: each link collapsed, its path

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include "paperboat/toolkit/code.hpp"
 #include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit {
@@ -17,6 +18,7 @@ struct Expression::Node {
   double (*fn1)(double) = nullptr;
   double (*fn2)(double, double) = nullptr;
   bool clamp = false;         // clamp(x, lo, hi)
+  std::string call;           // a function's name, as typed
   std::vector<std::shared_ptr<const Node>> kids;
 };
 
@@ -212,6 +214,7 @@ class Parser {
     }
     auto n = std::make_shared<Node>();
     n->op = Op::Call;
+    n->call = name;
     n->kids = args;
     const auto arity = [&](std::size_t want) {
       if (args.size() != want) {
@@ -270,7 +273,92 @@ double eval(const Node& n, std::span<const double> v) {
   return 0;
 }
 
+// How tightly C++ binds what an operator makes, for the parentheses it needs: higher is tighter.
+enum Binds { kIf, kOr, kAnd, kCompare, kSum, kProduct, kUnary, kAtom };
+
+std::string as_number(const Node& n, std::span<const std::string> names, int at_least);
+std::string as_truth(const Node& n, std::span<const std::string> names, int at_least);
+
+std::string wrap(std::string text, int binds, int at_least) { return binds < at_least ? "(" + text + ")" : text; }
+
+// A comparison or && || ! as a condition; any other value is true when it isn't 0.
+std::string as_truth(const Node& n, std::span<const std::string> names, int at_least) {
+  const auto two = [&](const char* op, int binds, auto&& kid) {
+    return wrap(kid(*n.kids[0], names, binds) + op + kid(*n.kids[1], names, binds + 1), binds, at_least);
+  };
+  switch (n.op) {
+    case Op::Lt: return two(" < ", kCompare, as_number);
+    case Op::Le: return two(" <= ", kCompare, as_number);
+    case Op::Gt: return two(" > ", kCompare, as_number);
+    case Op::Ge: return two(" >= ", kCompare, as_number);
+    case Op::Eq: return two(" == ", kCompare, as_number);
+    case Op::Ne: return two(" != ", kCompare, as_number);
+    case Op::And: return two(" && ", kAnd, as_truth);
+    case Op::Or:  // && inside it in parentheses, as -Wparentheses asks
+      return wrap(as_truth(*n.kids[0], names, kCompare) + " || " + as_truth(*n.kids[1], names, kCompare), kOr,
+                  at_least);
+    case Op::Not: {
+      const Op of = n.kids[0]->op;
+      if (of >= Op::Lt && of <= Op::Or) return wrap("!" + as_truth(*n.kids[0], names, kAtom), kUnary, at_least);
+      return wrap(as_number(*n.kids[0], names, kSum) + " == 0.0f", kCompare, at_least);
+    }
+    default: return wrap(as_number(n, names, kSum) + " != 0.0f", kCompare, at_least);
+  }
+}
+
+std::string as_number(const Node& n, std::span<const std::string> names, int at_least) {
+  const auto kid = [&](std::size_t i, int binds) { return as_number(*n.kids[i], names, binds); };
+  const auto two = [&](const char* op, int binds) {
+    return wrap(kid(0, binds) + op + kid(1, binds + 1), binds, at_least);
+  };
+  const auto call = [&](const std::string& f) {
+    std::string out = f + "(";
+    for (std::size_t i = 0; i < n.kids.size(); ++i) out += (i ? ", " : "") + kid(i, kIf);
+    return out + ")";
+  };
+  switch (n.op) {
+    case Op::Number: return literal(n.number);
+    case Op::Variable: return names[n.index];
+    case Op::Neg: {
+      const std::string x = kid(0, kUnary);
+      return wrap(x.starts_with('-') ? "-(" + x + ")" : "-" + x, kUnary, at_least);
+    }
+    case Op::Add: return two(" + ", kSum);
+    case Op::Sub: return two(" - ", kSum);
+    case Op::Mul: return two(" * ", kProduct);
+    case Op::Div: return two(" / ", kProduct);
+    case Op::Mod: return call("fmodf");
+    case Op::Pow: return call("powf");
+    case Op::If:
+      return wrap(as_truth(*n.kids[0], names, kOr) + " ? " + kid(1, kIf) + " : " + kid(2, kIf), kIf, at_least);
+    case Op::Call: {
+      if (n.clamp) return call("simplicial::limit");
+      for (const char* own : {"sign", "frac"})
+        if (n.call == own) return call("simplicial::" + n.call);
+      if (n.call == "abs") return call("fabsf");
+      if (n.call == "mod") return call("fmodf");
+      if (n.call == "min") return call("simplicial::smaller");
+      if (n.call == "max") return call("simplicial::larger");
+      return call(n.call + "f");  // sinf, atan2f, powf: math.h's for float
+    }
+    default: return wrap(as_truth(n, names, kOr) + " ? 1.0f : 0.0f", kIf, at_least);
+  }
+}
+
+bool compared_only(const Node& n, std::size_t variable) {
+  if (n.op == Op::Variable) return n.index != variable;
+  if (n.op >= Op::Lt && n.op <= Op::Ne) return true;
+  return std::ranges::all_of(n.kids, [&](const Ptr& kid) { return compared_only(*kid, variable); });
+}
+
 }  // namespace
+
+bool Expression::only_compares(std::string_view name) const {
+  const auto at = std::ranges::find(variables_, name);
+  return at == variables_.end() || compared_only(*root_, static_cast<std::size_t>(at - variables_.begin()));
+}
+
+std::string Expression::cpp(std::span<const std::string> names) const { return as_number(*root_, names, kIf); }
 
 Expression::Expression(std::string_view text, std::vector<std::string> variables)
     : text_(text), variables_(std::move(variables)) {

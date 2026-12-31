@@ -37,14 +37,16 @@ class ProcessRunner {
                                 std::chrono::milliseconds timeout = std::chrono::milliseconds(0),
                                 const std::optional<std::string>& input = std::nullopt);
 
-  // Streaming execution: forwards stdout and stderr lines to callback in real-time.
+  // Streaming execution: forwards stdout and stderr lines to callback in real-time. `on_chunk` also gets what they
+  // write as it comes, an unfinished line too.
   // Handles process group isolation and ensures children are cleanly reaped on stop or signal.
   // In the foreground (a command line) it forwards this process's SIGINT and SIGTERM (Ctrl-C) to the child while it
   // runs. `background` (a server's install on a thread of its own) leaves this process's signals alone: the child is
   // listed for end_background instead, which the server calls before it exits.
   static int run_stream(const std::vector<std::string>& args, const std::filesystem::path& cwd = {},
                         const std::vector<std::pair<std::string, std::string>>& env = {},
-                        ProcessOutputCallback on_output = nullptr, std::stop_token stop = {}, bool background = false);
+                        ProcessOutputCallback on_output = nullptr, std::stop_token stop = {}, bool background = false,
+                        ProcessOutputCallback on_chunk = nullptr);
 
   // Stop every child a background run_stream runs now (SIGTERM to each one's process group, by its pid; Windows: its
   // job): for a server that got SIGINT or SIGTERM, before it exits.

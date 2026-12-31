@@ -34,6 +34,7 @@ include(new_templates.cmake)
 paperboat_embed_templates(${CMAKE_CURRENT_BINARY_DIR}/new_templates.cpp)
 add_library(simplicial_new STATIC new_station.cpp ${CMAKE_CURRENT_BINARY_DIR}/new_templates.cpp)
 target_include_directories(simplicial_new PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(simplicial_new PRIVATE PAPERBOAT_VERSION="${PAPERBOAT_VERSION}")  # the SDK it asks for
 target_link_libraries(simplicial_new PRIVATE paperboat::toolkit_host paperboat_warnings)
 
 # The engine's CLI: `simplicial-engine`, never `paperboat` (the platform's CLI has that name).
@@ -42,7 +43,7 @@ target_compile_definitions(simplicial-engine PRIVATE PAPERBOAT_VERSION="${PAPERB
 if(PAPERBOAT_STATIC_RUNTIME AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   target_link_options(simplicial-engine PRIVATE -static-libstdc++ -static-libgcc)
 endif()
-target_link_libraries(simplicial-engine PRIVATE simplicial_new paperboat::core paperboat::toolkit nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus paperboat::warnings)
+target_link_libraries(simplicial-engine PRIVATE simplicial_new paperboat::core paperboat::board_run paperboat::toolkit nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus paperboat::warnings)
 if(TARGET paperboat_toolkit_opencv AND NOT PAPERBOAT_SHARED_LIBS)
   target_link_libraries(simplicial-engine PRIVATE paperboat::toolkit_opencv)
   target_compile_definitions(simplicial-engine PRIVATE PAPERBOAT_HAS_OPENCV)

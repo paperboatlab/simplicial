@@ -1,11 +1,13 @@
 name: release
 
-# A tag v<version> publishes simplicial-<version>.tar.gz (Linux x86_64) and simplicial-<version>-darwin-arm64.tar.gz
-# (macOS arm64), each one top folder (bin/, web/dist/, icon.png, ...): the assets `paperboat app install simplicial`
-# unpacks, each machine its own (<app>-<version>-<os>-<cpu>.tar.gz; the plain name is Linux x86_64's, paperboat#605). A tag with a pre-release part (v0.1.0-beta.1) is a prerelease:
-# only the beta channel sees it. bin/simplicial runs bin/simplicial-engine (the engine's CLI, named
-# so it is never taken for the platform CLI); commands.toml and engine/toolkit/ mark the folder as
-# the engine's root (PAPERBOAT_ROOT).
+# A tag v<version> publishes simplicial-<version>.tar.gz (Linux x86_64) as soon as its jobs and journeys pass, and adds
+# simplicial-<version>-darwin-arm64.tar.gz (macOS arm64) to the release once the Mac's jobs do (publish-macos): GitHub
+# often has no Mac, and nothing waits for one. When there was none, Re-run failed jobs adds it later. Each is one top
+# folder (bin/, web/dist/, icon.png, ...): the assets `paperboat app install simplicial` unpacks, each machine its own
+# (<app>-<version>-<os>-<cpu>.tar.gz; the plain name is Linux x86_64's, paperboat#605). A tag with a pre-release part
+# (v0.1.0-beta.1) is a prerelease: only the beta channel sees it. bin/simplicial runs bin/simplicial-engine (the engine's
+# CLI, named so it is never taken for the platform CLI); commands.toml and engine/toolkit/ mark the folder as the
+# engine's root (PAPERBOAT_ROOT).
 # The engine is shared (lib/, an $ORIGIN or @loader_path rpath), so a toolkit installed later is a plugin the scratchpad
 # loads and a C++ station links through the SDK (#124). On Linux it needs the system's libstdc++: Ubuntu 24.04, Fedora 40
 # or newer; on macOS, macOS 14 or newer.
@@ -116,45 +118,24 @@ jobs:
         with: { name: release-darwin-arm64, path: "${{ env.TARBALL }}", if-no-files-found: error }
 
   # who built it, from which commit: gh attestation verify simplicial-<version>.tar.gz -R paperboatlab/simplicial.
-  # A job of its own: the OIDC token never reaches the one that runs npm ci and the build.
+  # A job of its own: the OIDC token never reaches the one that runs npm ci and the build. macOS's: publish-macos.
   provenance:
-    needs: [tarball, macos-arm]
+    needs: tarball
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: { contents: read, id-token: write, attestations: write }
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with: { pattern: release*, merge-multiple: true }
+        with: { name: release }
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with: { subject-path: "simplicial-*.tar.gz" }
 
-  # the release's entry for the package index (paperboat's scripts/index_entry.py), from the two archives: attached to
-  # the release, and the index's pull request is its files. A prerelease has none: the index lists releases
+  # the release's entry for the package index, from the two archives: attached to the release, and the index's pull
+  # request is its files (Paperboat's app-index-entry.yml, the same for every app). A prerelease has none
   index-entry:
     needs: [tarball, macos-arm]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: { repository: paperboatlab/paperboat, ref: a8367e12e1fe7a18e9ea3a9d8040c21cc5d01538, path: .paperboat, persist-credentials: false }  # v0.15.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with: { pattern: release*, merge-multiple: true, path: archives }
-      - name: paperboat-cli, which checks the app.toml
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          gh release download v0.9.1 -R paperboatlab/paperboat -p 'paperboat-cli_*_amd64.deb' -D "$RUNNER_TEMP/pb"
-          dpkg-deb -x "$RUNNER_TEMP"/pb/paperboat-cli_*_amd64.deb "$RUNNER_TEMP/pb/root"
-      - run: |
-          case $GITHUB_REF_NAME in *-*) exit 0 ;; esac
-          v=${GITHUB_REF_NAME#v}
-          python3 .paperboat/scripts/index_entry.py index-entry \
-            "linux-x86_64=archives/simplicial-$v.tar.gz" "darwin-arm64=archives/simplicial-$v-darwin-arm64.tar.gz" \
-            --repo "https://github.com/$GITHUB_REPOSITORY" --license GPL-3.0-only --requires ">=0.17.0" \
-            --paperboat "$RUNNER_TEMP/pb/root/usr/bin/paperboat"
-          tar -czf "index-entry-simplicial-$v.tar.gz" -C index-entry "$(ls index-entry)"  # the folder the script writes: packages-2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with: { name: release-index-entry, path: "index-entry-simplicial-*.tar.gz", if-no-files-found: ignore }
+    uses: paperboatlab/paperboat/.github/workflows/app-index-entry.yml@2a114776efa89c5c43860c27492f8be2f4a5b529
+    with: { requires: ">=0.20.0" }  # the Paperboat this app installs on
 
   # the release as a user installs it, with the newest paperboat and apps: nothing is published until its journeys
   # pass (paperboat journeys/), so a failure stops the release here
@@ -165,26 +146,51 @@ jobs:
     with: { app: simplicial, artifacts: release, ref: 3ab12a05b93788b9918848397ddb8128029737b3 }  # the same pin: the specs that go with the workflow
 
   # the six-platform proof (#257): the parity fixtures' modules bit for bit in paperboat-station on Linux and macOS,
-  # x86_64 and arm64 (Windows: paperboat#3); nothing is published unless every platform gives the same bits
+  # x86_64 and arm64 (Windows: paperboat#3). Nothing is published unless Linux's two give the same bits, and macOS's
+  # archive isn't added unless all four do
   parity:
     if: github.event_name == 'push'
     permissions: { contents: read }
     uses: ./.github/workflows/parity.yml
+    with: { set: linux }
+
+  parity-macos:
+    needs: parity
+    permissions: { contents: read }
+    uses: ./.github/workflows/parity.yml
     with:
+      set: macos
       mac_arm: ${{ github.event_name == 'push' && github.ref_type == 'tag' && vars.MAC_RELEASE_RUNNER || 'macos-15' }}  # as macos-arm's
 
   publish:
-    needs: [journeys, provenance, parity, index-entry]
+    needs: [journeys, provenance, parity]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with: { pattern: release*, merge-multiple: true }
+        with: { name: release }
       - run: |
           gh release create "$GITHUB_REF_NAME" *.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes \
             --notes "Linux x86_64: Ubuntu 24.04, Fedora 40 or newer (glibc 2.39 and the system's libstdc++, GLIBCXX 3.4.33). macOS arm64: macOS 14 or newer." \
             $(case $GITHUB_REF_NAME in *-*) echo --prerelease ;; esac)
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # macOS's archive, its provenance and the index's entry (it needs both archives), added to the release once the Mac's
+  # jobs have passed. It can run any number of times: it replaces what the release has
+  publish-macos:
+    needs: [publish, macos-arm, parity-macos, index-entry]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write, id-token: write, attestations: write }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: release-darwin-arm64 }
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with: { subject-path: "simplicial-*.tar.gz" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { pattern: release-index-entry, merge-multiple: true }  # a prerelease has none
+      - run: gh release upload "$GITHUB_REF_NAME" *.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: "${{ github.token }}" }

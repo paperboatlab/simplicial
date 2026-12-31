@@ -4,6 +4,8 @@ Compute any formula you type.
 
 The f(t) block computes the formula in `f`. In it, `t` is the time in seconds. Every other name becomes an input of the block: `price * litres` has the inputs `price` and `litres`. When you change a name, the wire to the old input goes away.
 
+On a board that runs for days, `t` gets coarse: after a day it moves in steps of 8 ms, after a month in steps of 0.25 s. A [[sine]], [[square]], [[pulse]] or [[step]] stays as fine as at the start.
+
 A formula can hold:
 
 - numbers such as `0.5` or `1.5e3`, and the constants `pi` and `e`;

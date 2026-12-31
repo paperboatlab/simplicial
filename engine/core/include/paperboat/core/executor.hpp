@@ -102,11 +102,20 @@ class Run {
              std::vector<SeriesInput> series = {});
   // Where the receivers a host gave nothing get their samples from: the file each names. Set before go().
   void reads(SeriesReader read) { read_ = std::move(read); }
+  // Behind the flow's pins are the real ones, as for a program that is written from it: its pin blocks are joined to
+  // nothing on the station (graph.hpp's join_pins). Set before start().
+  void on_real_pins() { real_pins_ = true; }
+  // The steps of the board's block, for a run with a model behind a board's pins (board_step.hpp). Set before go().
+  void behind_pins(BoardStep::Exchange board) { board_ = std::move(board); }
   // Give data to a constructed series receiver. Throws std::out_of_range for a missing node and
   // std::invalid_argument for a node that is not an active receiver or has a different width.
   void set_series_data(std::string_view node, uint32_t columns, toolkit::SeriesData data);
   std::string end(const std::string& status);
   std::string end(const std::exception& error);
+
+  // For the tests of programs (codegen.hpp), before go(): no step ends early at a zero crossing, as no board's can,
+  // so that a simulation and a program differ by their numbers alone. Nothing sets it but a test.
+  void keep_whole_steps() { whole_steps_ = true; }
 
   // ---- For executors ----
   Graph& graph() { return g_; }
@@ -298,6 +307,8 @@ class Run {
   std::map<std::string, std::string, std::less<>> monitor_said_;  // "node\nport" → its last monitor.state
   RunCache* cache_ = nullptr;
   SeriesReader read_;  // reads()
+  bool real_pins_ = false;  // on_real_pins()
+  BoardStep::Exchange board_;  // behind_pins()
   // Gives each receiver that names a file, and none of `given`, what read_ reads from it. Throws GraphError.
   void read_series(const std::set<std::string, std::less<>>& given);
   std::optional<Recording> recording_;
@@ -369,6 +380,7 @@ class Run {
     return s != story_of_node_.end() && !s->second->active();
   }
   bool crossings_ = true;
+  bool whole_steps_ = false;  // keep_whole_steps()
   static constexpr std::size_t kNoModel = static_cast<std::size_t>(-1);
   std::vector<std::pair<std::size_t, std::size_t>> crossing_owner_;
   std::vector<double> rest_side_;  // the side each function was on before the last event left it at zero (0: none)
@@ -393,7 +405,7 @@ class Run {
   void crossings(double t, const toolkit::solve::State& x, toolkit::solve::State& g);
   // advance()'s per step, reused from step to step (#258, E1b): the state at the step's ends, the event functions
   // there and at a bisection's midpoint, whose each is, and which fired
-  toolkit::solve::State step_x0_, step_x1_, step_g0_, step_g1_, step_g_;
+  toolkit::solve::State step_x0_, step_x1_, step_g0_, step_g1_, step_g_, step_ga_, step_gb_;
   std::vector<std::pair<std::size_t, std::size_t>> step_owners_, step_events_;
   std::vector<bool> step_fired_;
   // The continuous states now, in continuous_'s order, into x (#258, E1b: a numeric block's with no vector made)
@@ -444,6 +456,7 @@ class Run {
   std::map<std::size_t, Origin> wild_;  // note_wild's, of the step that ran: by the state's place
   std::optional<std::size_t> latest_wild_;  // ... the last such evaluation's first
   std::optional<std::size_t> past_;  // ... a state an evaluation was asked at already past every number
+  double states_t_ = 0;  // the time the continuous states are at: the end of the last advance_states()
   double station_t_ = 0;  // where what steps itself is (advance_station): ahead of the run when an event ended a step
   bool station_ahead() const;
   std::uint64_t step_ = 0;  // the major step the run is at (at_time): two of them can be at one hit (pass_over_into)
@@ -539,7 +552,8 @@ std::unique_ptr<Executor> default_executor(const Graph& graph, const RunSettings
 class SteppedRun {
  public:
   SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit,
-             const json& settings = nullptr, const json& variables = nullptr, Records records = nullptr);
+             const json& settings = nullptr, const json& variables = nullptr, Records records = nullptr,
+             KeysNow keys = nullptr, VariablesNow tune = nullptr);
   ~SteppedRun();
   SteppedRun(const SteppedRun&) = delete;
   SteppedRun& operator=(const SteppedRun&) = delete;

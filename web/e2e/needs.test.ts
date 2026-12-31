@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
+import { makeHubs, missing, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 const PSS = {
   paperboat: 1,
@@ -230,6 +230,51 @@ test("a .pss's needs the CLI refuses to check (a range it can't read, #330): the
       "the Console with its words",
       `document.querySelector('[aria-label="Console"]')?.textContent.includes("isn't a range Paperboat reads")`,
     );
+  } finally {
+    await app.stop();
+  }
+});
+
+// With a hub open the package is listed in it too (`package install --hub`), from Paperboat 0.19.1: before, that command
+// refused the install.
+test("an install with a hub open passes the hub to paperboat, from 0.19.1", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const tmp = tempDir("needs-hub");
+  const hub = path.join(tmp, "study");
+  fs.mkdirSync(hub);
+  makeHubs([{ id: "h1", name: "Study", path: hub }]);
+  fs.writeFileSync(path.join(hub, "lift.psf"), JSON.stringify(FLOW));
+  const cli = path.join(tmp, "paperboat"),
+    said = path.join(tmp, "said"),
+    version = path.join(tmp, "version");
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh\n[ "$1" = --version ] && exec cat ${version}\n[ "$1 $2" = "package install" ] && { printf '%s\\n' "$*" >> ${said}; exit 0; }\nexit 1\n`,
+    { mode: 0o755 },
+  );
+  fs.writeFileSync(version, "paperboat 0.19.1\n");
+  const app = await startApp(tmp, { folder: hub, env: testEnv(tmp, { PAPERBOAT_BIN: cli }) });
+  const { page } = app;
+  const asked = () => (fs.existsSync(said) ? fs.readFileSync(said, "utf8").trim().split("\n") : []);
+  try {
+    await page.cmd("Page.navigate", { url: app.url("lift.psf") });
+    await page.until("the flow", `document.querySelector(".react-flow")`, 40000);
+    // the page's Install (Ctrl K's, an example's offer's and a needs row's are this one request)
+    for (const [i, is] of ["0.19.1", "0.20.0-dev", "0.19.0"].entries()) {
+      fs.writeFileSync(version, `paperboat ${is}\n`);
+      const id = await page.run<number>(
+        `fetch("/__paperboat/package/install?package=control&version=0.3.1", { method: "POST", headers: { "X-Paperboat-Page": "1" } }).then((r) => r.json()).then((j) => j.id)`,
+      );
+      await waitFor(`install ${i + 1}`, () => asked().length > i, 20000);
+      // the server counts it as running a moment after the CLI has said it, and a next one asked then only joins it
+      const state = `fetch("/__paperboat/package/install?id=${id}").then((r) => r.json()).then((j) => j.state)`;
+      await waitFor(`install ${i + 1} to end`, async () => (await page.run<string>(state)) === "done", 20000);
+    }
+    const plain = "package install control@0.3.1",
+      listed = `${plain} --hub ${fs.realpathSync(hub)}`;
+    assert.deepEqual(asked(), [listed, listed, plain]);
   } finally {
     await app.stop();
   }

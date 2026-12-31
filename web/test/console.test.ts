@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { initial, missingRequiredToolkits, reduce } from "../src/engine.ts";
+import { initial, reduce } from "../src/engine.ts";
 
 test("console starts ready before the first run and records non-run logs", () => {
   assert.equal(initial.run, null);
@@ -35,7 +35,7 @@ test("console records connection failures before and after connecting without fl
   assert.equal(s3.logs.length, 1);
 });
 
-test("toolkits status updates from hello and toolkits.status and detects missing required toolkits", () => {
+test("toolkits status updates from hello and toolkits.status", () => {
   const s1 = reduce(initial, {
     type: "hello",
     protocol: "paperboat/0",
@@ -44,10 +44,6 @@ test("toolkits status updates from hello and toolkits.status and detects missing
   });
   assert.equal(s1.toolkits.length, 1);
   assert.equal(s1.toolkits[0].installed, false);
-  assert.deepEqual(
-    missingRequiredToolkits(s1.toolkits).map((t) => t.name),
-    ["opencv"],
-  );
 
   const s2 = reduce(s1, {
     type: "toolkits.status",
@@ -67,7 +63,6 @@ test("toolkits status updates from hello and toolkits.status and detects missing
   assert.equal(s2.toolkits[0].version, "0.1.0");
   assert.deepEqual(s2.toolkits[0].versions, ["0.1.0", "0.0.9"]);
   assert.equal(s2.toolkits[0].default, "0.1.0");
-  assert.deepEqual(missingRequiredToolkits(s2.toolkits), []);
 
   // a status without the releases (toolkits.list's, a package change's) keeps those that were asked for
   const s3 = reduce(s2, {
@@ -76,23 +71,6 @@ test("toolkits status updates from hello and toolkits.status and detects missing
   });
   assert.equal(s3.toolkits[0].installed, false);
   assert.deepEqual([s3.toolkits[0].versions, s3.toolkits[0].default], [["0.1.0", "0.0.9"], "0.1.0"]);
-
-  // Also detects missing toolkits from missing block types in an opened project/flow.
-  assert.deepEqual(
-    missingRequiredToolkits(
-      [{ name: "audio", repo: "https://example.com/audio.git", installed: false, blocks: ["oscillator"] }],
-      ["oscillator"],
-    ).map((t) => t.name),
-    ["audio"],
-  );
-  // A toolkit that does not list the missing type is not blamed for it.
-  assert.deepEqual(
-    missingRequiredToolkits(
-      [{ name: "audio", repo: "https://example.com/audio.git", installed: false }],
-      ["oscillator"],
-    ),
-    [],
-  );
 });
 
 test("reducer ignores unknown message types without crashing or dropping state", () => {

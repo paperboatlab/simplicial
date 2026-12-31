@@ -194,8 +194,8 @@ ContextData Reader::context() {
 namespace {
 
 json port_json(const PortDef& p) {
-  json j = {{"id", p.id},         {"type", p.type},  {"unit", p.unit}, {"broadcast", p.broadcast},
-            {"matrix", p.matrix}, {"if", p.if_param}};
+  json j = {{"id", p.id},         {"type", p.type},   {"unit", p.unit},        {"broadcast", p.broadcast},
+            {"matrix", p.matrix}, {"if", p.if_param}, {"stand_in", p.stand_in}};
   j["dimension"] = p.dimension ? json(*p.dimension) : json(nullptr);
   json components = json::array();
   for (const auto& c : p.components) components.push_back({{"id", c.id}, {"unit", c.unit}});
@@ -211,6 +211,7 @@ PortDef port_from(const json& j) {
   p.broadcast = j.at("broadcast").get<bool>();
   p.matrix = j.at("matrix").get<bool>();
   p.if_param = j.value("if", std::string{});  // a plugin built before this doesn't say it
+  p.stand_in = j.value("stand_in", false);    // nor this
   if (!j.at("dimension").is_null()) p.dimension = j.at("dimension").get<std::size_t>();
   for (const auto& c : j.at("components"))
     p.components.push_back({c.at("id").get<std::string>(), c.at("unit").get<std::string>()});
@@ -230,13 +231,9 @@ std::vector<PortDef> ports_from(const json& j) {
 }
 
 json param_json(const ParamDef& p) {
-  return {{"id", p.id},
-          {"type", p.type},
-          {"default", p.default_value},
-          {"text", p.default_text},
-          {"options", p.options},
-          {"unit", p.unit},
-          {"if", p.if_param}};
+  return {{"id", p.id},           {"type", p.type}, {"default", p.default_value}, {"text", p.default_text},
+          {"options", p.options}, {"unit", p.unit}, {"if", p.if_param},           {"pins", p.pins},
+          {"pull_up", p.pull_up}};
 }
 
 ParamDef param_from(const json& j) {
@@ -248,6 +245,8 @@ ParamDef param_from(const json& j) {
   p.options = j.at("options").get<std::vector<std::string>>();
   p.unit = j.at("unit").get<std::string>();
   p.if_param = j.value("if", std::string{});  // a plugin built before this doesn't say it
+  p.pins = j.value("pins", std::string{});
+  p.pull_up = j.value("pull_up", false);
   return p;
 }
 
@@ -313,6 +312,8 @@ json def_json(const BlockDef& d) {
             {"inputs_from", d.inputs_from},
             {"outputs_from", d.outputs_from},
             {"series_from", d.series_from},
+            {"rows_from", d.rows_from},
+            {"unit_from", d.unit_from},
             {"elementwise", d.elementwise},
             {"feedthrough", d.feedthrough},
             {"description", d.description},
@@ -350,6 +351,8 @@ BlockDef def_from_json(const json& j) {
   d.inputs_from = j.at("inputs_from").get<std::string>();
   d.outputs_from = j.at("outputs_from").get<std::string>();
   d.series_from = j.value("series_from", "");  // absent from a plugin built before it
+  d.rows_from = j.value("rows_from", "");
+  d.unit_from = j.value("unit_from", "");      // likewise
   d.elementwise = j.at("elementwise").get<bool>();
   d.feedthrough = j.at("feedthrough").get<bool>();
   d.description = j.at("description").get<std::string>();
@@ -370,6 +373,7 @@ json template_json(const Template& t) {
           {"extendable", t.extendable},
           {"abstract", t.abstract},
           {"checks", static_cast<bool>(t.check)},
+          {"code", static_cast<bool>(t.code)},
           {"makes", t.make        ? "block"
                     : t.make_step ? "step"
                                   : ""}};

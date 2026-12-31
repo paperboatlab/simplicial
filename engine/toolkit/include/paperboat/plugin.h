@@ -20,11 +20,12 @@
  * - Doubles cross as their bits. Under WebAssembly a NaN's sign and payload differ by CPU: a host compares two NaNs as
  *   equal and never compares their bits.
  *
- * What ABI 1 carries: blocks (Block, NumericBlock) and steps (Step), with their templates (extendable, abstract and
- * check included). Not station objects, models, domain states, executors, analyses or connectors: a toolkit that
- * registers one has no plugin module (pb_plugin_catalog fails naming it) and keeps its native plugin. Within a call,
- * a block's Context has t, dt, its node, minor, keys and a stop already asked for; not the run's variables (variable()
- * is null) or a domain state, and a stop asked for during the call is seen by the next one.
+ * What ABI 1 carries: blocks (Block, NumericBlock) and steps (Step), with their templates (extendable, abstract,
+ * check and the C++ of a program, Template::code, included). Not station objects, models, domain states, executors,
+ * analyses or connectors: a toolkit that registers one has no plugin module (pb_plugin_catalog fails naming it) and
+ * keeps its native plugin. Within a call, a block's Context has t, dt, its node, minor, keys and a stop already asked
+ * for; not the run's variables (variable() is null) or a domain state, and a stop asked for during the call is seen by
+ * the next one.
  *
  * In WebAssembly every pointer and size_t is an i32 offset into the module's exported memory, int32_t and uint32_t are
  * i32, double is f64. The module imports, from "paperboat_plugin" (pb_plugin_host natively, below):
@@ -117,8 +118,12 @@ PB_PLUGIN_API(pb_plugin_catalog) int32_t pb_plugin_catalog(void);
    config. PB_PLUGIN_OK, or PB_PLUGIN_E_FAILED with the check's message. */
 PB_PLUGIN_API(pb_plugin_check) int32_t pb_plugin_check(const uint8_t* in, size_t size);
 /* An instance (Template::make or make_step, as its template has one): in: text template, values params, config. A
-   handle; its result: u8 PB_PLUGIN_BLOCK, _NUMERIC or _STEP. */
+   handle; its result: u8 PB_PLUGIN_BLOCK, _NUMERIC or _STEP, and after _NUMERIC: u32 inputs_read, u32
+   outputs_written (a module from before ends at the u8: both 0). */
 PB_PLUGIN_API(pb_plugin_make) int32_t pb_plugin_make(const uint8_t* in, size_t size);
+/* Optional: a template's C++ for a flow written as a program (Template::code, "code" in its template), in: what
+   plugin_wire's code_request writes. The result: the list of what the code wrote, as JSON. */
+PB_PLUGIN_API(pb_plugin_code) int32_t pb_plugin_code(const uint8_t* in, size_t size);
 /* An op (PB_OP_*) on an instance. */
 PB_PLUGIN_API(pb_plugin_call) int32_t pb_plugin_call(int32_t handle, int32_t op, const uint8_t* in, size_t size);
 PB_PLUGIN_API(pb_plugin_drop) int32_t pb_plugin_drop(int32_t handle);

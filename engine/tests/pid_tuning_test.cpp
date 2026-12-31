@@ -475,7 +475,7 @@ TEST_CASE("a loop that can't be tuned names the block that is the reason") {
   json unwired = through(node("x", "gain"));
   unwired["edges"].erase(2);
   says(unwired, "pid", "Nothing is wired into the error e");
-  says(flow({node("pid", "gain")}, {}), "pid", "There is no PID \"pid\" in this flow");
+  says(flow(json::array({node("pid", "gain")}), {}), "pid", "There is no PID \"pid\" in this flow");
   says(flow(json::array(), {}), "pid", "There is no PID \"pid\" in this flow");
 }
 

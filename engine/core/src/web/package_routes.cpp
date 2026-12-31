@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -17,6 +18,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include <toml++/toml.hpp>
@@ -38,9 +40,9 @@ namespace {
 
 // What a .pss needs (paperboat#259, P7, #282), for the kit's NeedsNotice: POST /__paperboat/package/check with the needs
 // as its body (`paperboat package check --needs <json> --json`, a row per need: the CLI holds the one version rule), and
-// POST /__paperboat/package/install?package=&version= (`paperboat package install <package>@<version>`, from the page
-// only; PAPERBOAT_FROM, which bin/simplicial sets, tells the bell and the other apps it came from Simplicial). A refusal
-// is the CLI's own words.
+// POST /__paperboat/package/install?package=&version= (`paperboat package install <package>@<version>`, with `--hub` when
+// the page works in a hub of yours; from the page only; PAPERBOAT_FROM, which bin/simplicial sets, tells the bell and the
+// other apps it came from Simplicial). A refusal is the CLI's own words.
 //
 // An install goes on in the background, as a station's start does (review of #323): a build can take minutes, and a
 // request held that long would hold one of the server's few threads. POST answers 202 {id} at once (the same id while
@@ -89,6 +91,14 @@ json json_at_end(const std::vector<std::string>& lines) {
 std::string why_refused(const std::string& cli, const json& answer, const std::string& stderr_text) {
   if (answer.is_object() && answer.contains("error") && answer["error"].is_string()) return answer["error"];
   return stderr_text.empty() ? "can't run " + cli : stderr_text;
+}
+
+// Whether `package install <name> --hub <hub>` installs for you and lists the package in the hub: Paperboat 0.19.1 and
+// newer (before, --hub asked for one of the hub's own packages, and the install was refused).
+bool lists_in_hubs(const std::string& version) {
+  int major = 0, minor = 0, patch = 0;
+  return std::sscanf(version.c_str(), "%d.%d.%d", &major, &minor, &patch) == 3 &&
+         std::tuple(major, minor, patch) >= std::tuple(0, 19, 1);
 }
 
 // One install in the background: `name`@`version` from where packages are found, or a made package's folder (`name`
@@ -186,8 +196,7 @@ json needs_of(const std::vector<std::string>& files) {
 }
 
 // `paperboat package make …`, told what the files need, which it writes into the package. `guest_of`: the shared hub's
-// folder when a guest makes it, so that no package only the host has is named. A Paperboat before 0.17.0 doesn't take
-// this, and makes the package without.
+// folder when a guest makes it, so that no package only the host has is named.
 ProcessResult make_package(const std::vector<std::string>& argv, const json& needs, const std::string& guest_of = "") {
   const auto run = [](const std::vector<std::string>& args) {
     return ProcessRunner::run_sync(args, {}, {}, std::chrono::seconds(60));
@@ -198,11 +207,15 @@ ProcessResult make_package(const std::vector<std::string>& argv, const json& nee
   std::vector<std::string> told = argv;
   told.insert(told.end(), {"--needs", asked.dump()});
   if (!guest_of.empty()) told.insert(told.end(), {"--guest", guest_of});
-  const ProcessResult r = run(told);
-  if (r.ok()) return r;
+  ProcessResult r = run(told);
+  // a Paperboat before 0.17.0 doesn't take --needs: say what to do about it, not which flag it lacks
   const json said = json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
-  const bool older = said.is_object() && said.contains("msg") && said["msg"] == "paperboat.msg.unknown-flag";
-  return older ? run(argv) : r;
+  if (said.is_object() && said.value("msg", json()) == "paperboat.msg.unknown-flag")
+    r.stdout_text = json{{"error",
+                          "this Paperboat is too old to make a package of subsystem files: install Paperboat 0.17.0 or "
+                          "newer"}}
+                        .dump();
+  return r;
 }
 
 // Whether this person may run code, as the share says on each of their requests. An older Paperboat says it once, of
@@ -527,7 +540,11 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
   };
   if (!word(name, "-_") || !word(version, ".-+"))
     return refuse(400, say("simplicial.msg.request", {{"why", "which package, at which version?"}}));
-  return respond(202, "application/json", json{{"id", start_package_install(cli, name, version)}}.dump());
+  // with a hub of yours open the package is listed in it too (an example's is never written)
+  const auto [root, hub] = workspace();
+  const bool lists = !hub.empty() && !examples::inside(root) && lists_in_hubs(StationManager::paperboat_version());
+  return respond(202, "application/json",
+                 json{{"id", start_package_install(cli, name, version, lists ? hub : "")}}.dump());
 }
 
 }  // namespace paperboat::core::web

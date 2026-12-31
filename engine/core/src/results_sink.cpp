@@ -567,9 +567,10 @@ struct RunResults::State {
     return list;
   }
 
-  // What the sources' paths are relative to: the folder the results go to, else the flow's hub or folder
+  // What the sources' paths are relative to (paperboat's container.md 2.3): the hub or folder of the results file, else
+  // of the flow
   fs::path source_base() const {
-    if (!start.target.empty()) return start.target.parent_path();
+    if (!start.target.empty()) return hubs::hub_or_folder(start.target.parent_path());
     return start.flow.empty() ? fs::path() : hubs::hub_or_folder(fs::absolute(start.flow).parent_path());
   }
 
@@ -1234,5 +1235,47 @@ json RunResults::summary() const {
 const fs::path& RunResults::folder() const { return state_->finished ? state_->done_folder : state_->folder; }
 
 const std::string& RunResults::error() const { return state_->error; }
+
+MessageResults::MessageResults(std::function<void(const json&)> emit, std::function<void(const std::string&)> warn)
+    : emit_(std::move(emit)), warn_(std::move(warn)) {}
+
+void MessageResults::next(ResultsStart start) {
+  start.guaranteed = false;
+  std::lock_guard lock(mutex_);
+  next_ = std::move(start);
+}
+
+void MessageResults::written(const std::string& run, json settings) {
+  std::lock_guard lock(mutex_);
+  if (next_ && next_->run == run) next_->settings = std::move(settings);
+}
+
+void MessageResults::says(const json& message) {
+  const std::string type = message.value("type", "");
+  if (type == "run.started") {
+    std::optional<ResultsStart> start;
+    {
+      std::lock_guard lock(mutex_);
+      if (next_ && next_->run == message.value("run", "")) start = std::exchange(next_, std::nullopt);
+    }
+    going_.reset();
+    try {
+      if (start) going_ = std::make_shared<RunResults>(std::move(*start));
+    } catch (const std::exception& err) {
+      warn_(std::string("this run's results are not kept: ") + err.what());
+    }
+    last_ = going_;
+  } else if ((type == "signal" || type == "run.finished") && going_) {
+    going_->add(message);
+    if (type == "run.finished") {
+      json said = message;
+      if (!going_->error().empty()) warn_("this run's results are not kept: " + going_->error());
+      if (going_->finished()) said["results"] = going_->summary();
+      going_.reset();
+      return emit_(said);
+    }
+  }
+  emit_(message);
+}
 
 }  // namespace paperboat::core

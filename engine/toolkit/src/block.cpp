@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string_view>
 #include "paperboat/toolkit/number.hpp"
+#include "continuous/matrix.hpp"
 
 namespace paperboat::toolkit {
 
@@ -216,6 +217,18 @@ void series_ports(const BlockDef& def, const Config& text, BlockDef& out) {
   }
 }
 
+// The first output of a block whose matrix param has a row for each of its numbers (BlockDef::rows_from)
+void rows_port(const BlockDef& def, const Config& text, BlockDef& out) {
+  try {
+    if (continuous::parse_matrix(text_param(def, text, def.rows_from), def.rows_from).rows <= 1) return;
+  } catch (const std::invalid_argument&) {
+    return;  // the block says what is wrong with it, as it is made
+  }
+  PortDef& first = out.outputs.front();
+  first.type = "numbers";
+  first.broadcast = false;
+}
+
 BlockDef with_ports_from(const BlockDef& def, const Values& params, const Config& text) {
   BlockDef out = def;
   // The param decides the inputs for values, each like the first of them. Beside those, the one a path comes in by (a
@@ -290,6 +303,9 @@ BlockDef with_dynamic_ports(const BlockDef& def, const Values& params, const Con
   if (def.ports_from == "names") name_ports(def, text, def.ports_from, out.inputs, out.outputs);
   else if (!def.ports_from.empty()) out = with_ports_from(out, params, text);
   if (!def.series_from.empty()) series_ports(def, text, out);
+  if (!def.rows_from.empty()) rows_port(def, text, out);
+  if (!def.unit_from.empty())
+    for (auto& p : out.outputs) p.unit = text_param(def, text, def.unit_from);
   const auto off = [&](const PortDef& port) {
     if (port.if_param.empty()) return false;
     const auto param = std::ranges::find(def.params, port.if_param, &ParamDef::id);
@@ -298,13 +314,6 @@ BlockDef with_dynamic_ports(const BlockDef& def, const Values& params, const Con
   std::erase_if(out.inputs, off);
   std::erase_if(out.outputs, off);
   return out;
-}
-
-BlockDef with_signs(const BlockDef& def, std::string_view text) {
-  if (def.ports_from.empty()) return def;
-  Config cfg;
-  cfg[def.ports_from] = std::string(text);
-  return with_dynamic_ports(def, {}, cfg);
 }
 
 BlockDef with_inputs(const BlockDef& def, std::string_view text) {
@@ -444,10 +453,12 @@ std::optional<std::string> wire_mismatch(const PortDef& from, const PortDef& to)
   if (step_from != step_to) return "joins " + a_port(from.type) + " to " + a_port(to.type);
   // A broadcast port (an elementwise block's signal port) also takes, or gives, a vector.
   const auto vectorish = [](const PortDef& p) { return is_vector_type(p.type) || p.broadcast; };
-  const bool same_type = from.type == to.type || (vectorish(from) && vectorish(to));
+  // A list is a column where a matrix is asked. A matrix joins a number's input too: whether it is one number is a
+  // matter of its size, which the run sees.
+  const bool column = to.matrix && is_vector_type(from.type);
+  const bool same_type = column || from.type == to.type || (vectorish(from) && vectorish(to));
   if (!step_from && !same_type && from.type != "any" && to.type != "any")
     return "joins " + a_port(from.type) + " to " + a_port(to.type);
-  if (from.matrix && !to.matrix && to.type == "signal") return "joins a matrix to a number's input";
   if (vectorish(from) && vectorish(to)) return shape_mismatch(from, to, false);
   if (from.type == "points" && to.type == "points") return shape_mismatch(from, to, true);
   if (!from.unit.empty() && !to.unit.empty() && from.unit != to.unit)
@@ -850,6 +861,16 @@ Values NumericBlock::values_of(const std::vector<double>& y) const {
   Values out;
   for (std::size_t j = 0; j < outputs_.size(); ++j) out.emplace(outputs_[j], y[j]);
   return out;
+}
+
+void NumericBlock::check_ports(std::size_t inputs, std::size_t outputs) const {
+  const auto refuse = [](std::size_t has, std::size_t takes, const std::string& port, const std::string& does) {
+    if (has < takes)
+      throw std::runtime_error("the block has " + integer_text(has) + " " + port + (has == 1 ? "" : "s") +
+                               ", and its code " + does + " " + integer_text(takes));
+  };
+  refuse(inputs, inputs_read(), "input", "reads");
+  refuse(outputs, outputs_written(), "output", "writes");
 }
 
 namespace {

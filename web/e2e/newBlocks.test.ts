@@ -19,7 +19,9 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
+import { shortcut } from "./shortcuts.ts";
 
 const block = (id: string, more: object = {}) => ({ id, kind: "block", label: id, installed: true, ...more });
 const KALMAN = block("block:control/kalman", {
@@ -174,7 +176,7 @@ test("in a shared hub Ctrl K has what the share tells, and says that the restart
     folder = path.join(tmp, "hub"),
     cli = path.join(tmp, "paperboat");
   fs.mkdirSync(folder, { recursive: true });
-  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
   // asked for the host's own list, this Paperboat would answer: the page must not get it
   fs.writeFileSync(
     cli,
@@ -233,7 +235,7 @@ esac
     await page.goto(`http://127.0.0.1:${web}/`);
     await page.waitForFunction(() => document.title.includes("scratchpad"));
     await page.locator(".menubar").waitFor();
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press(shortcut("k"));
     await page.locator(".search input").fill("observer");
     await page.locator(".search-row.unavailable").filter({ hasText: "Kalman filter" }).waitFor();
     await page.getByText("The station loads it when the host starts it again.").waitFor();

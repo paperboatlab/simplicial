@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "paperboat/toolkit/block.hpp"
@@ -33,6 +34,9 @@ struct CatalogEntry {
   // one of the two (make() on a step template, make_step() on a signal one).
   // `text` holds text params ("key" params) by id; missing ones take their defaults.
   std::unique_ptr<Block> make(const Values& params = {}, const Config& text = {}) const;
+  // What make() gives its template for them: every number param (an enum as its place in its options) and the config
+  // with every text param. Throws std::invalid_argument for an enum that is none of its options.
+  std::pair<Values, Config> settings(const Values& params = {}, const Config& text = {}) const;
   std::unique_ptr<Step> make_step(const Values& params = {}, const Config& text = {}) const;
 };
 
@@ -47,9 +51,16 @@ struct ObjectEntry {
   std::unique_ptr<StationObject> make(const Values& props = {}) const;
 };
 
+// What a run with a model behind a board's pins (board_run) makes of a station. `runs`: its objects stand there.
+// `none`: they are only described here (described_catalog()), so a program can be written of the station and no run
+// made. A host that computes them elsewhere says `runs` itself, or `export_again`: its station can't, and the same one
+// exported again would.
+enum class BehindPins { runs, none, export_again };
+
 struct Catalog {
   std::string domain;
   std::filesystem::path dir;  // the descriptor's folder: "file" props are relative to it
+  BehindPins behind_pins = BehindPins::runs;
   std::vector<CatalogEntry> entries;
   std::vector<ObjectEntry> objects;
   // Starters from the descriptor's optional [graph] and [station] tables, as the
@@ -141,5 +152,11 @@ std::optional<FlowMismatch> flow_mismatch(const nlohmann::json& graph, const Cat
 
 // The protocol's `catalog` message for this catalog, as JSON text (compact when indent < 0).
 std::string catalog_message(const Catalog& catalog, int indent = -1);
+
+// The catalog a catalog_message() was made of, as far as a program without the station's code can have it: a block
+// that `registry` has, of its package and type, is that one with the message's defaults; any other block, and every
+// station object, does nothing and has no code. For a board's program of a station whose code runs elsewhere
+// (codegen.hpp). What the registry lacks is added to it: it outlives the catalog, unchanged. Throws DescriptorError.
+Catalog described_catalog(std::string_view message, Registry& registry);
 
 }  // namespace paperboat::toolkit

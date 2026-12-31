@@ -3,9 +3,13 @@
 // `paperboat hub list --json` (Malachite's command: no Malachite, no hub); a workspace's tree and its .psf files from
 // /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/web/hub_routes.cpp). The
 // store every Paperboat app shares (recent.json, settings.json under $PAPERBOAT_HOME) is read and written there too.
+import { goneBy, hubGoneWords } from "@paperboatlab/ui/gone-words";
 import {
   browserSettingsIO,
+  eventSocket,
+  SERVER_HEADER,
   serverFetch,
+  serverReplaced,
   sharedHubPage,
   type AppEntry,
   type AppSession,
@@ -13,7 +17,14 @@ import {
   type SettingsIO,
   type Workspace,
 } from "@paperboatlab/ui/workspace";
-import type { FileEntry, FileOpReason, Stamp, TrashItem } from "@paperboatlab/ui/files";
+import {
+  type DropWrite,
+  type FileEntry,
+  type FileOpReason,
+  sendInParts,
+  type Stamp,
+  type TrashItem,
+} from "@paperboatlab/ui/files";
 import { pbrClient } from "@paperboatlab/ui/pbr";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import { offeredVersion, type Example } from "@paperboatlab/ui";
@@ -23,7 +34,7 @@ import { parseFlow } from "./project.ts";
 import type { NeedCheck } from "@paperboatlab/ui/packages";
 import type { Need } from "./needs.ts";
 import type { MakeDry as Dry } from "@paperboatlab/ui/packages";
-import type { ShelfPss } from "./flow/librarySearch.ts";
+import type { HubPss, ShelfPss } from "./flow/librarySearch.ts";
 import { docsUrl } from "./docs.ts";
 import { messageSpec, say } from "./messages.ts";
 import type { PresenceResponse } from "./presence.ts";
@@ -127,11 +138,51 @@ export const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).repl
 // Shared servers may be temporarily unreachable. Keep the kit's server ID guard, but
 // use a logical key so a network outage doesn't trigger the local port shutdown probe.
 export const PAGE_SERVER = GUEST ? `hub:${APP_BASE}` : "/";
-const served = (url: string, init?: RequestInit) =>
-  serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER);
+// A guest's page whose sign-in is over is answered 401 by Paperboat to every request from then on, with {gone: {by}} where
+// the host took them out (paperboat-ui#822). A guest's page asks every second (presence.ts), so it hears at once; from
+// then on the window answers for the host's computer, which is asked nothing more.
+/** Why a guest is out of the hub. `by`: who took them out; none where the sign-in only ended. */
+export type Out = { by?: string };
+let out: Out | undefined;
+const waiting = new Set<(out: Out) => void>();
+/** Whether this guest is out of the hub. */
+export const isOut = () => out !== undefined;
+/** Calls `on` once this guest is out of the hub. */
+export function onOut(on: (out: Out) => void) {
+  if (out) on(out);
+  waiting.add(on);
+  return () => void waiting.delete(on);
+}
+async function served(url: string, init?: RequestInit): Promise<Response> {
+  if (out) return new Response(out.by === undefined ? "Access ended" : hubGoneWords(out.by).join(" "), { status: 401 });
+  return heardOut(await serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER));
+}
+
+/** An answer as it came, after what it says of a guest who is out of the hub. */
+async function heardOut(r: Response): Promise<Response> {
+  if (GUEST && r.status === 401 && !out) {
+    const by = goneBy(
+      r.status,
+      await r
+        .clone()
+        .json()
+        .catch(() => null),
+    );
+    if (!out) {
+      out = { by };
+      for (const on of waiting) on(out);
+    }
+  }
+  return r;
+}
 
 /** Paperboat's results service, on the hub or folder that is open: every .pbr the page reads or writes. */
-export const resultsService = pbrClient({ base: "/__paperboat/pbr", fetch: (url, init) => served(String(url), init) });
+export const resultsService = pbrClient({
+  base: "/__paperboat/pbr",
+  fetch: (url, init) => served(String(url), init),
+  // a guest's page reaches its event stream at the app's address, as it does the requests
+  eventSource: (url) => eventSocket(appUrl(url)),
+});
 
 /** A refusal of the engine's as an Error: its words, and its message's id (X-Paperboat-Msg, web/http.cpp's refuse) with
  *  Learn more on its page, which the toast that says it (docs.ts failed) takes. */
@@ -154,6 +205,25 @@ const page = (body?: unknown): RequestInit => ({
   headers: { "Content-Type": "application/json", "X-Paperboat-Page": "1" },
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
+
+// the server holds a request whole in memory, and reads it for 30 s at most: a dropped file comes in parts
+const PART = 2 * 1024 * 1024;
+
+/** A file or folder a drop on Files brought (engine/core/src/web/drop_routes.cpp): a new one, or refused. `file` null:
+ *  the folder. Refused as "taken" where the name is, and the kit takes the next free one. */
+export async function addDropped(r: Root, path: string, file: File | null, job: Parameters<DropWrite>[2]) {
+  const url = `/__paperboat/hub/add${q(r, path)}`;
+  if (serverReplaced(PAGE_SERVER)) throw new Error("another server answers here now");
+  // a guest who is out of the hub sends no file: served() answers for the host's computer
+  const answer =
+    file && !out
+      ? await heardOut(
+          await sendInParts(appUrl(url), file, { ...job, part: PART, headers: { "X-Paperboat-Page": "1" } }),
+        )
+      : await served(file ? url : `${url}&dir=1`, page());
+  if (!answer.ok) throw Object.assign(await refusal(answer), { reason: answer.status === 412 ? "taken" : "refused" });
+  return (await answer.json()) as { path: string; expect?: Stamp };
+}
 
 /** The hubs this machine knows; none without Malachite, for shared-hub guests, or when the page has no server. */
 export async function listHubs(): Promise<Hub[]> {
@@ -212,6 +282,7 @@ export async function askLive(
   });
   return {
     status: r.status,
+    server: r.headers.get(SERVER_HEADER),
     body: r.headers.get("content-type")?.includes("application/json")
       ? await r.json()
       : { why: (await refusal(r)).message },
@@ -387,12 +458,11 @@ export const packPackage = async (folder: string, to: string): Promise<string | 
   const r = await ask("/__paperboat/package/pack", page({ folder, to }));
   return GUEST ? r.json() : (await r.text()).trim();
 };
-/** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282), each read as a .pss
- *  is (one this page can't open is left out); none when the page has no server of its own. */
-export async function listSubsystems(): Promise<ShelfPss[]> {
-  if (GUEST) return [];
+/** Rows with a .pss each, read as a .pss is: one this page can't open is left out; none when the page has no server of
+ *  its own. */
+async function pssRows<T extends { pss: SubsystemFile }>(url: string): Promise<T[]> {
   try {
-    const rows = (await (await ask("/__paperboat/subsystems")).json()) as ShelfPss[];
+    const rows = (await (await ask(url)).json()) as T[];
     return (Array.isArray(rows) ? rows : []).flatMap((r) => {
       try {
         return [{ ...r, pss: parsePss(JSON.stringify(r.pss)) }];
@@ -404,6 +474,12 @@ export async function listSubsystems(): Promise<ShelfPss[]> {
     return [];
   }
 }
+/** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282). A guest has none: they
+ *  are the host's. */
+export const listSubsystems = async (): Promise<ShelfPss[]> =>
+  GUEST ? [] : pssRows<ShelfPss>("/__paperboat/subsystems");
+/** And the .pss files of the hub or folder `r` (#243). */
+export const hubSubsystems = (r: Root) => pssRows<HubPss>(`/__paperboat/hub/subsystems${q(r)}`);
 /** Paperboat's list (`paperboat list`): everything the manifests offer, installed or not. A guest's is what the share
  *  tells them of the host's. An older Paperboat has none: refused, and the search does without it. */
 export const paperboatList = async (): Promise<unknown> =>
@@ -466,32 +542,19 @@ export const getRecent = async (): Promise<RecentStore> => (await ask("/__paperb
 export const clearRecent = async (): Promise<RecentStore> =>
   GUEST ? { version: 1, recent: [] } : (await ask("/__paperboat/recent", page({ clear: true }))).json();
 /** settings.json (every app's settings, the kit's schema): read, a patch written by `paperboat settings set` (its lock),
- *  and live: the server holds `?after=<rev>` until the file changes, then answers it. */
+ *  and live: the server sends the file over a socket, when it opens and at each change. */
 export const settingsIO: SettingsIO = GUEST
-  ? browserSettingsIO("simplicial.guest.settings") // a guest's own, kept in their browser: the file is the host's
+  ? browserSettingsIO() // a guest's own, kept in their browser: the file is the host's
   : {
       get: async () => (await ask("/__paperboat/settings")).json(),
       put: async (patch) => (await ask("/__paperboat/settings", page(patch))).json(),
       // the page going (a morph, a close): what is picked and not yet written, in a request that outlives the page
       flush: (patch) => void served("/__paperboat/settings", { ...page(patch), keepalive: true }).catch(() => {}),
+      // over a socket: a request held until the next change would be one of the six a browser keeps open to this address
       watch: (on) => {
-        let live = true,
-          rev = -1;
-        void (async () => {
-          while (live) {
-            try {
-              const s = await (await ask(`/__paperboat/settings?after=${rev}`)).json();
-              if (!live) return;
-              if (rev >= 0) on(s);
-              rev = Number.isInteger(s?.rev) ? s.rev : 0;
-            } catch {
-              await new Promise((r) => setTimeout(r, 1000));
-            } // the server restarting: try again
-          }
-        })();
-        return () => {
-          live = false;
-        };
+        const events = eventSocket(appUrl("/__paperboat/settings/events"));
+        events.onmessage = ({ data }) => on(JSON.parse(data));
+        return () => events.close();
       },
     };
 
@@ -519,13 +582,19 @@ const params = (w: Which) => `?${new URLSearchParams(Object.entries(w).filter((e
 export const findStation = async (w: Which): Promise<Finding> =>
   GUEST ? { missing: { name: w.name ?? "" }, looked: [] } : (await ask(`/__paperboat/station/find${params(w)}`)).json();
 /** The station that runs on `port`, where it is in `root`, looked for as the one of a flow (`path`) or by its name; null
- *  when it isn't there. By name the server answers the newest copy in the hub, which may be another one: then the
- *  others are asked for by their paths (#657). */
+ *  when it isn't there. A new file, looked for by name, is on the window's `own` package or folder while one of its name
+ *  is listed where it was found, whatever else has that name and whatever is there now (exported again, say). Else the
+ *  server answers the newest copy in the hub, which may be another one: then the others are asked for by their paths
+ *  (#657). */
 export async function stationIn(
   root: Root,
   which: { path: string } | { name: string; version?: string },
   port: number,
+  own?: (Place & { at?: Root }) | null,
 ): Promise<Place | null> {
+  if ("name" in which && own?.port === port && sameRoot(own.at, root)) {
+    if ((await listHub(root)).some((row) => row.path === own.path && row.station?.name === own.name)) return own;
+  }
   const place = (f: Finding) => ("found" in f ? f.found : null);
   const here = (p: Place | null) =>
     p && (p.where === "path" || p.where === "workspace") && p.port === port ? p : null;
@@ -609,6 +678,8 @@ export type Status = {
   waits?: boolean;
   /** Failed for these optional toolkits, not installed: the wait screen offers to install them. */
   missing?: string[];
+  /** "failed" because another program had the port by the time the station wanted it: it is started again. */
+  port_taken?: boolean;
 };
 /** A running station. Shared guests get only active hub stations and the scratchpad, with package identities;
  *  desktop keeps the existing local list. */

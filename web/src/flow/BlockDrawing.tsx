@@ -1,10 +1,11 @@
 // A block drawn on its own, as on the canvas: `Plate` is what stands on its plate (the block library), `BlockMark` its
 // sign (a search row), and `BlockDrawing` the plate with its ports by name (the line of help in Ctrl K and quick add).
 import { Icon } from "@paperboatlab/ui";
-import { BlockIcon, Glyph, captionValue, inForm, PlateValue, plateValue } from "@paperboatlab/ui/canvas";
+import { BlockIcon, Glyph, captionValue, PlateValue, plateValue } from "@paperboatlab/ui/canvas";
 import { useEffect } from "react";
 import type { BlockDef, ParamValue, PortDef } from "../protocol.ts";
 import { NOTE, SAMPLE_VALUE } from "./drawn.ts";
+import { inForm } from "./flowModel.ts";
 
 const PLATE = { w: 64, h: 56 };
 /** A sign's own box in the plate, as the canvas has it; a kind's icon stands in one too. */

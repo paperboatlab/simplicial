@@ -53,6 +53,9 @@ class Session {
   /** Before it, once for every session: a shared station asks Paperboat again what its people may be told of
    *  (guest_list.hpp). It waits for the answer. */
   static void packages_changed();
+  /** A toolkit the station of `info` takes was installed or updated (`change`: toolkits.status's `changed`): it starts
+   *  again by itself, at once ("now") or when no run of it goes ("after-runs"). "": it doesn't. */
+  static std::string restart_for(const PageInfo& info, const json& change);
   /** The engine said something of itself (paperboat#663; `event` is engine_event's, as paperboatd sent it): the page
    *  says it once, in its toasts. */
   void engine_event(const json& event);
@@ -153,9 +156,6 @@ inline constexpr const char* kSupervisedEnv = "PAPERBOAT_STATION_SUPERVISED";
 // an optional toolkit the build image doesn't carry, or its station.toml's `native`. The launcher sets it, the
 // station says it in its hello (`native`), and the page's run notch shows it.
 inline constexpr const char* kNativeEnv = "PAPERBOAT_STATION_NATIVE";
-
-// `--port N` from the command line, or `fallback` (parse_options reads every option).
-int port_arg(int argc, char** argv, int fallback);
 
 // Serve the protocol on ws://127.0.0.1:port until the process ends. Returns non-zero if
 // it can't listen.

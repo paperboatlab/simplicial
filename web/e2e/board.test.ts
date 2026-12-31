@@ -26,7 +26,8 @@ const SEL = {
   arrangeBar: ".pg-board .board-arrange",
   tabs: '.pg-board [role="tablist"][aria-label="Board tabs"]',
   tabDrop: ".pg-board .board-arrange .board-tab-drop",
-  name: "figcaption b",
+  // a tall Scope writes its name in the plot's row, not in the card's caption
+  name: "figcaption b, .pb-plot-name",
 };
 const CTRL = 2;
 const WIDE = 1440,

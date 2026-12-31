@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <csignal>
@@ -23,6 +24,7 @@
 #include "paperboat/core/examples.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/process.hpp"
+#include "paperboat/core/server.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #ifdef PAPERBOAT_HAS_OPENCV
@@ -30,6 +32,7 @@
 #endif
 #include "../tools/paperboat_tui.hpp"
 #include "stand_in_paperboat.hpp"
+#include "test_port.hpp"
 #include <nlohmann/json.hpp>
 #include <toml++/toml.hpp>
 
@@ -156,47 +159,6 @@ TEST_CASE("StationManager port inspection and registry") {
   CHECK_FALSE(fs::exists(rec_path));
   CHECK((fs::status(run).permissions() & fs::perms::all) == fs::perms::owner_all);
   fs::remove_all(run);
-  own ? setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : unsetenv("PAPERBOAT_RUNTIME_DIR");
-  xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
-}
-
-TEST_CASE(
-    "StationManager probes the station ports only without a runtime dir of its own: a sandbox sees its own stations (#301)") {
-  const auto kept = [](const char* name) {
-    const char* v = std::getenv(name);
-    return v ? std::optional<std::string>(v) : std::nullopt;
-  };
-  const auto own = kept("PAPERBOAT_RUNTIME_DIR"), xdg = kept("XDG_RUNTIME_DIR");
-  const fs::path tmp = fs::temp_directory_path() / ("pb-test-probe-" + std::to_string(getpid()));
-  fs::remove_all(tmp);
-  fs::create_directories(tmp);
-  // something listening on a station port with no record: a station of the machine's, outside the sandbox
-  const int sock = socket(AF_INET, SOCK_STREAM, 0);
-  REQUIRE(sock >= 0);
-  int port = 0;
-  for (int p = 51301; p <= 51335 && !port; ++p) {
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = htons(static_cast<uint16_t>(p));
-    if (bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) port = p;
-  }
-  if (port) {
-    REQUIRE(listen(sock, 128) == 0);
-    const auto listed = [&] {
-      return std::ranges::count_if(core::StationManager::list_running_stations(),
-                                   [&](const core::RunningStation& r) { return r.port == port; });
-    };
-    setenv("PAPERBOAT_RUNTIME_DIR", (tmp / "own").c_str(), 1);  // a sandbox's (scripts/sandbox.sh), a test's
-    CHECK(listed() == 0);
-    unsetenv("PAPERBOAT_RUNTIME_DIR");  // the user's own session: the fallback finds a station from before the registry
-    setenv("XDG_RUNTIME_DIR", tmp.c_str(), 1);
-    CHECK(listed() == 1);
-  } else {
-    WARN("every port 51301-51335 is taken: the probe isn't checked");
-  }
-  close(sock);
-  fs::remove_all(tmp);
   own ? setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : unsetenv("PAPERBOAT_RUNTIME_DIR");
   xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
 }
@@ -777,6 +739,35 @@ TEST_CASE("StationManager check_station detects missing block in descriptor") {
   fs::remove_all(tmp_dir, ec);
 }
 
+TEST_CASE("a package whose station object type stands only under [station].objects opens where its code has the type") {
+  const fs::path root = fs::temp_directory_path() / "pb_test_object_type";
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path dir = root / "src", package = root / "plant.pst";
+  fs::create_directories(dir);
+  std::ofstream(dir / "station.toml")
+      << "[station]\nformat = 0\nname = \"plant\"\nversion = \"0.1.0\"\nlanguage = \"python\"\nrun = \"server.py\"\n";
+  std::ofstream(dir / "descriptor.toml") << "domain = \"rig\"\nimport = [\"math\"]\n"
+                                            "[station]\nobjects = [{ id = \"p\", type = \"linear-plant\" }]\n";
+  std::ofstream(dir / "server.py") << "PLANT = \"linear-plant\"  # the code registers it\n";
+  REQUIRE(core::StationManager::pack_station(dir, package, /*fast=*/true).ok);
+  CHECK(core::StationManager::unpack_station(package, root / "out", /*verify=*/true).ok);
+
+  // a type nothing has: the check says which, and no more
+  std::ofstream(dir / "server.py") << "\n";
+  const auto packed =
+      core::ProcessRunner::run_sync({"python3", (tk::find_repo_root() / "scripts" / "package_station.py").string(),
+                                     "pack", "--dir", dir.string(), "--out", package.string()});
+  REQUIRE(packed.ok());
+  const std::vector<std::string> missing = {"station.objects[0]: no station object type \"linear-plant\""};
+  const auto refused = core::StationManager::unpack_station(package, root / "out", /*verify=*/true);
+  CHECK_FALSE(refused.ok);
+  CHECK(refused.unverified);
+  CHECK(refused.errors == missing);
+  CHECK(core::StationManager::check_station(package, /*fast=*/true).errors == missing);
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("StationManager check_station handles toolkit = ['__all__'] importing all built-in blocks") {
   const fs::path tmp_dir = fs::temp_directory_path() / "pb_test_all_toolkits";
   std::error_code ec;
@@ -1316,7 +1307,7 @@ TEST_CASE("pack builds a C++ station's missing or stale module through paperboat
   CHECK_THAT(too_old, ContainsSubstring("for ABI 1, older than this engine's 2"));
   CHECK_THAT(too_old, ContainsSubstring("this Paperboat is too old"));
   CHECK_THAT(too_old, ContainsSubstring("Install a newer Paperboat"));
-  CHECK_THAT(too_old, ContainsSubstring("0.6.0 or newer"));
+  CHECK_THAT(too_old, ContainsSubstring("0.19.0 or newer"));
   CHECK_THAT(too_old, !ContainsSubstring("rebuild it"));
   CHECK(lines_of(root / "released" / "calls.txt").size() == 1);  // built once
 
@@ -1541,7 +1532,8 @@ TEST_CASE("a newer .pst removes the older versions that a start unpacked and not
 
 TEST_CASE(
     "a C++ station starts in paperboat-station from its module: a current one with no podman or docker (paperboat#301)") {
-  const fs::path root = fs::temp_directory_path() / ("pb_start_in_host_" + std::to_string(::getpid()));
+  const fs::path root =
+      fs::weakly_canonical(fs::temp_directory_path()) / ("pb_start_in_host_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
   const fs::path src = root / "dc-motor";
@@ -1649,16 +1641,14 @@ TEST_CASE(
   CHECK_THAT(core::StationManager::list_starting_stations().back().error, ContainsSubstring("paperboat-station"));
   CHECK_THAT(core::StationManager::list_starting_stations().back().error, ContainsSubstring("install Paperboat"));
 
-  // a Paperboat older than this Simplicial's minimum (0.4.0 has no station host): too old, not "install Paperboat"
+  // an older Paperboat (0.4.0 has no station host): the same words say which to install
   fs::create_directories(root / "pb040");
   std::ofstream(root / "pb040" / "paperboat")
       << "#!/bin/sh\n[ \"$1\" = --version ] && echo 'paperboat 0.4.0' && exit 0\nexit 2\n";
   fs::permissions(root / "pb040" / "paperboat", fs::perms::owner_all);
   CHECK(start(root / "pb040" / "paperboat") != 0);
-  const std::string too_old = core::StationManager::list_starting_stations().back().error;
-  CHECK_THAT(too_old, ContainsSubstring("Paperboat 0.4.0 is too old for this Simplicial"));
-  CHECK_THAT(too_old, ContainsSubstring("install Paperboat 0.6.0 or newer"));
-  CHECK_THAT(too_old, !ContainsSubstring("install Paperboat ("));
+  CHECK_THAT(core::StationManager::list_starting_stations().back().error,
+             ContainsSubstring("install Paperboat 0.17.0 or newer"));
 
   ::unsetenv("PAPERBOAT_BIN");
   if (runtime) ::setenv("PAPERBOAT_RUNTIME_DIR", runtime->c_str(), 1);
@@ -1694,16 +1684,18 @@ TEST_CASE("a station started from an unpacked package's folder is listed with th
                          "s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
                          "s.bind(('127.0.0.1', port))\n"
                          "s.listen()\n"
-                         "with open(os.environ['PAPERBOAT_RUNTIME_DIR'] + f'/station-{port}.json', 'w') as f:\n"
+                         "record = os.environ['PAPERBOAT_RUNTIME_DIR'] + f'/station-{port}.json'\n"
+                         "with open(record + '.new', 'w') as f:\n"
                          "    json.dump({'port': port, 'pid': os.getpid(), 'station_dir': os.getcwd()}, f)\n"
-                         "time.sleep(60)\n";
+                         "os.replace(record + '.new', record)\n"  // whole, as a station writes it: a listing in between
+                         "time.sleep(60)\n";  // takes away a record it can't read
   fs::permissions(host, fs::perms::owner_all);
   const fs::path paperboat = fake_paperboat(root / "paperboat", "build");
 
   const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
   const auto runtime = own ? std::optional<std::string>(own) : std::nullopt;
   ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
-  const int port = core::StationManager::find_free_port(23000, 23999);
+  const int port = test_port();
   const int start = core::ProcessRunner::run_detached(
       {find_cli().string(), "start", installed.string(), "--port", std::to_string(port)}, {},
       {{"HOME", (root / "home").string()},
@@ -1730,8 +1722,112 @@ TEST_CASE("a station started from an unpacked package's folder is listed with th
   fs::remove_all(root, ec);
 }
 
+// The page server gives a window's start a port it found free. A program that has it by the time the station wants it
+// stays, another station of ours too, and the start says that is what happened: the window then starts it on another.
+TEST_CASE("a window's start whose port was taken says so, and stops nothing") {
+  const fs::path root = fs::temp_directory_path() / ("pb_port_taken_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path dir = root / "tiny";
+  fs::create_directories(dir);
+  std::ofstream(dir / "station.toml") << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(dir / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n";
+  std::ofstream(dir / "main.cpp") << "int main() {}\n";
+  std::ofstream(dir / "CMakeLists.txt") << "project(tiny CXX)\n";
+  // the other program: it listens on the port it is given, in a session of its own, and says so
+  const fs::path other = root / "other.py";
+  std::ofstream(other) << "#!/usr/bin/env python3\n"
+                          "import os, socket, sys, time\n"
+                          "try: os.setsid()\n"
+                          "except OSError: pass\n"
+                          "s = socket.socket()\n"
+                          "s.bind(('127.0.0.1', int(sys.argv[1])))\n"
+                          "s.listen()\n"
+                          "open(sys.argv[2] + '.new', 'w').write(str(os.getpid()))\n"
+                          "os.replace(sys.argv[2] + '.new', sys.argv[2])\n"
+                          "time.sleep(60)\n";
+  // a station host that finds its port taken as it gets there, and ends
+  const fs::path host = root / "host.sh";
+  std::ofstream(host) << "#!/bin/sh\n"
+                         "prev=\n"
+                         "for a; do [ \"$prev\" = --port ] && port=$a; prev=$a; done\n"
+                         "\""
+                      << other.string() << "\" \"$port\" \"" << (root / "late.pid").string()
+                      << "\" >/dev/null 2>&1 &\n"
+                         "while [ ! -e \""
+                      << (root / "late.pid").string()
+                      << "\" ]; do sleep 0.05; done\n"
+                         "echo \"error: port $port is in use by another program\" >&2\n"
+                         "exit 1\n";
+  fs::permissions(other, fs::perms::owner_all);
+  fs::permissions(host, fs::perms::owner_all);
+  const fs::path paperboat = fake_paperboat(root / "paperboat", "build");
+
+  const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  const auto runtime = own ? std::optional<std::string>(own) : std::nullopt;
+  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+  const auto said_by = [&](int port) {
+    const auto status = nlohmann::json::parse(core::StationManager::status_json(std::to_string(port)));
+    for (const auto& one : status.at("stations"))
+      if (one.value("state", "") == "failed") return one;
+    return nlohmann::json::object();
+  };
+  const auto start = [&](int port) {
+    return core::ProcessRunner::run_sync({find_cli().string(), "start", dir.string(), "--port", std::to_string(port)},
+                                         {},
+                                         {{core::kWindowStartEnv, "1"},
+                                          {"HOME", (root / "home").string()},
+                                          {"PAPERBOAT_HOME", (root / "home" / "paperboat").string()},
+                                          {"PAPERBOAT_BIN", paperboat.string()},
+                                          {"PAPERBOAT_STATION", host.string()}},
+                                         std::chrono::seconds(60));
+  };
+  const auto read_pid = [](const fs::path& at) {
+    int pid = 0;
+    std::ifstream(at) >> pid;
+    return pid;
+  };
+
+  // taken before the start looks: by a station of ours, as its record says, which a command line's start would stop
+  const int before = test_port();
+  const int ours =
+      core::ProcessRunner::run_detached({other.string(), std::to_string(before), (root / "before.pid").string()});
+  REQUIRE(ours > 0);
+  for (int i = 0; i < 200 && !fs::exists(root / "before.pid"); ++i)  // written once it listens
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  REQUIRE(core::StationManager::is_port_listening(before));
+  core::RunningStation record;
+  record.port = before;
+  record.pid = ours;
+  core::StationManager::register_running_station(record);
+  const auto first = start(before);
+  INFO(first.stdout_text << first.stderr_text);
+  CHECK(first.exit_code == 1);
+  CHECK(said_by(before).value("port_taken", false));
+  CHECK(said_by(before).value("error", "") == "port " + std::to_string(before) + " is in use by another program");
+  CHECK(core::StationManager::is_port_listening(before));  // not stopped,
+  CHECK_FALSE(fs::exists(root / "late.pid"));  // and no station was started to take its place
+  core::ProcessRunner::kill_pid(record.pid);
+  core::StationManager::unregister_running_station(before);
+
+  // taken between the start's look and its station's: the station ends, and the start says the same
+  const int late = test_port();
+  const auto second = start(late);
+  INFO(second.stdout_text << second.stderr_text);
+  CHECK(second.exit_code == 1);
+  CHECK(said_by(late).value("port_taken", false));
+  CHECK(said_by(late).value("error", "") == "port " + std::to_string(late) + " is in use by another program");
+  if (const int pid = read_pid(root / "late.pid"); pid > 0) core::ProcessRunner::kill_pid(pid);
+
+  if (runtime) ::setenv("PAPERBOAT_RUNTIME_DIR", runtime->c_str(), 1);
+  else ::unsetenv("PAPERBOAT_RUNTIME_DIR");
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("a read-only C++ station builds and keeps its module in the cache, not in its folder", "[station]") {
-  const fs::path root = fs::temp_directory_path() / ("pb_module_read_only_" + std::to_string(::getpid()));
+  const fs::path root =
+      fs::weakly_canonical(fs::temp_directory_path()) / ("pb_module_read_only_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
   const fs::path src = root / "opt-01";
@@ -1802,7 +1898,8 @@ TEST_CASE("a read-only C++ station builds and keeps its module in the cache, not
 
 TEST_CASE(
     "a C++ station that needs an optional toolkit starts from its module when the build image carries it, else natively, saying why (paperboat#392)") {
-  const fs::path root = fs::temp_directory_path() / ("pb_start_toolkit_native_" + std::to_string(::getpid()));
+  const fs::path root =
+      fs::weakly_canonical(fs::temp_directory_path()) / ("pb_start_toolkit_native_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
   // a checkout with the opencv toolkit installed, which paperboat lists as optional
@@ -2347,16 +2444,6 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
   fs::remove_all(out.string() + "_tampered", ec);
 }
 
-TEST_CASE("WaveSpinner starts and stops cleanly") {
-  paperboat::tui::WaveSpinner spinner("Building something...");
-  spinner.start();
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  spinner.set_message("Still building...");
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  spinner.stop(true, "Build succeeded");
-  CHECK(true);
-}
-
 TEST_CASE("render_banner non-interactive executes cleanly without exception") {
   CHECK_NOTHROW(paperboat::tui::render_banner(false));
 }
@@ -2714,12 +2801,13 @@ TEST_CASE("station/start gives starts that arrive together a port each, and one 
                          "echo \"$$ $port $(grep -o 'k = [0-9]' descriptor.toml)\" >> \""
                       << launched.string()
                       << "\"\n"
-                         "echo \"{\\\"port\\\": $port, \\\"pid\\\": $$}\" > "
-                         "\"$PAPERBOAT_RUNTIME_DIR/station-$port.json\"\n"
+                         "record=\"$PAPERBOAT_RUNTIME_DIR/station-$port.json\"\n"
+                         "echo \"{\\\"port\\\": $port, \\\"pid\\\": $$}\" > \"$record.new\"\n"
+                         "mv \"$record.new\" \"$record\"\n"
                          "exec sleep 60\n";
   fs::permissions(host, fs::perms::owner_all);
 
-  const int web = core::StationManager::find_free_port(23000, 23999);
+  const int web = test_port();
   const int server = core::ProcessRunner::run_detached(
       {cli.string(), "web", "start", "--port", std::to_string(web), "--folder", hub.string()}, app,
       {{"PAPERBOAT_ROOT", app.string()},
@@ -2830,8 +2918,10 @@ TEST_CASE("the station of a replaced package ends once the new one is up and no 
   std::ofstream(host) << "#!/usr/bin/env python3\nimport json, os, socket, sys\n"
                          "port = int(sys.argv[sys.argv.index('--port') + 1])\n"
                          "s = socket.create_server(('127.0.0.1', port))\n"
-                         "with open(f\"{os.environ['PAPERBOAT_RUNTIME_DIR']}/station-{port}.json\", 'w') as f:\n"
+                         "record = f\"{os.environ['PAPERBOAT_RUNTIME_DIR']}/station-{port}.json\"\n"
+                         "with open(record + '.new', 'w') as f:\n"
                          "    json.dump({'port': port, 'pid': os.getpid()}, f)\n"
+                         "os.replace(record + '.new', record)\n"
                          "held = []\nwhile True: held.append(s.accept()[0])\n";
   fs::permissions(host, fs::perms::owner_all);
   std::map<std::string, std::optional<std::string>> was;
@@ -2851,7 +2941,7 @@ TEST_CASE("the station of a replaced package ends once the new one is up and no 
     for (int i = 0; i < 200 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     return done();
   };
-  const int port = StationManager::find_free_port(23000, 23999);
+  const int port = test_port();
   core::StationRunOptions opts;
   opts.port = port;
   opts.unused = std::chrono::seconds(1);
@@ -2992,8 +3082,8 @@ TEST_CASE("paperboat open validates project file and station") {
   const fs::path valid_proj = fs::temp_directory_path() / "test_run.psf";
   std::ofstream(valid_proj) << "{\"paperboat\": 0, \"station\": \"" + station_dir.string() +
                                    "\", \"flow\": {\"nodes\": [], \"edges\": []}}";
-  auto res5 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--port",
-                                             std::to_string(core::StationManager::find_free_port(23000, 23999))});
+  auto res5 = core::ProcessRunner::run_sync(
+      {cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--port", std::to_string(test_port())});
   CHECK(res5.exit_code == 0);
 
   // --record is handed to the station as PAPERBOAT_RECORD (#277), for open and run alike.
@@ -3001,8 +3091,7 @@ TEST_CASE("paperboat open validates project file and station") {
   fs::remove_all(record_dir);
   script("printf %s \"$PAPERBOAT_RECORD\" > seen.txt");
   auto res6 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build",
-                                             "--record", record_dir.string(), "--port",
-                                             std::to_string(core::StationManager::find_free_port(23000, 23999))});
+                                             "--record", record_dir.string(), "--port", std::to_string(test_port())});
   CHECK(res6.exit_code == 0);
   std::ifstream seen(station_dir / "seen.txt");
   std::string record_seen;
@@ -3015,8 +3104,8 @@ TEST_CASE("paperboat open validates project file and station") {
   for (const std::vector<std::string>& verb : {std::vector<std::string>{"run"}, {"open", "--run"}}) {
     std::vector<std::string> args{cli.string()};
     args.insert(args.end(), verb.begin(), verb.end());
-    args.insert(args.end(), {valid_proj.string(), "--no-build", "--var", "gian=3", "--port",
-                             std::to_string(core::StationManager::find_free_port(23000, 23999))});
+    args.insert(args.end(),
+                {valid_proj.string(), "--no-build", "--var", "gian=3", "--port", std::to_string(test_port())});
     const auto with_var = core::ProcessRunner::run_sync(args);
     INFO(with_var.stdout_text << with_var.stderr_text);
     CHECK(with_var.exit_code == 2);
@@ -3033,9 +3122,8 @@ TEST_CASE("paperboat open validates project file and station") {
   // a station that stays has no run for it: refused before anything starts, whatever the name, not dropped
   for (const char* verb : {"run", "start"}) {
     fs::remove(station_dir / "seen.txt");
-    const auto stays =
-        core::ProcessRunner::run_sync({cli.string(), verb, station_dir.string(), "--no-build", "--var", "gain=3",
-                                       "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
+    const auto stays = core::ProcessRunner::run_sync({cli.string(), verb, station_dir.string(), "--no-build", "--var",
+                                                      "gain=3", "--port", std::to_string(test_port())});
     INFO(stays.stdout_text << stays.stderr_text);
     CHECK(stays.exit_code == 2);
     CHECK(stays.stderr_text.starts_with("error: --var needs a run that ends: "));
@@ -3047,8 +3135,7 @@ TEST_CASE("paperboat open validates project file and station") {
   const fs::path results = fs::temp_directory_path() / "pb_test_results" / "run.pbr";
   script("printf %s \"$PAPERBOAT_RESULTS\" > seen.txt");
   auto res7 = core::ProcessRunner::run_sync({cli.string(), "run", valid_proj.string(), "--no-build", "--results",
-                                             results.string(), "--port",
-                                             std::to_string(core::StationManager::find_free_port(23000, 23999))});
+                                             results.string(), "--port", std::to_string(test_port())});
   CHECK(res7.exit_code == 0);
   std::ifstream seen_results(station_dir / "seen.txt");
   std::string results_seen;
@@ -3062,8 +3149,7 @@ TEST_CASE("paperboat open validates project file and station") {
       "echo '{\"type\":\"log\",\"level\":\"warn\",\"text\":\"careful\"}'\n"
       "echo '{\"type\":\"run.finished\",\"run\":\"run-1\",\"status\":\"done\"}'");
   auto res9 = core::ProcessRunner::run_sync({cli.string(), "run", valid_proj.string(), "--no-build", "--results",
-                                             results.string(), "--port",
-                                             std::to_string(core::StationManager::find_free_port(23000, 23999))});
+                                             results.string(), "--port", std::to_string(test_port())});
   INFO(res9.stdout_text << res9.stderr_text);
   CHECK(res9.exit_code == 0);
   CHECK(res9.stdout_text.find("simplicial running ") != std::string::npos);
@@ -3073,23 +3159,22 @@ TEST_CASE("paperboat open validates project file and station") {
   CHECK(res9.stdout_text.find("\"type\":\"signal\"") == std::string::npos);
   CHECK(res9.stdout_text.find("results: " + fs::absolute(results).lexically_normal().string()) != std::string::npos);
   script("echo '{\"type\":\"signal\",\"node\":\"graph\",\"t\":0.5,\"v\":1.25}'");
-  const auto res10 =
-      core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--port",
-                                     std::to_string(core::StationManager::find_free_port(23000, 23999))});
+  const auto res10 = core::ProcessRunner::run_sync(
+      {cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--port", std::to_string(test_port())});
   CHECK(res10.stdout_text.find("\"type\":\"signal\"") != std::string::npos);
   CHECK(res10.stdout_text.find("results: ") == std::string::npos);
   // --verbose prints every message of such a run too
   script(
       "mkdir -p \"$(dirname \"$PAPERBOAT_RESULTS\")\" && echo results > \"$PAPERBOAT_RESULTS\"\n"
       "echo '{\"type\":\"signal\",\"node\":\"graph\",\"t\":0.5,\"v\":1.25}'");
-  const auto res11 = core::ProcessRunner::run_sync(
-      {cli.string(), "run", valid_proj.string(), "--no-build", "--results", results.string(), "--verbose", "--port",
-       std::to_string(core::StationManager::find_free_port(23000, 23999))});
+  const auto res11 =
+      core::ProcessRunner::run_sync({cli.string(), "run", valid_proj.string(), "--no-build", "--results",
+                                     results.string(), "--verbose", "--port", std::to_string(test_port())});
   CHECK(res11.exit_code == 0);
   CHECK(res11.stdout_text.find("\"type\":\"signal\"") != std::string::npos);
   // a run that failed after writing its file still says where it is (its log and what made it are the useful part), and
   // says what went wrong on stderr; a file left by an earlier run is not this run's
-  const auto port_for_run = [] { return std::to_string(core::StationManager::find_free_port(23000, 23999)); };
+  const auto port_for_run = [] { return std::to_string(test_port()); };
   fs::remove(results);
   script(
       "mkdir -p \"$(dirname \"$PAPERBOAT_RESULTS\")\" && echo results > \"$PAPERBOAT_RESULTS\"\n"
@@ -3186,7 +3271,7 @@ Beside headless_run_beside(const std::string& language, bool named_port) {
   const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
   const auto runtime = own ? std::optional<std::string>(own) : std::nullopt;
   ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
-  const int port = core::StationManager::find_free_port(23000, 23999);
+  const int port = test_port();
   const fs::path src = root / "tiny";
   fs::create_directories(src);
   std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\nport = " << port
@@ -3208,12 +3293,14 @@ Beside headless_run_beside(const std::string& language, bool named_port) {
                         << "))\n"
                            "s.listen()\n"
                            "os.makedirs(os.environ['PAPERBOAT_RUNTIME_DIR'], mode=0o700, exist_ok=True)\n"
-                           "with open(os.environ['PAPERBOAT_RUNTIME_DIR'] + '/station-"
+                           "record = os.environ['PAPERBOAT_RUNTIME_DIR'] + '/station-"
                         << port
-                        << ".json', 'w') as f:\n"
+                        << ".json'\n"
+                           "with open(record + '.new', 'w') as f:\n"
                            "    json.dump({'port': "
                         << port
                         << ", 'pid': os.getpid()}, f)\n"
+                           "os.replace(record + '.new', record)\n"
                            "time.sleep(60)\n";
   fs::permissions(window, fs::perms::owner_all);
   const int station = core::ProcessRunner::run_detached({window.string()});
@@ -3294,9 +3381,9 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
                                           {{"nodes", nlohmann::json::array()}, {"edges", nlohmann::json::array()}}}}
                               .dump();
     fs::remove(station / "ran.txt");
-    return core::ProcessRunner::run_sync({cli.string(), "open", psf.string(), "--run", "--no-build", "--port",
-                                          std::to_string(core::StationManager::find_free_port(23000, 23999))},
-                                         {}, {{"HOME", home.string()}});
+    return core::ProcessRunner::run_sync(
+        {cli.string(), "open", psf.string(), "--run", "--no-build", "--port", std::to_string(test_port())}, {},
+        {{"HOME", home.string()}});
   };
 
   const auto at_path = flow("../stations/rig");
@@ -3802,7 +3889,7 @@ TEST_CASE("without a session runtime dir, the one in the temp dir is used only w
 }
 
 TEST_CASE("free_port stops only what a record of ours names, never another program on the port (#177)") {
-  const int port = 22900 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 90);
+  const int port = test_port();
   const std::string listen =
       "import socket,time\ns=socket.socket()\ns.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\n"
       "s.bind(('127.0.0.1'," +
@@ -3864,7 +3951,7 @@ TEST_CASE("a paperboat user unit is stopped only when it runs a process of ours,
 
   // free_port on a port a record of ours names, whose paperboat-station-<port> unit is another's: the process goes,
   // the unit is never stopped
-  const int port = 22900 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 90);
+  const int port = test_port();
   const std::string listen =
       "import socket,time\ns=socket.socket()\ns.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\n"
       "s.bind(('127.0.0.1'," +
@@ -3894,7 +3981,7 @@ TEST_CASE(
     "a record's PID reused by another process isn't ours; stop and web stop say so and fail when the port stays held") {
   const fs::path cli = find_cli();
   REQUIRE(fs::is_regular_file(cli));
-  const int port = 22900 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 90);
+  const int port = test_port();
   const std::string listen =
       "import socket,time\ns=socket.socket()\ns.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\n"
       "s.bind(('127.0.0.1'," +

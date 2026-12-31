@@ -25,7 +25,9 @@
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/toolkit/installer.hpp"
+#include "paperboat/toolkit/platform.hpp"
 #include "page_post.hpp"
+#include "test_port.hpp"
 
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
@@ -38,10 +40,15 @@ void write(const fs::path& file, const std::string& text) {
   std::ofstream(file, std::ios::binary) << text;
 }
 
-// A folder of this test's own with a computer in it (HOME, PAPERBOAT_HOME) and no `paperboat`; put back after.
+// PAPERBOATD on a computer with no paperboatd: without it the engine would look for an installed one.
+constexpr const char* kNoDaemon = "/nonexistent/paperboatd";
+
+// A folder of this test's own with a computer in it (HOME, PAPERBOAT_HOME), no `paperboat`, and no paperboatd unless
+// PAPERBOATD names one; put back after.
 struct Computer {
   static constexpr const char* kNames[] = {
-      "HOME", "PAPERBOAT_HOME", "PAPERBOAT_BIN", "PAPERBOAT_EXAMPLE", "PAPERBOAT_EXAMPLES_DIR", "PAPERBOAT_START"};
+      "HOME",      "PAPERBOAT_HOME", "PAPERBOAT_BIN", "PAPERBOAT_EXAMPLE", "PAPERBOAT_EXAMPLES_DIR", "PAPERBOAT_START",
+      "PAPERBOATD"};
   std::map<std::string, std::optional<std::string>> was;
   fs::path root;
   explicit Computer(const std::string& name)
@@ -57,6 +64,7 @@ struct Computer {
     setenv("PAPERBOAT_BIN", "false", 1);
     unsetenv("PAPERBOAT_EXAMPLE");
     unsetenv("PAPERBOAT_EXAMPLES_DIR");
+    if (const char* named = std::getenv("PAPERBOATD"); !named || !*named) setenv("PAPERBOATD", kNoDaemon, 1);
   }
   ~Computer() {
     for (const auto& [n, v] : was) {
@@ -230,6 +238,26 @@ std::string read(const fs::path& file) {
   return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
+// The paperboatd PAPERBOATD names, where it names one, started by the test so that it ends with it, and its paperboat-pbr
+// too: a station that loads asks for a runtime, and the engine would start a daemon that stays.
+struct Daemon {
+  int pid = 0;
+  explicit Daemon(const fs::path& root) {
+    const std::string program = paperboat::platform::tool_env("PAPERBOATD");
+    if (program.empty() || program == kNoDaemon) return;
+    const fs::path socket = paperboat::platform::runtime_dir() / "control.sock";  // where the station looks for it
+    pid =
+        core::ProcessRunner::run_detached({program, "--socket", socket.string(), "--state", (root / "state").string()},
+                                          root, {}, root / "paperboatd.log");
+    for (int i = 0; i < 200 && !fs::exists(socket); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  ~Daemon() {
+    if (pid > 0) core::ProcessRunner::kill_pid(pid, SIGTERM, 10000);
+  }
+  Daemon(const Daemon&) = delete;
+  Daemon& operator=(const Daemon&) = delete;
+};
+
 }  // namespace
 
 TEST_CASE("cli: a start nobody asked for leaves a station that waits alone") {
@@ -287,6 +315,7 @@ TEST_CASE("cli: Restart station loads the code as it is now, also when opening a
   StationManager::remember_start(dir);
   write(dir / "server.py", "print('edited since')\n");
   CHECK_FALSE(StationManager::starts_by_itself(dir));
+  const Daemon daemon(pc.root);
   core::remember_args({PAPERBOAT_TEST_CLI, "host", dir.string(), "--port", "23979"});
   setenv("PAPERBOAT_START", "by-itself", 1);
   const pid_t station = ::fork();
@@ -323,7 +352,7 @@ TEST_CASE("the scratchpad a page server started goes with the last page server, 
 
   const std::vector<std::pair<std::string, std::string>> env = {
       {"PAPERBOAT_ROOT", app.string()}, {"PAPERBOAT_RUNTIME_DIR", run.string()}, {"PAPERBOAT_BIN", "false"}};
-  const int port = 25700 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 800);
+  const int port = test_port(3);  // and the two after it
   const auto until = [](const auto& done) {
     for (int i = 0; i < 100 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return done();
@@ -376,7 +405,7 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   const fs::path dir = cpp_station(hub / "stations" / "tank");
   const fs::path record = pc.root / "home" / "paperboat" / "simplicial-started.json";
 
-  const int port = 24100 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 800);
+  const int port = test_port();
   const int pid = core::ProcessRunner::run_detached(
       {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", hub.string()}, pc.root / "app",
       {{"PAPERBOAT_ROOT", (pc.root / "app").string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},
@@ -476,7 +505,7 @@ TEST_CASE("the page server says why it won't start a package: another digest, no
                                      (hub / "tank.pst").string()});
   REQUIRE(packed.ok());
 
-  const int port = 24900 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 800);
+  const int port = test_port();
   const int pid = core::ProcessRunner::run_detached(
       {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", hub.string()}, pc.root / "app",
       {{"PAPERBOAT_ROOT", (pc.root / "app").string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},

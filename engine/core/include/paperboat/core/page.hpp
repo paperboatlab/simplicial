@@ -92,6 +92,7 @@ struct LiveRun {
   // copies only the metadata; the host retains no pointer and the results writer does not reopen the source file.
   std::function<void(const RunDataSource&)> report_source = nullptr;
   SeriesReader read_series = nullptr;  // a native page's From series; a module page is given its series by its host
+  BoardStep::Exchange board = nullptr;  // a run with a model behind a board's pins: the board's steps (run.hpp)
 };
 
 class Page {
@@ -99,6 +100,9 @@ class Page {
   virtual ~Page() = default;
   // Host path of the flow passed with --psf. Never part of the saved graph or the descriptor.
   std::filesystem::path initial_flow;
+  // What a board's program is written from: the station whose code is here, or, where it is in the station's module,
+  // one made of the module's catalog (toolkit::described_catalog). Null: no flow of this page runs on a board.
+  virtual const Station* station() const { return nullptr; }
   virtual const PageInfo& info() const = 0;
   virtual PageHello hello() = 0;
   // The station as it shows, shaped by `variables` (the live client's already in them): its scene message, after a

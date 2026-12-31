@@ -8,7 +8,10 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
    Variables are one surface; the pages sit in the bay between them */
 .win { height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: var(--bar-height) minmax(0, 1fr); padding: 0 0 var(--gutter); }
 .frame .page-rail { background: none; border-color: transparent; }
-.win > .splash-stage { grid-column: 1 / -1; }
+/* the splash and what can be done under it, one column in the middle: a long reason pushes the keys down, never
+   under one another */
+.win > .splash-col { grid-column: 1 / -1; display: grid; align-content: safe center; justify-items: center; min-height: 0; overflow: auto; }
+.splash-col > .splash-stage { height: auto; }
 /* the bar is the kit's (.win > .bar): the lockup, the menus, the open file centred, the right end */
 .bar { grid-column: 1 / -1; }
 .bar .menubar { margin-left: var(--space-2); }
@@ -90,6 +93,25 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* narrower still (960 px at 125 %): the time without its length, Run and Stop by their glyphs, a narrower speed */
 :where(.notch-content[data-drop~="short"]) .run-player .run-time i, :where(.notch-content[data-drop~="short"]) .run-player .run-word { display: none; }
 :where(.notch-content[data-drop~="short"]) .run-player .select-wrap { min-width: 58px; }
+/* a flow on a board (TargetWell.tsx): our drawing of it, its name gone in a narrow room with the keys' words; narrower
+   still, how it stands is its dot */
+.target-art { width: 22px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
+.target-art .plug { fill: var(--surface-sunken); }
+.target-art .pins { stroke: var(--accent); stroke-width: 1.4; }
+.target-art .chip { fill: currentColor; stroke: none; }
+:where(.notch-content[data-drop~="short"]) .run-player .pb-notch-well-name { display: none; }
+:where(.notch-content[data-drop~="words"]) .run-player .target-says { display: none; }
+/* a flow with pins on its station (behindPins.ts): the two choices open from the board's name, or from "Simulation", and
+   the real pins are marked, by their name too however narrow the room */
+.run-target { display: inline-flex; flex: none; align-items: center; gap: var(--space-2); }
+.run-player .pb-notch-well.is-real-pins { box-shadow: inset 0 0 0 1.5px var(--danger); }
+:where(.notch-content[data-drop~="short"]) .run-player .pb-notch-well.is-real-pins .pb-notch-well-name { display: inline; }
+.run-target-pop { display: grid; grid-template-columns: auto auto; gap: var(--space-2) var(--space-3); align-items: center; white-space: nowrap; }
+.run-target-pop small { grid-column: 1 / -1; color: var(--text-muted); }
+/* one width in every state, so nothing moves: Run and Stop take the same room, and so do Upload and End it */
+.run-player:has(.pb-notch-well) > .key.primary, .run-player .pb-notch-well > .key { justify-content: center; }
+.run-player .pb-notch-well > .key { min-width: 52px; }
+:where(.notch-content:not([data-drop~="short"])) .run-player:has(.pb-notch-well) > .key.primary, :where(.notch-content:not([data-drop~="short"])) .run-player .pb-notch-well > .key { min-width: 80px; }
 /* narrowest (960 px at 125 %): no time (the key at rest has it), the speed under ⋯ */
 :where(.notch-content[data-drop~="tight"]) .run-player .run-time, :where(.notch-content[data-drop~="tight"]) .run-player > .sep:first-of-type { display: none; }
 :where(.notch-content[data-drop~="tight"]) .run-player .run-speed { display: none; }
@@ -141,6 +163,9 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* A selection (the marquee, no box after it, the outlines, a wire's handles and remove key) is the kit's (canvas.css):
    no rules of its own here but --select-outline on the app's own frames, pills and decorations. */
 .flow-canvas .react-flow__node { font: var(--size-2xs) var(--font-sans); color: var(--text); }
+/* React Flow hides the blocks of a flow it has just been given until it has measured them. A slow computer paints
+   that, and Chromium takes the cursor out of a hidden field: the block you are writing in stays shown. */
+.flow-canvas .react-flow__node:focus-within { visibility: visible !important; }
 .flow-canvas.locked .react-flow__handle { cursor: default; }
 /* View › Sample times (#126): blocks outlined as Simulink colours them, a legend at the top right */
 .page-body { --sample-continuous: var(--text); --sample-constant: #c026d3;
@@ -161,23 +186,23 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .selection-dialog .sep { height: 16px; margin: 0 2px; }
 .selection-dialog .key.sm .pb-icon { width: 12px; height: 12px; }
 .selection-dialog .sel-tune[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) var(--tint), var(--surface-raised)); border-color: transparent; color: var(--accent-text); }
-/* Tune (TuneWindow.tsx): a window over the canvas, above the run's notch; the canvas is free around it. Its plots at the
-   left, the sliders and the table at the right; where the Flow is narrow, the sliders first and the plots under them.
-   What is between its head and its foot scrolls when there is no room */
+/* Tune (flow/TuneWindow.tsx), a floating window: what it holds, one under another; its plots at the left, the sliders
+   and the table at the right; where it is narrow, the sliders first and the plots under them. It first stands at the foot
+   of .tune-room, in its middle: over the run's notch, with the top of the Flow free above it. Commander's Flow is too
+   short for that, over the Board: there the room is the two together */
 .page-body:has(> .tune-room) { position: relative; }
-.tune-room { position: absolute; inset: 0; z-index: 6; pointer-events: none; container-type: size; display: flex; align-items: flex-end; justify-content: center; padding: 0 12px 64px; }
-/* Commander's Flow is too short for it, over the Board: its room is the two together */
+.tune-room { position: absolute; inset: 160px 12px 64px; visibility: hidden; pointer-events: none; }
 .win[data-mode="commander"] .commander-board-split:has(.tune-room) { position: relative; }
 .win[data-mode="commander"] .commander-pages :is(.pg, .panel, .page-body):has(.tune-room) { position: static; }
-.dialog.tune { pointer-events: auto; box-sizing: border-box; width: 720px; max-width: 100%; max-height: calc(100cqh - 160px); padding: 16px 18px; gap: 10px; font-size: var(--size-sm); overflow: hidden; }
-.dialog.tune > * { flex: none; }
+.tune .pb-float-body { padding: 12px var(--panel-pad); display: flex; flex-direction: column; gap: 10px; font-size: var(--size-sm); container-type: inline-size; }
+.tune .pb-float-body > * { flex: none; }
 .tune p { margin: 0; color: var(--text-muted); font-size: var(--size-sm); }
 .tune .tune-plant { display: flex; align-items: center; gap: var(--space-2); }
 .tune-plant > span { min-width: 0; overflow-wrap: anywhere; }
 .tune-plant .key { flex: none; }
 .tune-plant b { font: var(--size-xs) var(--font-mono); color: var(--text); }
-.dialog.tune > .tune-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; margin: 0 -18px; padding: 0 18px; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; }
-.dialog.tune.low > .tune-body { grid-template-columns: 220px; }
+.tune-body { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; }
+.tune.low .tune-body { grid-template-columns: 220px; }
 .tune-plots { min-width: 0; min-height: 336px; display: flex; flex-direction: column; gap: 4px; }
 .tune-plot { margin: 0; }
 .tune-plot + .tune-plot { margin-top: -18px; position: relative; } /* its name in the room of the blank labels above */
@@ -199,12 +224,10 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .tune-facts tr + tr > *, .tune-facts tbody:not(:first-child) tr > * { border-top: 1px solid var(--line); }
 .tune-notes { display: grid; gap: 2px; }
 .tune .tune-notes p { font-size: var(--size-2xs); }
-.tune-foot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
 .tune-gains { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 16px; font: var(--size-xs) var(--font-mono); color: var(--text-muted); }
 .tune-gains b { font-weight: 500; color: var(--text); }
 @container (max-width: 620px) {
-  .dialog.tune { max-height: calc(100cqh - 88px); }
-  .dialog.tune > .tune-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .tune-body, .tune.low .tune-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
   .tune-side { display: contents; }
   .tune-body .seg, .tune-side > p, .tune-facts, .tune-plots { grid-column: 1 / -1; }
   .tune-plots { order: 1; }
@@ -243,11 +266,13 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .flow-note > * { grid-area: 1 / 1; margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .flow-note i { font-style: normal; color: var(--text-muted); }
 .flow-note textarea { all: unset; grid-area: 1 / 1; box-sizing: border-box; width: 0; min-width: 100%; height: 0; min-height: 100%; overflow: hidden; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
-.flow-note:has(textarea) > div { visibility: hidden; }
+/* the note being written is classed for it: a `:has()` naming a tag (`textarea`) has the browser style the whole window
+   again for every such element added, anywhere */
+.flow-note.writing > div { visibility: hidden; }
 .flow-note:hover { border-color: var(--line-ink); }
 .flow-note.commented { opacity: 0.45; border-style: dashed; }
 .flow-note.selected { outline: var(--select-outline); outline-offset: var(--select-offset); }
-.flow-note:focus-visible, .flow-note:has(textarea) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.flow-note:focus-visible, .flow-note:where(.writing) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .port-pill .react-flow__handle.outer { opacity: 0; pointer-events: none; }
 /* the breadcrumb when a subsystem or story is open: Flow › its name (editable), its kind */
 .react-flow__panel.crumbs { display: flex; align-items: center; gap: 4px; margin: 12px; padding: 3px 10px 3px 6px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-1); font-size: var(--size-sm); }
@@ -281,8 +306,7 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .board-cell > .missing-part { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1; margin: 0; display: flex; align-items: center; gap: var(--space-2); padding: 4px 8px; border-radius: var(--radius-sm); background: var(--surface-raised); border: 1px solid var(--line); font-size: var(--size-2xs); color: var(--text-muted); }
 .board-cell > .missing-part span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Choose a station: the stations found, one of the kit's PickRow each, then an address field */
-.stations-window { width: min(520px, 92vw); }
-.stations-list { min-height: 64px; max-height: 320px; overflow: auto; }
+.stations-list { flex: 1; min-height: 64px; overflow: auto; }
 .stations-note { padding: 8px 10px; font-size: var(--size-xs); color: var(--text-muted); }
 .stations-addr { display: flex; gap: var(--space-2); }
 .stations-addr .well { flex: 1; }
@@ -325,12 +349,11 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .fit code { font: var(--size-xs) var(--font-mono); color: var(--text); }
 .fit small { grid-column: 1; font-size: var(--size-2xs); color: var(--text-muted); }
 .fit > :last-child { grid-row: 1 / 3; grid-column: 2; }
-.splash-more { position: fixed; left: 50%; top: calc(50% + 120px); transform: translateX(-50%); z-index: 5; }
+.splash-more { margin-top: var(--space-3); }
 .splash-stage:has(~ .splash-waits) .splash-say { color: var(--text); }  /* a station that waits is no failure */
 
 /* the one file workflow: the station page in the bay's card while no file is open; the Flow's head names the file (no
    document field in the bar's centre); the picker's preview of a flow or a station */
-.bay > .start-card { flex: 1; min-height: 0; display: flex; }
 /* The station page (StationPage.tsx), on the kit's Start classes: the station, its two keys, what it provides, Start's own keys; the flows and the recent lists at the right */
 .station-page h2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; overflow-wrap: anywhere; }
 .station-where { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 14px; min-width: 0; font: var(--size-sm) var(--font-sans); }
@@ -363,20 +386,19 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 /* The block library (flow/BlockLibrary.tsx, the Flow's Add block): the kit's toolkit list and block cards
    (@paperboatlab/ui/toolkits, as the Launcher's Toolkits page lists toolkits) in a dialog. While a card is dragged out,
    the library fades and lets the pointer through to the canvas. */
-.dialog.block-library { width: min(1080px, calc(100vw / var(--page-zoom, 1) - 32px)); height: min(700px, calc(100vh / var(--page-zoom, 1) - 64px)); padding-bottom: 0; }
-.lib-body { flex: 1; min-height: 0; display: flex; gap: 18px; }
-.lib-nav { flex: none; width: 232px; margin-bottom: 18px; border-radius: var(--radius-lg); background: var(--surface-sunken); overflow: auto; }
+.lib-nav { flex: none; }
 .lib-nav .tk-list:not(:last-child) { padding-bottom: 2px; }  /* a list a shelf, one after another as one list's groups */
 .lib-nav .tk-list + .tk-list { padding-top: 0; }
-.lib-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.lib-cards { flex: 1; min-height: 0; overflow: auto; padding: 4px 2px 12px; margin-top: 8px; }
+.lib-cards { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 8px 12px; }
+.lib-cards .tk-grid { grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); }  /* three in a row in the window's 1000 px */
 /* a name is read whole: its tag goes under it when both don't fit, and a longer one wraps (mytools/level-controller) */
 .lib-cards .tk-block-name { flex-wrap: wrap; row-gap: 2px; }
 .lib-cards .tk-block-name b { white-space: normal; overflow-wrap: anywhere; }
+/* a hub may have thousands of .pss files (#243): a card out of sight is laid out when it comes into sight; the selected
+   one's ring is just outside it */
+.lib-cards .tk-block { content-visibility: auto; contain-intrinsic-size: auto 96px; overflow-clip-margin: 1px; }
 .lib-empty { margin: 24px 2px; font-size: var(--size-sm); color: var(--text-muted); }
 .lib-absent { max-width: 720px; display: flex; flex-direction: column; gap: var(--gutter); }
-.lib-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 2px 12px; border-top: 1px solid var(--line); font-size: var(--size-meta); color: var(--text-muted); }
-.lib-foot .kbd { margin-right: 4px; }
 body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events: none; transition: opacity var(--motion); }
 
 /* Run settings…: the controls in one column, a unit after each number */
@@ -384,9 +406,9 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 .dialog.run-settings .run-forever { order: -1; }  /* the wells stay in one column */
 .dialog.run-settings .unit { width: 1.5em; color: var(--text-muted); font: var(--size-2xs) var(--font-mono); }
 
-/* A group's parameters (its mask, #235): the dialog, and the headings and limits on the group's card */
-.dialog.mask-dialog { width: min(920px, 96vw); }
-.mask-grid { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: var(--space-4); min-height: 0; }
+/* A group's parameters (its mask, #235): the window's contents, and the headings and limits on the group's card */
+.mask-grid { display: grid; grid-template-columns: minmax(140px, 180px) minmax(0, 1fr); gap: var(--space-3); min-height: 0; }
+.mask-grid > section:not(.mask-inside) { overflow-x: auto; }
 @media (max-width: 700px) { .mask-grid { grid-template-columns: 1fr; } }
 .mask-inside { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); }
 .mask-inside h4 { margin: var(--space-2) 0 2px; font-size: var(--size-xs); }
@@ -424,3 +446,6 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 .series-note { margin: 0; font: var(--size-2xs) var(--font-sans); color: var(--text-muted); }
 .series-note.warn { color: var(--text); }
 .series-signal { margin: 0; font: var(--size-2xs) var(--font-mono); }
+
+/* a block only a simulation has, while the flow runs on a board (flow/standIns.ts) */
+.react-flow__node.sim-only { opacity: 0.32; transition: opacity 180ms; }

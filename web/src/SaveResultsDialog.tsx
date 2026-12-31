@@ -15,6 +15,7 @@ import {
   SettingRow,
   SettingsSection,
   Switch,
+  composing,
 } from "@paperboatlab/ui";
 import type { RunState } from "./engine.ts";
 import { carriesText, everyText, nameProblem, rangeText, resultsName, type ResultsChoice } from "./saveResults.ts";
@@ -48,6 +49,7 @@ export function SaveResultsDialog({
   monitors,
   flowPath,
   fidelity,
+  board,
   ask,
   onSave,
   onClose,
@@ -58,6 +60,8 @@ export function SaveResultsDialog({
   flowPath?: string | null;
   /** The run's solver and step, as the notch says them ("RK45 · dt 0.01 s"). */
   fidelity: string;
+  /** The board that computed the run, by name; absent: this computer did. */
+  board?: string;
   ask: SaveResultsAsk;
   /** Writes it, over a file already there only with `replace`; a refusal's words are thrown (its message's id as `msg`:
    *  RESULTS_EXISTS for a name that is taken). */
@@ -108,23 +112,23 @@ export function SaveResultsDialog({
   return (
     <>
       <Dialog
+        type="form"
         help={HELP["run-controls"]}
         title="Save results"
         focus='input[aria-label="Name"]'
         className="save-run"
-        wide
         onClose={() => !busy && onClose()}
         foot={why ? <span className="field-error">{why}</span> : undefined}
         actions={
           <>
+            <Key disabled={busy} onClick={onClose}>
+              Cancel
+            </Key>
             <span title={problem || undefined}>
               <Key kind="primary" disabled={!!problem || busy} onClick={() => void save()}>
                 Save
               </Key>
             </span>
-            <Key disabled={busy} onClick={onClose}>
-              Cancel
-            </Key>
           </>
         }
       >
@@ -140,7 +144,7 @@ export function SaveResultsDialog({
               value={path}
               spellCheck={false}
               onChange={(e) => setPath(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void save()}
+              onKeyDown={(e) => e.key === "Enter" && !composing(e) && void save()}
             />
           </SettingRow>
         </SettingsSection>
@@ -169,7 +173,7 @@ export function SaveResultsDialog({
               <Switch label="Only the visible range" checked={only} onChange={setOnly} />
             </SettingRow>
           )}
-          <SettingRow label="Carries" hint={carriesText(fidelity, version)}>
+          <SettingRow label="Carries" hint={carriesText(fidelity, version, board)}>
             {run.results?.guaranteed && <Pill label="guaranteed" />}
           </SettingRow>
         </SettingsSection>

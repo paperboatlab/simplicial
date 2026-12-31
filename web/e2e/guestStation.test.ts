@@ -16,6 +16,7 @@ import {
   tempDir,
   testEnv,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -24,7 +25,7 @@ test("in a shared hub the host's station commands are greyed with why", { skip: 
     folder = path.join(tmp, "hub"),
     cli = path.join(tmp, "paperboat");
   fs.mkdirSync(folder, { recursive: true });
-  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
   fs.writeFileSync(
     cli,
     `#!/bin/sh
@@ -164,7 +165,7 @@ for (const [where, at, command] of [
       path.join(folder, at, "swing.psf"),
       `${JSON.stringify({ paperboat: 1, station: { name: "furuta", path: "." }, flow: { nodes: [], edges: [] } })}\n`,
     );
-    const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+    const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
     fs.writeFileSync(
       cli,
       `#!/bin/sh
@@ -227,12 +228,12 @@ esac
       await page.goto(`http://127.0.0.1:${web}/?open=${encodeURIComponent(`one:${at}swing.psf`)}`);
       await page.getByText("furuta is an unpackaged station").waitFor({ timeout: 30_000 });
       await page.getByText("Only the host can use it. To share it, the host runs:").waitFor();
-      assert.equal(await page.locator(".transfer-cli code").textContent(), command);
+      assert.equal(await page.locator(".pb-command code").textContent(), command);
       // the safe keys keep the focus, not Copy
       assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Open without a station");
       await page.getByRole("button", { name: "Copy" }).click();
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command);
-      await page.getByText("Command copied").waitFor();
+      await page.getByRole("button", { name: "Copied" }).waitFor();
       assert.doesNotMatch((await page.locator("body").textContent()) ?? "", /Can't find/);
       await context.close();
     } finally {
@@ -248,7 +249,7 @@ test("in a shared hub a package the share can't run says who can", { skip: missi
     folder = path.join(tmp, "hub"),
     cli = path.join(tmp, "paperboat");
   fs.mkdirSync(folder, { recursive: true });
-  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
   fs.writeFileSync(
     cli,
     `#!/bin/sh

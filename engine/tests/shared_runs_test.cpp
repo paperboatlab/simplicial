@@ -305,6 +305,36 @@ TEST_CASE("a run's keys come from any window of its starter's, and one held ther
   CHECK(b.shows() == 0.0);
 }
 
+TEST_CASE("a Slider's number comes from any window of its starter's, and every run starts where the block says") {
+  core::SharedRuns runs;
+  Connection a(runs, "a", ada), other_window(runs, "a2", ada), b(runs, "b", bo);
+  for (Connection* c : {&a, &other_window, &b}) c->show("drive.psf");
+  const json drive = {{"nodes",
+                       {{{"id", "gas"}, {"type", "slider"}, {"params", {{"step", "0.5"}, {"initial", 2}}}},
+                        {{"id", "see"}, {"type", "display"}}}},
+                      {"edges", {{{"from", {"gas", "y"}}, {"to", {"see", "in"}}}}}};
+  const auto gas = [](const std::string& run, double value) {
+    return json{{"type", "input"}, {"run", run}, {"key", "gas"}, {"value", value}};
+  };
+  a.run("drive.psf", drive);
+  const std::string run = b.wait("run.started").value().at("run");
+  REQUIRE(b.wait("signal"));
+  CHECK(b.shows() == 2.0);
+
+  b.say(gas(run, 8));  // not Bo's to move
+  CHECK(b.shows() == 2.0);
+
+  a.say(gas(run, 7.6));  // its own window's: onto a step
+  CHECK(b.shows() == 7.5);
+  other_window.say(gas(run, 40));  // and into the range
+  CHECK(b.shows() == 10.0);
+  a.say({{"type", "run.cancel"}, {"run", run}});
+  REQUIRE(b.wait("run.finished"));
+  a.run("drive.psf", drive);
+  REQUIRE(b.wait("run.started", [&](const json& m) { return m.at("run") != run; }));
+  CHECK(b.shows() == 2.0);
+}
+
 TEST_CASE("a run goes on for a while after its starter's connection, and while its person shows the flow") {
   core::SharedRuns runs(2s);
   Connection a(runs, "a", ada), b(runs, "b", bo);

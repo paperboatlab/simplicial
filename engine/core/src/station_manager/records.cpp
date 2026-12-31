@@ -128,7 +128,6 @@ void StationManager::unregister_own_station(int port) {
 
 std::vector<RunningStation> StationManager::list_running_stations() {
   std::vector<RunningStation> result;
-  std::vector<int> found_ports;
   if (const fs::path rdir = runtime_dir(); fs::is_directory(rdir)) {
     std::error_code ec;
     for (const auto& entry : fs::directory_iterator(rdir, ec)) {
@@ -169,7 +168,6 @@ std::vector<RunningStation> StationManager::list_running_stations() {
         b.started_at = doc.value("started_at", int64_t{0});
 
         result.push_back(std::move(b));
-        found_ports.push_back(port);
       } catch (...) {
         std::error_code rm_ec;
         fs::remove(path, rm_ec);
@@ -187,49 +185,6 @@ std::vector<RunningStation> StationManager::list_running_stations() {
         b.package_path = start.package_path;
         b.package_sha256 = start.package_sha256;
       }
-  }
-
-  // Fallback probe for the station ports: the examples (51301..51310), then the next free numbers. Only in the
-  // user's own session: with a runtime dir of its own (a sandbox's, a test's) what listens there is someone else's (#301).
-  const char* own_dir = std::getenv("PAPERBOAT_RUNTIME_DIR");
-  const bool probe = !own_dir || !*own_dir;
-  for (int p = 51301; probe && p <= 51335; ++p) {
-    if (std::ranges::find(found_ports, p) != found_ports.end()) continue;
-    if (is_port_listening(p)) {
-      int pid = find_pid_by_port(p);
-      if (pid > 0) {
-        std::string cmd = ProcessRunner::read_cmdline(pid);
-        RunningStation b;
-        b.port = p;
-        b.pid = pid;
-        b.ws_url = ws_url(p);
-        b.executable = cmd;
-
-        // The first name found in the command line wins, so the order matters.
-        static constexpr std::pair<std::string_view, std::string_view> known[] = {
-            {"cart-pole", "paperboat/cart-pole-cpp"},
-            {"parts", "paperboat/parts-cpp"},
-            {"double-pendulum", "paperboat/double-pendulum-cpp"},
-            {"mass-spring", "python"},
-            {"runner", "python"},
-            {"animation", "python"},
-            {"chain", "python"},
-            {"supply", "python"},
-            {"parametric", "python"},
-        };
-        b.domain = "unknown";
-        b.engine = "paperboat";
-        for (const auto& [domain, engine] : known) {
-          if (cmd.find(domain) != std::string::npos) {
-            b.domain = domain;
-            b.engine = engine;
-            break;
-          }
-        }
-
-        result.push_back(std::move(b));
-      }
-    }
   }
 
   std::ranges::sort(result, [](const RunningStation& a, const RunningStation& b) { return a.port < b.port; });
@@ -310,6 +265,7 @@ bool stage_start_record(StartingStation& b, const fs::path& tmp) {
   if (!b.missing.empty()) doc["missing"] = b.missing;
   if (!b.package_path.empty()) doc["package_path"] = b.package_path.string();
   if (!b.package_sha256.empty()) doc["package_sha256"] = b.package_sha256;
+  if (b.port_taken) doc["port_taken"] = true;
   std::ofstream out(tmp);
   if (!out) return false;
   out << doc.dump() << '\n';
@@ -379,6 +335,7 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
         b.missing = doc.value("missing", std::vector<std::string>{});
         b.package_path = doc.value("package_path", "");
         b.package_sha256 = doc.value("package_sha256", "");
+        b.port_taken = doc.value("port_taken", false);
       } catch (...) {
         b.pid = 0;  // unreadable: pruned below
       }
@@ -444,6 +401,7 @@ std::string StationManager::status_json(std::string_view filter) {
     if (!b.error.empty()) one["error"] = b.error;
     if (b.error == kStationWaits) one["waits"] = true;
     if (!b.missing.empty()) one["missing"] = b.missing;
+    if (b.port_taken) one["port_taken"] = true;
     list.push_back(std::move(one));
   }
   const int64_t now_s = now / 1000;

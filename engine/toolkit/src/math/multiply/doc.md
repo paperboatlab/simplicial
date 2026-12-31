@@ -6,6 +6,8 @@ The Matrix multiply block gives the product $A\,B$. Each element of the result i
 
 `a` needs as many columns as `b` has rows, or the run stops with an error. The order counts: $A\,B$ and $B\,A$ are different matrices.
 
+A list goes in as a column, and a product of 1 by 1 is a number wherever a number is asked. So a state feedback $u = -K x$ with a one-row $K$ is `K` on `a`, the list of states on `b`, and the product into a [[gain]] of `-1`.
+
 ## Examples
 
 ### Add up two orders

@@ -1,6 +1,7 @@
 // What the Flow canvas holds, and the model functions that make and mend it: blocks from the
 // catalog, wires between their ports, and keeping both in step with the station and the catalog.
 
+import { newId } from "@paperboatlab/ui";
 import { addEdge, type Connection, type Edge, type Node } from "@xyflow/react";
 import {
   iconValid,
@@ -8,14 +9,15 @@ import {
   refersTo,
   type RotationDeg,
   iconEnd,
-  inForm,
+  type BlockDef as KitBlockDef,
+  inForm as kitInForm,
   signalEnd,
   type PortSides,
   type WireEnd,
   type Point as WirePoint,
 } from "@paperboatlab/ui/canvas";
 import type { GroupNode } from "./groups.ts";
-import { readerOf } from "./replaced.ts";
+import { readerOf, wiredPorts } from "./replaced.ts";
 import type { BlockDef, Connectors, GraphNode, ObjectDef, ParamValue, Station } from "../protocol.ts";
 
 /**
@@ -79,10 +81,20 @@ export const isBlock = (n: FlowNode): n is BlockNode => n.type === "block";
  */
 export type Wire = Edge<{ type: string; points?: WirePoint[] }, "wire">;
 
-export { inForm };
+/** The kit's `inForm`, typed to give back the kind of block it is given: the kit's type says its own, which is wider
+ *  than the station's (a plate is 1 or 2 cells here). */
+export const inForm = kitInForm as <Def extends KitBlockDef>(def: Def, params: Record<string, ParamValue>) => Def;
 
-/** A block's ports as they are now (a magic block's: its form's). */
-export const portsOf = (n: BlockNode) => inForm(n.data.def, n.data.params);
+/** A block's ports as they are now: a magic block's are its form's, and a text setting may give the outputs their
+ *  unit (BlockDef.unit_from). */
+export const portsOf = (n: BlockNode) => {
+  const def = inForm(n.data.def, n.data.params);
+  const from = def.unit_from;
+  if (!from) return def;
+  const given = n.data.params[from];
+  const unit = typeof given === "string" ? given : "";
+  return { ...def, outputs: def.outputs.map((p) => ({ ...p, unit })) };
+};
 
 export const portDef = (def: BlockDef | undefined, port: string | null | undefined, side: "inputs" | "outputs") =>
   def?.[side].find((p) => p.id === port);
@@ -105,6 +117,9 @@ export const portType = (def: BlockDef | undefined, port: string | null | undefi
   portDef(def, port, side)?.type;
 
 export const hasStepPorts = (def: BlockDef) => [...def.inputs, ...def.outputs].some((p) => p.type === "step");
+/** Whether a block is drawn as a plate where it is not unfolded; else it is its card. */
+export const hasPlate = (def: BlockDef, missing?: boolean) =>
+  (!!def.view?.compact || iconValid(def.view?.icon)) && !missing && !hasStepPorts(def);
 
 /** The defaults of a block's params, in the form `params` picks. */
 const defaultsOf = (def: BlockDef, params: Record<string, ParamValue>): Record<string, ParamValue> =>
@@ -217,7 +232,7 @@ export function connect(wires: Wire[], c: Connection, type: string): Wire[] {
 
 /** An id for a new block or group; in a `live` flow one that no other window can take at the same time. */
 export function freeId(type: string, nodes: FlowNode[], live = false): string {
-  if (live) return `${type}-${crypto.randomUUID()}`;
+  if (live) return `${type}-${newId()}`;
   const taken = new Set(nodes.map((n) => n.id));
   let i = 1;
   while (taken.has(`${type}-${i}`)) i++;
@@ -279,10 +294,15 @@ export function missingDef(
 export function resolveBlocks(nodes: FlowNode[], edges: Wire[], blocks: BlockDef[]): FlowNode[] {
   const defs = new Map(blocks.map((b) => [b.type, b]));
   const read = readerOf(blocks);
+  const ends = edges.map((w) => ({
+    from: [w.source, w.sourceHandle ?? ""] as [string, string],
+    to: [w.target, w.targetHandle ?? ""] as [string, string],
+  }));
   let changed = false;
   const out = nodes.map((n): FlowNode => {
     if (!isBlock(n)) return n;
-    const { type, params = {} } = read({ id: n.id, type: n.data.def.type, params: n.data.params });
+    const saved = { id: n.id, type: n.data.def.type, params: n.data.params };
+    const { type, params = {} } = read(saved, wiredPorts(ends, n.id));
     const def = defs.get(type);
     if (def === n.data.def || (!def && n.data.missing)) return n;
     changed = true;

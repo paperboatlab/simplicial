@@ -2,6 +2,7 @@
 // levels, the selection dialog, the canvas tools, the minimap (Navigator) and the empty canvas's hint. The canvas
 // state is the app's (App.tsx: it runs it, counts it and undoes it); this fills `controls` with what the menus do.
 import {
+  arrangeOff,
   EmptyCanvas,
   useCanvasHotkeys,
   CanvasTools,
@@ -10,6 +11,7 @@ import {
   useCanvasWires,
   WireEdge,
 } from "@paperboatlab/ui/canvas";
+import { pageZoom } from "@paperboatlab/ui";
 import {
   Background,
   BackgroundVariant,
@@ -27,6 +29,7 @@ import {
   type OnNodesChange,
 } from "@xyflow/react";
 import {
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -38,7 +41,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import type { BlockDef, Connectors, ParamValue, ToolkitStatus } from "../protocol.ts";
+import type { BlockDef, Connectors, ParamValue, TargetDef, ToolkitStatus } from "../protocol.ts";
 import { FlowPeers, type Room } from "./FlowPeers.tsx";
 import { Block } from "./Block.tsx";
 import { flipBlock, rotateBlock } from "./blockEdits.ts";
@@ -48,7 +51,7 @@ import { ConnectorsContext, GroupActions, Lock, RunStates, Tune, Vars } from "./
 import { useFlowClipboard } from "./flowClipboard.ts";
 import { withBlock } from "./flowGraph.ts";
 import { useFlowGroups } from "./flowGroups.ts";
-import { arrangeFlowNodes, clearWireBends } from "./flowLayout.ts";
+import { arranged, clearWireBends, drawingOf, type Measured } from "./flowLayout.ts";
 import { useFlowLevels } from "./flowLevels.ts";
 import type { SubsystemCard } from "./librarySearch.ts";
 import {
@@ -71,10 +74,13 @@ import type { BlockAct } from "../menus.ts";
 import { SelectionDialog } from "./SelectionDialog.tsx";
 import { isPid } from "./tune.ts";
 import { usePortDirections } from "./usePortDirections.ts";
+import { freePins } from "./pins.ts";
+import { faded, isStandIn, onlySimulated } from "./standIns.ts";
 import { isGhost, newPortType, wireRules } from "./wireRules.ts";
 
 const nodeTypes = { block: Block, frame: GroupBox, boundary: Boundary };
 const edgeTypes = { wire: WireEdge };
+const NONE: ReadonlySet<string> = new Set();
 const NO_CONNECTORS: Connectors = {};
 
 /** What the menus and quick add do on the canvas: the same actions as its keys and the selection dialog. */
@@ -84,14 +90,16 @@ export type FlowControls = {
   paste: () => void;
   canPaste: () => boolean;
   selectAll: () => void;
-  /** Arrange this level and its contents; false when locked or already arranged. */
-  arrange: () => boolean;
+  /** Arrange what this level shows; false when locked or already arranged. */
+  arrange: () => Promise<boolean>;
   /** A new block at a point on the screen (quick add's spot), on the open level. */
   place: (def: BlockDef, at: { x: number; y: number }, params?: Record<string, ParamValue>) => void;
   fit: () => void;
   /** What can be done to the picked blocks, and doing it (Ctrl K). */
   can: Record<BlockAct, boolean>;
   act: (what: BlockAct) => void;
+  /** Deletes a block and its wires, unless the Flow is locked. */
+  remove: (id: string) => void;
 };
 
 type Props = {
@@ -116,6 +124,10 @@ type Props = {
   setLevel: (level: string | null) => void;
   /** Why the flow can't be edited now (a run); "" while it can. */
   lock: string;
+  /** The board the flow runs on. Absent: this computer. */
+  board?: TargetDef;
+  /** The board whose pins the settings list (target.ts pinBoardOf). Absent: none to go by. */
+  pinBoard?: TargetDef;
   controls: MutableRefObject<FlowControls | null>;
   /** Quick add: at a point on the screen (a double-click on empty canvas), else at the cursor (`/`). */
   onQuickAdd: (at?: { x: number; y: number }) => void;
@@ -150,6 +162,8 @@ export function FlowEditor({
   level: wanted,
   setLevel,
   lock,
+  board,
+  pinBoard,
   controls,
   onQuickAdd,
   onMask = () => {},
@@ -183,7 +197,7 @@ export function FlowEditor({
     setEdges,
     live,
   );
-  const { screenToFlowPosition, deleteElements, fitView } = useReactFlow();
+  const { screenToFlowPosition, deleteElements, fitView, getNodes, getNodesBounds } = useReactFlow();
 
   // ---- Fit once the cards have a size (an early fit measures one card and zooms to the cap), and again
   // when the canvas changes size (another view mode, a drawer opened) ----
@@ -219,26 +233,67 @@ export function FlowEditor({
   }, [fitView]);
 
   const store = useStoreApi();
-  const latest = useRef({ nodes, edges, level });
-  latest.current = { nodes, edges, level };
-  // One state update makes the whole recursive arrangement one undo step (#103).
-  const arrange = (): boolean => {
-    if (lock) return false;
-    const current = latest.current;
-    const next = arrangeFlowNodes(current.nodes, current.edges, current.level, (nodeId, handleId, dir) => {
-      const n = store.getState().nodeLookup.get(nodeId);
-      const list = dir === "source" ? n?.internals.handleBounds?.source : n?.internals.handleBounds?.target;
-      const h = list?.find((x) => (x.id ?? null) === (handleId ?? null));
-      return h ? h.y + h.height / 2 : undefined;
-    });
-    if (next === current.nodes) return false;
-    // The blocks moved under the wires: the bends dragged for their old places no longer fit.
-    const nextEdges = clearWireBends(current.edges);
-    latest.current = { ...current, nodes: next, edges: nextEdges };
-    setNodes(next);
-    if (nextEdges !== current.edges) setEdges(nextEdges);
-    window.setTimeout(() => void fitView({ ...fit, duration: 200, maxZoom: 1.2 }), 30);
-    return true;
+  /** Whether all that is drawn shows in the canvas. */
+  const allInView = useCallback(() => {
+    const { width, height, transform } = store.getState();
+    const [left, top, zoom] = transform;
+    const box = getNodesBounds(getNodes().filter((n) => !n.hidden));
+    const [x, y] = [left + box.x * zoom, top + box.y * zoom];
+    return x >= -1 && y >= -1 && x + box.width * zoom <= width + 1 && y + box.height * zoom <= height + 1;
+  }, [store, getNodes, getNodesBounds]);
+  // of an Arrange applied with all of the drawing in view: looked at again once its new places are on the canvas
+  const arrangedInView = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `nodes` is when there is something new to look at
+  useEffect(() => {
+    if (!arrangedInView.current) return;
+    arrangedInView.current = false;
+    // a moment later: a frame whose size changed is measured by then
+    window.setTimeout(() => {
+      if (!allInView()) void fitView({ ...fit, duration: 200, maxZoom: 1.2 });
+    }, 30);
+  }, [nodes, allInView, fitView, fit]);
+  const latest = useRef({ nodes, edges, level, shown, lock });
+  latest.current = { nodes, edges, level, shown, lock };
+  const measured: Measured = (id) => {
+    const n = store.getState().nodeLookup.get(id);
+    const { width, height } = n?.measured ?? {};
+    if (!width || !height) return;
+    const ports = (["source", "target"] as const).flatMap((end) =>
+      (n!.internals.handleBounds?.[end] ?? []).map((h) => ({
+        id: h.id ?? "",
+        dir: end === "source" ? ("out" as const) : ("in" as const),
+        side: h.position,
+        x: h.x + h.width / 2,
+        y: h.y + h.height / 2,
+      })),
+    );
+    return { width, height, ports };
+  };
+  const arranging = useRef(false);
+  // One state update makes the whole arrangement one undo step (#103). The kit works it out off the page's thread, so
+  // the answer goes on the drawing it was asked about or on none: another person of a shared hub may have changed it.
+  const arrange = async (): Promise<boolean> => {
+    if (lock || arranging.current) return false;
+    const drawing = drawingOf(latest.current.shown, measured);
+    arranging.current = true;
+    try {
+      const answer = await arrangeOff(drawing);
+      const now = latest.current;
+      if (!answer || now.lock || JSON.stringify(drawingOf(now.shown, measured)) !== JSON.stringify(drawing))
+        return false;
+      const next = arranged(now.nodes, answer);
+      if (next === now.nodes) return false;
+      // The blocks moved under the wires: the bends dragged for their old places no longer fit.
+      const nextEdges = clearWireBends(now.edges, new Set(now.shown.edges.map((e) => e.id)));
+      latest.current = { ...now, nodes: next, edges: nextEdges };
+      // the view is the user's: fitted only where this pushes a drawing that was all in view out of it
+      arrangedInView.current = allInView();
+      setNodes(next);
+      if (nextEdges !== now.edges) setEdges(nextEdges);
+      return true;
+    } finally {
+      arranging.current = false;
+    }
   };
   // ---- Copy, cut and paste: Ctrl C / X / V on the Flow page, except while typing ----
   const { copied, copySelected, pasteCopied, duplicateSelected } = useFlowClipboard(
@@ -354,7 +409,9 @@ export function FlowEditor({
   const place = (def: BlockDef, screen: { x: number; y: number }, params?: Record<string, ParamValue>) => {
     if (lock) return;
     const at = screenToFlowPosition(screen);
-    setNodes((ns) => withBlock(ns, def, { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 }, level, live, params)[0]);
+    const spot = { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 };
+    // a block for a pin comes on one nothing else has
+    setNodes((ns) => withBlock(ns, def, spot, level, live, { ...freePins(def, ns, pinBoard), ...params })[0]);
   };
   controls.current = {
     copy: () => void copySelected(false),
@@ -375,6 +432,7 @@ export function FlowEditor({
       if (what === "comment" || what === "bypass") toggleComment(what === "comment" ? "out" : "through");
       else if (!lock) group(what === "frame" ? "visual" : "subsystem");
     },
+    remove: (id) => void (lock || deleteElements({ nodes: [{ id }] })),
   };
   useEffect(() => () => void (controls.current = null), [controls]);
 
@@ -394,6 +452,8 @@ export function FlowEditor({
   // ---- The wires: the kit routes and draws them, pulls, branches and moves them; here, what that does to the flow ----
   const commentedOut = useMemo(() => commentedOutIds(nodes), [nodes]);
   const missing = useMemo(() => missingPorts(nodes, edges), [nodes, edges]);
+  // on a board, the blocks that only feed stand-ins are faded: its program has none of them
+  const simulated = useMemo(() => (board ? onlySimulated(nodes, edges) : NONE), [board, nodes, edges]);
   const inserting = hint?.plan.kind === "insert" ? hint.plan.wire.id : null;
   const make = (shownC: Connection) => {
     const c = rules.real(shownC);
@@ -408,7 +468,8 @@ export function FlowEditor({
       bends: w.data?.points,
       look: [
         w.id === inserting && "lit",
-        (commentedOut.has(w.source) || commentedOut.has(w.target)) && "wire-commented",
+        [w.source, w.target].some((n) => commentedOut.has(n) || simulated.has(n)) && "wire-commented",
+        isStandIn(w, defOf) && "wire-stand-in",
         (missing.has(`${w.source}:${w.sourceHandle}`) || missing.has(`${w.target}:${w.targetHandle}`)) &&
           "wire-missing",
       ]
@@ -440,8 +501,37 @@ export function FlowEditor({
     remove: (edge) => void deleteElements({ edges: [{ id: edge.id }] }),
   });
   const box = wrap.current?.getBoundingClientRect();
-  const rel = (x: number, y: number) => ({ x: x - (box?.left ?? 0), y: y - (box?.top ?? 0) });
+  // a point of the window as a place in the canvas's box, which stands in the page's own px (kit theme/scale.ts)
+  const rel = (x: number, y: number) => ({
+    x: (x - (box?.left ?? 0)) / pageZoom(),
+    y: (y - (box?.top ?? 0)) / pageZoom(),
+  });
   const editable = !lock;
+  // React Flow hands these to every block: one that is new at a render draws them all again, at each move of a drag. So
+  // they stay the same from one render to the next, and new overview colours come only with what a run said
+  const enter = useRef(go);
+  enter.current = go;
+  const onNodeDoubleClick = useCallback((_: unknown, n: FlowNode) => {
+    if (isLevel(n as GroupNode)) enter.current(n.id);
+  }, []);
+  // Words, not colours, tell kinds apart in the overview: grey blocks, groups as outlines, the accent for running, red
+  // for failed
+  const overviewFill = useCallback(
+    (n: FlowNode) =>
+      n.type === "frame" && (n.data as GroupData).kind === "visual"
+        ? "transparent"
+        : states.failed.has(n.id)
+          ? "var(--danger)"
+          : states.active.has(n.id)
+            ? "var(--accent)"
+            : "var(--line-strong)",
+    [states],
+  );
+  const overviewStroke = useCallback(
+    (n: FlowNode) =>
+      states.failed.has(n.id) ? "var(--danger)" : states.active.has(n.id) ? "var(--accent)" : "var(--line-strong)",
+    [states],
+  );
 
   return (
     <GroupActions.Provider value={{ ...actions, enter: go, stateOf, mask: onMask, locate: onLocate }}>
@@ -477,7 +567,7 @@ export function FlowEditor({
               onDrop={(e) => !lock && onDrop(e)}
             >
               <ReactFlow
-                nodes={paged(markUses(shown.nodes, nodes, hoverVar))}
+                nodes={faded(paged(markUses(shown.nodes, nodes, hoverVar)), simulated, board?.short ?? "")}
                 edges={shown.edges}
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
@@ -490,7 +580,7 @@ export function FlowEditor({
                 selectionKeyCode={["Control", "Meta"]} // Ctrl-drag on the canvas draws a box…
                 selectionMode={SelectionMode.Partial} // …and picks every block it touches; a plain drag pans
                 panActivationKeyCode={null} // Space belongs to the station (Key blocks)
-                onNodeDoubleClick={(_, n) => isLevel(n as GroupNode) && go(n.id)}
+                onNodeDoubleClick={onNodeDoubleClick}
                 onNodeDragStart={() => setBusy(true)}
                 onNodeDragStop={() => setBusy(false)}
                 onSelectionDragStart={() => setBusy(true)}
@@ -518,23 +608,8 @@ export function FlowEditor({
                     pannable
                     zoomable
                     ariaLabel="Overview of the flow: click or drag to move the view"
-                    // Words, not colours, tell kinds apart: grey blocks, groups as outlines, the accent for running, red for failed.
-                    nodeColor={(n) =>
-                      n.type === "frame" && (n.data as GroupData).kind === "visual"
-                        ? "transparent"
-                        : states.failed.has(n.id)
-                          ? "var(--danger)"
-                          : states.active.has(n.id)
-                            ? "var(--accent)"
-                            : "var(--line-strong)"
-                    }
-                    nodeStrokeColor={(n) =>
-                      states.failed.has(n.id)
-                        ? "var(--danger)"
-                        : states.active.has(n.id)
-                          ? "var(--accent)"
-                          : "var(--line-strong)"
-                    }
+                    nodeColor={overviewFill}
+                    nodeStrokeColor={overviewStroke}
                     nodeStrokeWidth={2}
                     nodeBorderRadius={2}
                     maskColor="color-mix(in srgb, var(--surface-sunken) 55%, transparent)"

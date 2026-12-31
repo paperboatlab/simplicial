@@ -4,6 +4,7 @@
 import { absolute, frameAround, isFrame, ordered, STORY_DEF, toGroups } from "./groups.ts";
 import type { BlockDef, FlowType, Graph, ParamValue } from "../protocol.ts";
 import type { LinkedGroup } from "./pssLinks.ts";
+import { resolveMasks } from "./pss.ts";
 import { readReplaced } from "./replaced.ts";
 import {
   freeId,
@@ -106,6 +107,16 @@ export function toGraph(nodes: FlowNode[], edges: Wire[], flow?: FlowType | null
     edges: edges.map((e) => ({ from: [e.source, e.sourceHandle ?? ""], to: [e.target, e.targetHandle ?? ""] })),
     ...(groups.length > 0 ? { groups } : {}),
   };
+}
+
+/** `nodes` with each block's settings as a run takes them: a name its subsystem defines is what the subsystem gives it
+ *  (pss.ts resolveMasks). For what the page itself reads of a block's settings, as the Board's instruments do. */
+export function filledIn(nodes: FlowNode[]): FlowNode[] {
+  const graph = toGraph(nodes, []);
+  const filled = resolveMasks(graph);
+  if (filled === graph) return nodes;
+  const params = new Map(filled.nodes.map((n) => [n.id, n.params]));
+  return nodes.map((n) => (isBlock(n) ? { ...n, data: { ...n.data, params: params.get(n.id) ?? n.data.params } } : n));
 }
 
 /** `toGraph` and every block's place on the whole canvas, for a project file (a run doesn't need places). */
