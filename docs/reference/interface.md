@@ -4,7 +4,7 @@ help: ["simplicial.page.start#start", "simplicial.panel.pages#pages", "simplicia
 
 # Interface
 
-The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens the section for the panel or the dialog you are in: [Help](#help-f1) says more.
+The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens the section for the panel or the dialog you are in, in a window over your work: [Help](#help-f1) says more.
 
 Much of the window is the same in every Paperboat app. The [Paperboat guide](pb:paperboat/reference/interface) describes those parts in full. Here they are short, with what Simplicial adds.
 
@@ -87,6 +87,8 @@ The machine that the flow works on, in 3D or as a graph of its objects.
 | An object, after a click | Shows its properties. A dot marks a value that the flow has changed; click the dot to take the station's value again. The name of a variable in a property works as on [the card of a block](#the-card-of-a-block) |
 | **Show**, under the properties | Goes to the block of the object on the Flow |
 
+What you change on the Station page can't be undone. {menu}`Edit > Undo` and {kbd}`Ctrl Z` take back changes on the Flow only, and wait until the Flow is in view.
+
 A station can also draw its scene in its own code, without objects. The Graph then says *No station objects: this station draws its scene from code*. When there is no scene either, it says *This station has no objects*. Tasks: [[guides/see-results/watch-the-station|Watch the station]], [[guides/write/edit-station-objects|Change the station's objects]], [[guides/stations/draw-a-cad-part|Draw a CAD part]].
 
 ## Flow
@@ -103,7 +105,7 @@ The canvas with the blocks and wires. Its head has the name of the file, with a 
 | **−**, **+**, fit | Zoom out, zoom in, show the whole flow |
 | The small map | The whole flow in the corner, in Navigator. Drag in it to move the view. The [[reference/settings\|Settings]] can hide it |
 
-The plate above two or more selected things has **Comment**, **Group** and **Delete**: [[guides/write/select-and-arrange|Select and arrange blocks]].
+A plate appears above the blocks and groups that you pick. It has **Comment**, **Group** and **Delete**, and over a single PID also **Tune**, which opens [Tune a PID](#tune-a-pid). [[guides/write/select-and-arrange|Select and arrange blocks]] describes the others.
 
 ### The card of a block
 
@@ -111,7 +113,7 @@ Most blocks are small plates with a picture. A double-click opens the card of th
 
 Two blocks say more on the canvas itself. A [[reference/blocks/board/display|Display]] shows its last value on the plate, or the value of the moment that you replay. A [[reference/blocks/base/comment|Note]] is its text and has no card: double-click it to write.
 
-![The card of a PID with its params, two of them with the name of a variable.](../shots/simplicial-interface-block-card-light.webp)
+![The card of a PID with its params, two of them with the name of a variable, and the keys unfold and tune in its head.](../shots/simplicial-interface-block-card-light.webp)
 
 *The card of a PID. Its `kp` takes the value of a variable (5).*
 
@@ -120,8 +122,9 @@ Two blocks say more on the canvas itself. A [[reference/blocks/board/display|Dis
 | The note (1) | Opens a field for notes. The key is dark when there is one |
 | The kind (2) | What the block is: *source*, *fn* for a function, *monitor*, *step*, *linked* for the block of a station object. It also says *running*, *missing*, *// commented* or *// bypass* |
 | **unfold**, **fold** (3) | Puts the card on the canvas in place of the plate, and back. Blocks that it would cover move aside |
+| **tune** (6) | On a PID: opens [Tune a PID](#tune-a-pid), where you find its gains |
 | A param (4) | Its name, its value and its unit. Type a number, the name of a variable, or a formula. It counts when you press {kbd}`Enter` or click outside the card, and {kbd}`Esc` leaves the value as it was. The same goes for a matrix, and for a text that makes the ports of the block, such as the signs of a [[reference/blocks/math/sum\|Sum]]. Any other text counts with each letter you type |
-| The name of a variable in a param (5) | An outline marks it, and the value of the variable stands beside it. In a number or a matrix, type a value over the name. In a text, a switch or a choice, click the name for two keys: **Show** leads to the variable in the **Variables** card, or to the subsystem whose parameter it is. **Unbind** takes the name out and keeps the value that it has now. It is grey when there is no value that fits |
+| The name of a variable in a param (5) | An outline marks it, and the value of the variable stands beside it. In a number or a matrix, type a value over the name. In a text, a switch or a choice, click the name for two keys: **Show** leads to the variable in the **Variables** card, or to the subsystem whose parameter it is. **Unbind** takes the name out and keeps the value that it has now. Where there is no value to keep, it puts the default of the param |
 
 ## Board
 
@@ -231,17 +234,17 @@ Under **Not installed** stand up to three things that you could get: a block of 
 
 ## Help (F1)
 
-{kbd}`F1` opens this guide in your browser, at the page for the place you are in:
+{kbd}`F1` opens this guide in a window over your work, at the page for the place you are in. The guide comes with Simplicial, so you read it without a connection to the internet.
 
 | Where you are | What opens |
 | --- | --- |
 | A block is selected, or its card is open | The page of the block |
 | A dialog is open, or you last clicked a key or a field in a panel | Its section on this page |
-| Anywhere else | The first page of the guide |
+| Anywhere else | The window as you left it, at first on the first page of the guide. When it is open, it closes |
 
-{menu}`Help > Docs` always opens the first page. **Learn more** on a message opens its entry in [[reference/messages|Messages]].
+{menu}`Help > Docs` opens the window where you left it. **Learn more** on a message opens the message's entry in [[reference/messages|Messages]] there, and so does a page of the guide that you choose in the [search](#search-ctrl-k).
 
-The guide is on the website paperboatlab.org, so you need a connection to the internet to read it. The [search](#search-ctrl-k) finds its pages without one, by their titles, first sentences and headings.
+The window has a **Search** and the **Contents** of the guide. Drag it by its bar, and size it by its edges: it comes back where you left it. {kbd}`Esc` closes it. With a dialog open, it stands beside the dialog where there is room.
 
 ## Block library
 
@@ -283,21 +286,21 @@ Task: [[guides/write/save-a-subsystem|Reuse a subsystem]].
 
 ## Tune a PID
 
-Finds the gains of a [[reference/blocks/continuous/pid|PID]] by how fast and how calm its loop should be. **Tune** opens it, in the bar over the PID you picked and on its card, and so does **Tune a PID** in {kbd}`Ctrl K`. You can move and zoom the canvas while it is open. Nothing changes in the flow until **Apply**.
+Finds the gains of a [[reference/blocks/continuous/pid|PID]] by how fast and how calm its loop should be. **Tune** on the plate over the PID, **tune** on its card and **Tune a PID** in {kbd}`Ctrl K` open it. It lies over the Flow, which you can still move and zoom. Nothing changes in the flow until **Apply**.
 
 | Part | What it does |
 | --- | --- |
 | **Plant** | What the PID drives, read from the blocks in its loop |
 | The two plots | What is measured and what the PID gives, with the gains it has (**now**) and with the new ones (**tuned**): first the target jumps, then a load comes |
-| **PI**, **PID** | Without or with the derivative |
+| **PI**, **PID** | Without or with the derivative. A PID that had no integral part also offers **PD** |
 | **Speed** | How soon the loop gets to its target |
 | **Damping** | How little it goes past the target. More of it also copes better with a plant that isn't quite the one here |
-| **Apply** | Writes the new gains into the PID. A gain that is a variable changes the variable, and the window says so before. {kbd}`Ctrl Z` takes it back |
-| **Measure** | When the plant can't be read, because a block in the loop isn't linear or the loop goes through hardware: the PID moves its output a little up and down during a run, within its limits, and Tune goes on with the plant it finds. When no run goes, it starts one, which ends after that |
+| **Apply** | Writes the new gains into the PID. {kbd}`Ctrl Z` takes it back |
+| **Measure**, **Measure again** | Finds the plant in a run, when the blocks don't tell it: the PID moves its output a little up and down |
 | **Push** | How far the PID moves its output for that |
 | **Stop** | Ends the measuring. The PID goes on with the gains it has |
 
-A PID with its gains on wires (**External gains**) has nothing to apply: the window shows the answer and says where the gains come from.
+Task: [[guides/run/tune-a-pid|Tune a PID]], with what **Apply** does when a gain is a variable or a formula, and what the window says when it can't tune.
 
 ## What a subsystem needs
 
@@ -435,7 +438,9 @@ The dialog makes one file of several, for others to install. Choose the files in
 
 ## Save changes?
 
-This question comes before a changed flow is closed or replaced. **Save** writes it first, **Don't save** drops the changes, and **Cancel** goes back to the flow. Closing the window doesn't ask: see [[guides/organise/open-and-save#get-back-what-you-didn-t-save|Get back what you didn't save]].
+This question comes before a flow with changes is closed or replaced. **Save** writes it first, **Don't save** drops the changes, and **Cancel** goes back to the flow.
+
+If you close Simplicial's window, or quit the Launcher, while the flow has changes that aren't saved, Simplicial asks *Save changes to controller.psf?*, with the same three answers. When the flow can't be written, the window stays open and the question says why. When Simplicial runs in a tab of a browser, the browser shows a warning of its own, which names no file. [[guides/organise/open-and-save#get-back-what-you-didn-t-save|Get back what you didn't save]] says what you still have afterwards.
 
 ## A flow and its station
 

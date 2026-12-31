@@ -73,7 +73,7 @@ A card that you drop near a free port is wired to that port in the same way.
 
 | Problem | Cause and fix |
 | --- | --- |
-| The wire doesn't join the port | The two ports carry different things. Hold the wire over the port and read why, for example *joins a step port to a signal port*. [[concepts/blocks-ports-and-values\|Blocks, ports and values]] says which kinds go together. |
+| The wire doesn't join the port | The two ports carry different things. Let go of the wire on the port, and *Couldn't wire those ports* says why, for example *joins a step port to a signal port*. [[concepts/blocks-ports-and-values\|Blocks, ports and values]] says which kinds go together. |
 | *joins a text port to a signal port* | The wire carries a text, and the input takes a number. Put a [[reference/blocks/base/to_number\|To Number]] between them. A flow with such a wire doesn't run until you do. |
 | *Nothing matches* in the search | Try a shorter word, or look through the Block library. The block may belong to a toolkit that isn't installed: [[guides/run/install-toolkits\|Install a toolkit]]. |
 

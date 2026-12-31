@@ -1,0 +1,65 @@
+# corners 14
+version = 1
+app = "simplicial"
+name = "simplicial-tune-a-pid-measure"
+size = [1440, 900]
+
+[shots]
+query = "?open={folder}/2-pi.psf"
+
+[shots.crop]
+on = { css = "[role=dialog]" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "tune-tank"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 3
+
+[[step]]
+click = { css = ".react-flow__node[data-id='pi']" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { text = "Tune" }
+
+[[step]]
+sleep = 3
+
+[[step]]
+click = { text = "Measure", in = { css = "[role=dialog]" } }
+
+[[step]]
+eval = "new Promise((ok,no)=>{const t=setInterval(()=>{const s=document.querySelector('[role=dialog]').textContent;if(/period 3 of 4/.test(s)){clearInterval(t);ok()}},500);setTimeout(()=>{clearInterval(t);no(new Error(document.querySelector('[role=dialog]').textContent))},150000)})"
+
+[[step]]
+eval = "(()=>{const d=document.querySelector('[role=dialog]');const text=(t)=>{const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){if(n.textContent.trim()===t){const r=document.createRange();r.selectNodeContents(n);return r.getBoundingClientRect()}}throw new Error('no '+t)};const mid=r=>r.top+r.height/2,m=text('measured'),p=text('pi'),a=d.querySelectorAll('[role=dialog] *'),around=text('Around'),stop=[...d.querySelectorAll('button')].find(b=>b.textContent.trim()==='Stop').getBoundingClientRect();const plot=d.querySelector('figcaption').getBoundingClientRect();const pi=[...d.querySelectorAll('figcaption')][1];const w=document.createTreeWalker(pi,NodeFilter.SHOW_TEXT),r=document.createRange();r.selectNodeContents(w.nextNode());const q=r.getBoundingClientRect();[[m.right+22,mid(m)],[q.right+22,mid(q)],[around.left-19,mid(around)],[stop.left-20,mid(stop)]].forEach(([x,y],i)=>{const e=document.createElement('div');e.id='m'+(i+1);e.style.cssText=`position:fixed;pointer-events:none;left:${x-1}px;top:${y-1}px;width:2px;height:2px`;document.body.appendChild(e);const o=e.getBoundingClientRect();e.style.left=(x-1+x-1-o.left)+'px';e.style.top=(y-1+y-1-o.top)+'px';});})()"
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = "#m1" }
+place = "center"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = "#m2" }
+place = "center"
+
+[[mark]]
+kind = "number"
+n = 3
+on = { css = "#m3" }
+place = "center"
+
+[[mark]]
+kind = "number"
+n = 4
+on = { css = "#m4" }
+place = "center"

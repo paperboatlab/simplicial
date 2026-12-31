@@ -1,0 +1,77 @@
+# corners 14
+version = 1
+app = "simplicial"
+name = "simplicial-tune-a-pid-window"
+size = [1440, 900]
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[shots.crop]
+on = { css = "[role=dialog]" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "tune-motor"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 3
+
+[[step]]
+click = { css = ".react-flow__node[data-id='pi']" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { text = "Tune" }
+
+[[step]]
+sleep = 5
+
+[[step]]
+click = { text = "PID", in = { css = "[role=dialog]" } }
+
+[[step]]
+sleep = 1
+
+[[step]]
+eval = "(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;[...document.querySelectorAll('[role=dialog] input[type=range]')].slice(0,2).forEach((e,i)=>{const a=+e.min||0,b=+(e.max||100);set.call(e,a+(b-a)*[0.6,0.85][i]);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));});})()"
+
+[[step]]
+sleep = 3
+
+[[step]]
+eval = "(()=>{const d=document.querySelector('[role=dialog]'),q=s=>d.querySelector(s);const range=e=>{const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect()};const plant=range(q('.tune-plant span')),fc=(()=>{const w=document.createTreeWalker(q('figcaption'),NodeFilter.SHOW_TEXT);let n=w.nextNode();const r=document.createRange();r.selectNodeContents(n);return r.getBoundingClientRect()})(),speed=range([...d.querySelectorAll('label')].find(e=>e.textContent==='Speed')),th=range([...d.querySelectorAll('th')].find(e=>e.textContent==='now')),ap=[...d.querySelectorAll('button')].find(b=>b.textContent.trim()==='Apply').getBoundingClientRect();const mid=r=>r.top+r.height/2;[[plant.right+18,mid(plant)],[fc.right+22,mid(fc)],[speed.right+18,mid(speed)],[th.left-24,mid(th)],[ap.left-18,mid(ap)]].forEach(([x,y],i)=>{const m=document.createElement('div');m.id='m'+(i+1);m.style.cssText=`position:fixed;pointer-events:none;left:${x-1}px;top:${y-1}px;width:2px;height:2px`;document.body.appendChild(m);const o=m.getBoundingClientRect();m.style.left=(x-1+x-1-o.left)+'px';m.style.top=(y-1+y-1-o.top)+'px';});})()"
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = "#m1" }
+place = "center"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = "#m2" }
+place = "center"
+
+[[mark]]
+kind = "number"
+n = 3
+on = { css = "#m3" }
+place = "center"
+
+[[mark]]
+kind = "number"
+n = 4
+on = { css = "#m4" }
+place = "center"
+
+[[mark]]
+kind = "number"
+n = 5
+on = { css = "#m5" }
+place = "center"

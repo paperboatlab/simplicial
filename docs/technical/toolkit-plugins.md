@@ -111,6 +111,10 @@ To publish it, attach the file to a release and name it in the [package index](p
 > [!note]
 > **Add toolkits** in the Toolkits window always compiles a toolkit, also when its release has a WebAssembly plugin.
 
+## Write a file from a block
+
+A block that writes a file asks the station where it may, right before it writes and with the final name: `paperboat::toolkit::output_file(file)` in `paperboat/toolkit/output.hpp` gives the name back, or throws what to do. A station that isn't shared may write anywhere. The station of a shared hub may write only where the people of the hub may save, and elsewhere the run fails at that block.
+
 ## What a WebAssembly plugin can hold
 
 A WebAssembly plugin runs apart from the station, and each call to a block crosses over with its values. This sets some limits:

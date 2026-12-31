@@ -13,7 +13,7 @@ Its card begins with the **type** of the value. The field **value** below it, an
 | **text** | `Level:` | The text |
 | **boolean** | on | 1 for on, 0 for off |
 
-Type the rows of a matrix with `;` between them, and the numbers of a row with spaces: `1 2; 3 4` has the rows 1 2 and 3 4. Commas, new lines and brackets work too. The card shows the cells below, where you can change each of them. Every row needs the same number of columns, or the run stops before it starts. A single column, such as `2; 1`, is how a list of numbers goes into a matrix block.
+Type the rows of a matrix with `;` between them, and the numbers of a row with spaces: `1 2; 3 4` has the rows 1 2 and 3 4. Commas, new lines and brackets work too. The card shows the cells below, where you can change each of them. Every row needs the same number of columns. The card says under the field which row is too short, for example *row 2 has 1 column, expected 2*, and the run stops before it starts. A single column, such as `2; 1`, is how a list of numbers goes into a matrix block.
 
 A wire joins an output only to an input that can take its value. A matrix goes into [[multiply]] and the other matrix blocks, a text into the [[reference/blocks/string/index|text blocks]], and all four types go into a [[display]]. To calculate with a text such as `12.5`, put a [[to_number]] between them.
 

@@ -19,7 +19,11 @@ A tutorial builds one thing from start to end, and its picture shows the result.
 
 ## Examples
 
-Ten stations come with Paperboat, from a room with a heater to a train's pantograph. Press {kbd}`Ctrl K`, type the name of one and press {kbd}`Enter` to open it, then {kbd}`Ctrl R` to run it. An example is read-only. Its **Copy to a folder…** key makes a copy you can change. [[guides/write/open-an-example|Open an example]] says more.
+Fifteen examples come with Paperboat. Press {kbd}`Ctrl K`, type the name of one and press {kbd}`Enter` to open it, then {kbd}`Ctrl R` to run it. An example is read-only. Its **Copy to a folder…** key makes a copy you can change. [[guides/write/open-an-example|Open an example]] says more.
+
+### Stations
+
+Ten bring a station of their own, from a room with a heater to a train's pantograph.
 
 | ![A living room in 3D with a glowing heater, beside a flow of six blocks.](../shots/simplicial-examples-smart-thermostat-light.webp) | ![A cart with a leaning pole on a rail, in 3D.](../shots/simplicial-examples-cart-pole-light.webp) | ![A small island with palm trees in the sea.](../shots/simplicial-examples-low-poly-island-light.webp) |
 | --- | --- | --- |
@@ -36,6 +40,20 @@ Ten stations come with Paperboat, from a room with a heater to a train's pantogr
 | A controller holds a train's pantograph against its wire with an even force. Recorded signals played back. | | |
 
 The examples in C++ are 02, 08, 09 and 10; the others are in Python. A C++ example is built on your computer when you first start it.
+
+### Control examples
+
+Five examples each show a method of control. They need the toolkit `control`, which `paperboat package install control` installs: [[guides/run/install-toolkits|Install a toolkit]]. Each has a `README.md` with its numbers and something to try, which comes with your copy. Four are flows on the built-in blocks and the toolkit, and the pendulum brings a station of its own.
+
+A control example opens on its first flow. Numbers 02 to 05 have a second one, which you open from the list of files, {kbd}`Ctrl Shift E`.
+
+| ![A plot of a motor's speed that reaches 1 with a small overshoot and dips when the load comes.](../shots/simplicial-examples-motor-speed-light.webp) | ![A plot of a motor's position that reaches its target without overshoot and hardly moves when the load comes.](../shots/simplicial-examples-motor-position-light.webp) | ![A plot of a tank's level that goes up and down between 0.9 and 1.1 m.](../shots/simplicial-examples-tank-level-light.webp) |
+| --- | --- | --- |
+| **Control 01 Motor Speed** | **Control 02 Motor Position** | **Control 03 Tank Level** |
+| A PI holds the speed of a DC motor, with the gains that [[guides/run/tune-a-pid\|Tune]] finds. A Lead-lag feeds the load forward. | The position of the same motor, under one PID and then under two loops, one inside the other. | A tank's level held by a valve that is only open or shut, and then by a PI. |
+| ![A plot of a temperature that swings widely around its set point.](../shots/simplicial-examples-heater-dead-time-light.webp) | ![A cart on a rail with a pendulum standing on it, in 3D.](../shots/simplicial-examples-pendulum-light.webp) |  |
+| **Control 04 Heater with a Dead Time** | **Control 05 Pendulum on a Cart** | |
+| A sensor far down a pipe: a PI alone never settles, and a Smith predictor does. | A pendulum held upright by state feedback, designed in [Julix](pb:julix/index), and then with a Kalman filter. |  |
 
 ## Related information
 

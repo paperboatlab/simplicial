@@ -66,7 +66,7 @@ In a [[guides/share/work-in-a-shared-hub|shared hub]] you may delete a flow that
 
 Changes that they make meanwhile wait in their window, and go into the file when it is back.
 
-A guest can delete files only if the host lets guests change files. The packages of the hub stay the host's: a guest can't delete them.
+A guest can delete files only if the host lets them change files. Some things stay the host's, and a guest can't delete them: the packages of the hub, a hub that lies inside it, and a folder that holds one.
 
 ## Give several files away
 
@@ -85,7 +85,7 @@ When you move a station, its flows still find it by name, and offer to remember 
 | The file isn't in the trash | It was deleted in a file manager or a terminal, or the time in the table above is over. In a hub, [an earlier version](pb:paperboat/guides/hubs/history) can still bring it back. |
 | *This file is no longer there* above a flow | Another program has deleted or moved the file without the trash. **Save as…** keeps what is in the window. |
 | **Move to trash** is grey | The files belong to an example. [[guides/write/open-an-example\|Copy the example]] to a folder first. |
-| *Can't move fill.psf to the trash* | The notification says why, for example that the file is reached through a link, or belongs to a package of the host. |
+| *Can't move fill.psf to the trash* | The notification says why, for example that the file is reached through a link, or belongs to a package of the host or to a hub inside the shared one. |
 
 ## See also
 

@@ -12,6 +12,7 @@ Most names say it. These need a few words more:
 | Command | What it does |
 | --- | --- |
 | **Place a subsystem file…** | Puts a [[guides/write/save-a-subsystem\|subsystem]] from a `.pss` file on the canvas |
+| **Undo**, **Redo** | Take back a change on the Flow, and make it again. They are grey while the Flow isn't in view |
 | **Comment out** | Leaves the selected blocks out of the run. The same command brings them back |
 | **Bypass** | Leaves them out as well, and lets the signal pass as if they were not there |
 | **Subsystem**, **Frame** | Puts the selected blocks into one block, or draws a frame with a title round them: [[guides/write/group-blocks\|Group blocks]] |
@@ -49,7 +50,7 @@ These commands are in Simplicial's menus too, and they do the same in every app.
 | **View › Screenshot the window to the clipboard** | | Copies a picture of the window |
 | **View › Retake the last screenshot** | | Takes it again, with your marks |
 | **Help › Search…** | {kbd}`Ctrl K` | Opens the search |
-| **Help › Docs** | {kbd}`F1` | Opens the first page of this guide. The key goes to the page for the place you are in: [[reference/interface#help-f1\|Help]] |
+| **Help › Docs** | {kbd}`F1` | Opens this guide in a window over your work. The key goes to the page for the place you are in: [[reference/interface#help-f1\|Help]] |
 
 ## Only in the search
 

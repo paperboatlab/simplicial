@@ -80,7 +80,7 @@ Each entry of `nodes` is a block:
 | `comment` | Its note |
 | `unfolded` | `true` for a block that is shown as a card |
 
-A param is a number, `true` or `false`, or text. In place of a value it can have one of these:
+A param is a number, `true` or `false`, or text. One that the block doesn't have as a setting, such as `solver` on an Integrator, is left out when the flow is saved: [[guides/run/change-run-settings#flows-and-stations-that-choose-a-solver|Flows and stations that choose a solver]]. In place of a value a param can have one of these:
 
 | Form | What the param takes |
 | --- | --- |
@@ -100,7 +100,7 @@ Each entry of `edges` is a wire. `from` is an output and `to` an input, each wri
 ]
 ```
 
-A variable has the same entries as [[reference/station-files#variables-variables|one of a station]]. Here its `type` has to be there.
+A variable has the same entries as [[reference/station-files#variables-variables|one of a station]]. Here its `type` has to be there. A `text` variable that holds a matrix, such as `"[1, 0; 0, 1]"`, and that only matrix settings read, opens as a `matrix` variable, and the next save writes it as one.
 
 ### Groups
 
