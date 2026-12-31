@@ -26,6 +26,7 @@ import {
   waitFor,
   waitForServer,
   waitForStation,
+  removeTemp,
 } from "./harness.ts";
 
 /** paperboatd: $PAPERBOATD, else on PATH; "" when it isn't installed. */
@@ -119,7 +120,7 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
       await waitFor("our paperboatd's socket", () => fs.existsSync(path.join(run, "control.sock")), 20_000);
     } catch (e) {
       daemon.kill("SIGKILL");
-      fs.rmSync(run, { recursive: true, force: true });
+      removeTemp(run);
       throw e;
     }
   }
@@ -177,8 +178,8 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
         .then((d) => d.ask("shutdown").finally(() => d.close()))
         .catch(() => {});
     }
-    fs.rmSync(run, { recursive: true, force: true });
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTemp(run);
+    removeTemp(tmp);
   };
   let page;
   try {
@@ -345,8 +346,8 @@ test("each window opens on a scratchpad of its own, without asking, which ends w
       const daemon = await control(own);
       await daemon.ask("shutdown").finally(() => daemon.close());
     });
-    fs.rmSync(records, { recursive: true, force: true });
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTemp(records);
+    removeTemp(tmp);
   }
 });
 
@@ -376,7 +377,7 @@ test("a window waiting for the station it started doesn't take another Simplicia
   } finally {
     await stopAll(stations);
     await stop();
-    fs.rmSync(theirs, { recursive: true, force: true });
+    removeTemp(theirs);
   }
 });
 
