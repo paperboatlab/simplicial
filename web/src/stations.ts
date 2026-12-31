@@ -158,9 +158,6 @@ export function probe(url: string, ms = 4000): Promise<Found | undefined> {
   });
 }
 
-/** The port Simplicial starts its scratchpad on (simplicial_engine.cpp's start_scratchpad): taken, it starts none. */
-export const SCRATCHPAD_PORT = 51301;
-
 /** The port of a station's address on this machine; 0 for one elsewhere. */
 const localPort = (url = "") => Number(/^ws:\/\/(?:localhost|127\.0\.0\.1):(\d+)$/.exec(url)?.[1] ?? 0);
 
@@ -197,12 +194,6 @@ export function withOwnVersion(f: Found, running: readonly Running[] | null): Fo
   const port = localPort(f.url);
   const own = port ? running?.find((r) => r.port === port)?.version : undefined;
   return own ? { ...station, version: own } : station;
-}
-
-/** Whether another Simplicial's scratchpad is on the scratchpad's port. */
-export async function scratchpadTaken(): Promise<boolean> {
-  const f = await probe(`ws://localhost:${SCRATCHPAD_PORT}`);
-  return !!f && othersScratchpad(f, await runningStations());
 }
 
 /** Open the page on another station. A deliberate switch clears any previous flow or package start intent. */

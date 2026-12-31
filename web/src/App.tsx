@@ -140,9 +140,8 @@ import {
   remember,
   sameRunningStation,
   connectedSharedScratchpad,
-  SCRATCHPAD_PORT,
-  scratchpadTaken,
   stationPortOf,
+  stationUrl,
   type Found,
 } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
@@ -282,7 +281,6 @@ import {
   hostStationNotice,
   notThisNotice,
   openStationNotice,
-  otherScratchpadNotice,
   otherStationNotice,
   startedOtherNotice,
 } from "./flowNotices.ts";
@@ -310,6 +308,7 @@ const address = fromSearch(location.search);
  *  page server names it as it names a file, with a slash at its end (`?open=:<folder>/`). */
 const INSIDE = address.open && !address.open.hub && address.open.path.endsWith("/") ? address.open.path : "";
 const requested = INSIDE ? { ...address, open: undefined } : address;
+/** The port of this window's own scratchpad: its page server's, or its hub's (data-station, page_server.cpp). */
 const stationPort = document.documentElement.dataset.station;
 const OPENING = GUEST
   ? {
@@ -330,8 +329,12 @@ const WHY = WAITS ? whyFor(sessionStorage, OPENING.open!) : { changed: [] };
 const RUN_AFTER = !WITHOUT && takeRun(sessionStorage, OPENING.open);
 /** The window's address names no station, flow or start: `paperboat app open` and `example open`'s. */
 const BARE = !OPENING.station && !OPENING.open && !OPENING.start && !WITHOUT;
-/** The station: ?station=ws://host:port, else the page's own host (the engine serves the page and the socket on one port). */
-const URL_ = WITHOUT ? "" : (OPENING.station ?? (location.host ? `ws://${location.host}` : "ws://localhost:51301"));
+/** The station: ?station=ws://host:port, else the window's own scratchpad, else the page's own host (a station that
+ *  serves the page itself). */
+const URL_ = WITHOUT
+  ? ""
+  : (OPENING.station ??
+    (stationPort ? stationUrl(Number(stationPort)) : location.host ? `ws://${location.host}` : "ws://localhost:51301"));
 const PORT = stationPortOf(URL_);
 /** This window's station was started for it: no other on its port is taken. */
 const OURS = OPENING.start ? () => ownStation(URL_) : undefined;
@@ -1254,10 +1257,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (dropped()) return;
     if (!mine) {
       if (!f || !("found" in f)) {
-        const taken = made.name === "scratchpad" && (await scratchpadTaken());
-        if (dropped()) return;
-        if (taken)
-          return project.tell(otherScratchpadNotice(name, SCRATCHPAD_PORT, () => without(at, () => drop(asked))));
         if (unpackaged)
           return project.tell(hostStationNotice(made, unpackaged.command, () => without(at, () => drop(asked))));
         return cantFind(doc, at, f, asked);
