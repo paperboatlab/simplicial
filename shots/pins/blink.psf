@@ -1,0 +1,26 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "note", "type": "comment", "pos": [0, -140], "commented": true, "comment_mode": "out", "params": { "text": "Plug in the Uno and press Run: its light L blinks. Move the slider on the Board to change how fast. No Uno? Set Runs on to This computer and watch the lamp there." } },
+      { "id": "speed", "type": "slider", "pos": [0, 80], "params": { "from": 0.5, "to": 5, "step": "0.5", "initial": 1, "unit": "Hz" } },
+      { "id": "rate", "type": "gauge", "pos": [220, -20], "params": { "from": 0, "to": 5 } },
+      { "id": "turns", "type": "integrator", "pos": [220, 80] },
+      { "id": "full", "type": "threshold", "pos": [220, 220], "ports": { "right": ["u"], "left": ["y"] }, "params": { "level": 1 } },
+      { "id": "half", "type": "threshold", "pos": [400, 80], "params": { "level": 0.5 } },
+      { "id": "led", "type": "digital_out", "pos": [560, 80], "params": { "pin": "D13" } },
+      { "id": "light", "type": "lamp", "pos": [560, -20] }
+    ],
+    "edges": [
+      { "from": ["speed", "y"], "to": ["rate", "in"] },
+      { "from": ["speed", "y"], "to": ["turns", "u"] },
+      { "from": ["turns", "y"], "to": ["full", "u"] },
+      { "from": ["full", "y"], "to": ["turns", "reset"] },
+      { "from": ["turns", "y"], "to": ["half", "u"] },
+      { "from": ["half", "y"], "to": ["led", "u"] },
+      { "from": ["half", "y"], "to": ["light", "in"] }
+    ]
+  },
+  "run": { "on": "arduino/uno-r3", "duration": 0, "dt": 0.01, "speed": 1 }
+}
