@@ -34,13 +34,13 @@ A param inside can compute with these names. In the example the PID's lower limi
 
 ## Save it as a file
 
-At the foot of the same dialog, type a name, `speed-controller.pss`, and press **Save as .pss**. The file is written beside the flow, so save the flow first.
+At the foot of the same dialog, type a name, `speed-controller.pss`, and press **Save as .pss** at the top of the dialog. The file is written beside the flow, so save the flow first.
 
 From now on the subsystem on the canvas is *linked* to this file. You can look inside, but not change it there. Its values stay your own.
 
 ## Place it in a flow
 
-Choose {menu}`Edit > Place a subsystem file…` and pick the file. The block appears with its default values. Wire it, and set the values this copy needs.
+Choose {menu}`Edit > Place a subsystem file…` and pick the file. Or press **Add block**: the files of the hub or folder you work in stand under **Subsystems**, and the search finds them. The block appears with its default values. Wire it, and set the values this copy needs.
 
 The right motor in the picture is weaker. With a gain of 0.16 instead of 0.12, it reaches 100 rad/s in the same time as the left one.
 
@@ -56,7 +56,7 @@ Flows that link to the file have the new version the next time you open them. An
 
 ## Share it
 
-To use a subsystem in other hubs, or to give it to others, put its file in a package: [[guides/share/make-a-package|Make a package]]. The subsystems of installed packages stand on the shelf *Subsystems* of the Block library. Placed from there, a subsystem is a copy, and a later version of the package doesn't change it.
+To use a subsystem in other hubs, or to give it to others, put its file in a package: [[guides/share/make-a-package|Make a package]]. The subsystems of installed packages stand in the Block library under **Subsystems**, on a shelf with the package's name. Placed from there, a subsystem is a copy, and a later version of the package doesn't change it.
 
 ## Troubleshooting
 

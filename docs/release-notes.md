@@ -6,6 +6,14 @@ Every version of Simplicial has a page on GitHub that says what is new and what 
 
 A toolkit such as `control` has versions of its own. `paperboat toolkit list` prints the ones you have, and [[guides/run/install-toolkits|Install a toolkit]] shows how to update them.
 
+## What is gone in 0.19.0
+
+These things aren't there any more. If a flow or a station of yours uses one of them, this is what to do:
+
+| Gone | What to do |
+| --- | --- |
+| A pin block joined to a station's port because the port is called like its pin, such as `D9` | The pins are on the station's block now: [[guides/run/try-against-a-model#move-a-flow-with-pin-blocks-to-the-station\|wire the flow to them]] and delete the pin block. A station whose ports don't say which pins they are has none there, and a pin block on such a port is refused |
+
 ## What is gone in 0.16.0
 
 These things aren't there any more. If a flow, a station or a script of yours uses one of them, this is what to do:

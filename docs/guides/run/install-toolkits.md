@@ -100,6 +100,7 @@ Whoever opens your flow needs its toolkits too. With a hub open, a toolkit that 
 | Problem | Cause and fix |
 | --- | --- |
 | *CMake or a compiler is missing* | Run the command that stands in the message, then `paperboat package doctor --fix`. |
+| *… was not installed: it needs Simplicial … or newer* | The toolkit is made for a newer Simplicial. Run `paperboat app update simplicial`, and install the toolkit again. |
 | The blocks of a toolkit are missing after an update of Simplicial, and the log says *built for paperboat …; rebuild it* | An update builds the installed toolkits again. This one still has the build for the version before. Update the toolkit, for example with `paperboat package update control`, and let the station start again. |
 | The new blocks aren't in the search, or are greyed there | The station hasn't started again yet. The row says when the blocks come. Where it says that they load at the next start, choose {menu}`Run > Restart station`. |
 | *This station needs it: it can't be removed* | The code of the open station uses the toolkit. |
