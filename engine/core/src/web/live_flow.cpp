@@ -10,8 +10,10 @@
 #include <cstdlib>
 #include <deque>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -1043,10 +1045,32 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
 
 namespace {
 
+// A stamp of the names in the hub, as its Files lists them: another once a file or folder came or went, the same after a
+// save (a program's .tmp on its way is none). Every window asks every second, so the hub is looked at once for them all,
+// and less often the longer a look takes.
+std::uint32_t names_stamp(const fs::path& root) {
+  static std::mutex mutex;
+  static std::map<fs::path, std::pair<Clock::time_point, std::uint32_t>> looks;  // by hub: good until, and the stamp
+  const std::lock_guard lock(mutex);
+  auto& [until, stamp] = looks[root];
+  if (const auto began = Clock::now(); began >= until) {
+    std::string names;
+    for (const auto& entry : hubs::files(root)) {
+      const std::string path = entry["path"];
+      if (!path.ends_with(".tmp")) names += path + (entry["kind"] == "folder" ? "/\n" : "\n");
+    }
+    stamp = static_cast<std::uint32_t>(std::hash<std::string>{}(names));
+    const auto now = Clock::now();
+    until = now + std::max<Clock::duration>(std::chrono::milliseconds(500), 20 * (now - began));
+  }
+  return stamp;
+}
+
 // The windows of a hub as this server has them: who has what open, and where the file a window had open went.
 ix::HttpResponsePtr presence_here(const Ask& a, const json& request, const std::string& hub, const fs::path& root) {
   const auto window = request.value("window", "");
   const auto action = request.value("action", "heartbeat");
+  const auto files = names_stamp(root);  // before the locks: a look takes a while in a big hub
   std::scoped_lock lock(file_writer, workspace_lock);
   if (!has_open(hub, root)) return reply(403);
   expire();
@@ -1125,7 +1149,8 @@ ix::HttpResponsePtr presence_here(const Ask& a, const json& request, const std::
     }
   }
   json out = {{"self", {{"actor", who.actor}, {"name", who.name}, {"color", who.color}}},
-              {"participants", std::move(participants)}};
+              {"participants", std::move(participants)},
+              {"files", files}};
   if (!away.is_null()) out["away"] = std::move(away);
   return reply(200, out);
 }

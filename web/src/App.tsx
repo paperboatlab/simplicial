@@ -765,6 +765,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     away,
     shared: atShare,
     setShared: setAtShare,
+    files: hubNames,
   } = useHubPresence({
     hub,
     flow: hub && file?.hub === hub ? file.path : null,
@@ -2094,6 +2095,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   } = useHubFiles({
     sharedView,
     people: sharedView?.files ?? filePeople,
+    names: hubNames,
     ws,
     recent,
     shared,

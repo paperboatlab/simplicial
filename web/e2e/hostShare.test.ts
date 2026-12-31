@@ -1030,6 +1030,22 @@ test("a share that ends right after a rename the window hasn't heard of leaves i
   assert.equal(fs.existsSync(path.join(w.root, "flow.psf")), false, "no file came back under the old name");
 });
 
+test("a guest's Files lists what another program writes in the hub, and drops what goes, with nobody touching it", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  await w.share();
+  const ada = await w.guest("Ada");
+  await ada.locator(".ws-well").click();
+  const row = (name: string) => ada.locator(".hub-fly .file-row").filter({ hasText: name });
+  await row("flow.psf").waitFor();
+  fs.writeFileSync(path.join(w.root, "run.csv"), "0\n");
+  await row("run.csv").waitFor();
+  fs.rmSync(path.join(w.root, "run.csv"));
+  await row("run.csv").waitFor({ state: "detached" });
+});
+
 test("a guest's block library has the hub's subsystems, and places one as a link", {
   skip,
   timeout: 120_000,
