@@ -185,7 +185,10 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
       fs.readFileSync(copied, "utf8").trim(),
       `example copy simplicial/09-modular-synth-cpp --to ${mine} --open --json`,
     );
-    await until("the done toast", `/Copied to \\S*my work\\/09-modular-synth-cpp/.test(document.body.innerText)`);
+    await until(
+      "the done toast",
+      `/to \\S*my work\\/09-modular-synth-cpp, opening in a new window/.test(document.body.innerText)`,
+    );
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();
@@ -456,7 +459,7 @@ test("a window on a server `example open` started (PAPERBOAT_EXAMPLE) has the ba
     await click(".ws-ask .key", "Open");
     await waitFor("the CLI asked to copy the example", () => noted(copied), 8000);
     assert.equal(fs.readFileSync(copied, "utf8").trim(), `example copy simplicial/00-loop --to ${mine} --open --json`);
-    await until("the copy's note", `document.body.innerText.includes("Copied to")`);
+    await until("the copy's note", `document.body.innerText.includes("opening in a new window")`);
     assert.deepEqual(snapshot(root), before);
     assert.deepEqual(page.errors, []);
   } finally {

@@ -2,11 +2,18 @@
 // question is the workflow's (state/workflow.ts, `unsaved`): what is closing, and what follows an answer.
 import { HelpScope } from "@paperboatlab/ui";
 import { Unsaved, useUnsavedFiles } from "@paperboatlab/ui/workspace";
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MutableRefObject } from "react";
 import { HELP } from "./docs.ts";
 import type { MessageId, Values } from "./messages.ts";
+import { lastWindow } from "./serverWindow.ts";
 import { useWorkflow } from "./state/page.tsx";
 import { settleUnsaved } from "./state/workflow.ts";
+
+// window.js runs separately from main.js, so its window-count updates arrive through this event.
+const onWindows = (fn: () => void) => {
+  addEventListener("paperboatwindows", fn);
+  return () => removeEventListener("paperboatwindows", fn);
+};
 
 /** `guard(then, closing, asked)`: `then` at once when the work is saved (`dirty` false), else after the question's
  *  Save or Don't save; `closing`: what goes with it (the folder, the hub). Don't save changes nothing by itself: the flow
@@ -31,8 +38,9 @@ export function useGuard(dirty: boolean, work: string) {
 }
 
 /** The question as the window closes (the kit's useUnsavedFiles): the Launcher's, naming the flow's file `name` with
- *  Save, Don't save and Cancel, and a browser tab's own "Leave site?". `unsaved`: the flow has changes; `work`:
- *  useGuard's; `save`: Save, as the question's (a new flow's asks where, and the window waits).
+ *  Save, Don't save and Cancel, and a browser tab's own "Leave site?", plus whether closing the last window would stop
+ *  what is running. `unsaved`: the flow has changes; `work`: useGuard's; `save`: Save, as the question's (a new flow's
+ *  asks where, and the window waits); `running`: a run or board task is in progress.
  *  `gone()`: the flow is being replaced or left, as answered: it isn't unsaved any more, and the page's own reload that
  *  follows isn't asked about. `going()`: the window may leave for another app: only the browser isn't to ask, as the
  *  flow is still unsaved where the window stays. */
@@ -41,7 +49,9 @@ export function useCloseAsk(
   name: string,
   work: MutableRefObject<string>,
   save: () => Promise<unknown>,
+  running = false,
 ) {
+  useSyncExternalStore(onWindows, lastWindow, lastWindow);
   const [left, setLeft] = useState<string>();
   const leaving = useRef<string>(undefined);
   useEffect(() => {
@@ -56,7 +66,7 @@ export function useCloseAsk(
     addEventListener("beforeunload", first, true);
     return () => removeEventListener("beforeunload", first, true);
   }, [work]);
-  useUnsavedFiles(unsaved && left !== work.current ? [name] : [], save);
+  useUnsavedFiles(unsaved && left !== work.current ? [name] : [], save, running);
   const going = () => {
     leaving.current = work.current;
   };
