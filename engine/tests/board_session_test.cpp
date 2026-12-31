@@ -967,6 +967,40 @@ TEST_CASE("An emulator that ends by itself ends the run, and its words are in th
   CHECK(std::ranges::find(rig.console, "rover-emu: no such chip") != rig.console.end());
 }
 
+TEST_CASE("A run on an emulated board with nothing behind its pins says once which blocks read 0") {
+  EmulatedRig rig;
+  const auto notes = [&](core::BoardJob job) {
+    {
+      std::lock_guard lock(rig.mutex);
+      rig.said.clear();
+    }
+    job.settings.emulated = true;
+    rig.session->start(std::move(job));
+    const json last = rig.done();
+    INFO(last.dump());
+    CHECK_FALSE(last.contains("refused"));
+    std::vector<json> out;
+    for (const json& m : rig.all("log"))
+      if (m["level"] == "warn") out.push_back(m);
+    return out;
+  };
+  // a station with no ports for the flow's pins: the encoder reads two pins and is named once
+  core::BoardJob alone = rig.job(core::BoardJob::Kind::run, rig_flow());
+  alone.spec = &rig_station();  // its blocks, with none of the objects on it
+  const std::vector<json> said = notes(alone);
+  REQUIRE(said.size() == 1);
+  const std::string text = said[0]["text"];
+  CHECK_THAT(text, Catch::Matchers::ContainsSubstring(": nothing is behind the emulated Mk2's pins, so they read 0"));
+  CHECK_THAT(text, Catch::Matchers::ContainsSubstring("shaft"));
+  CHECK_THAT(text, Catch::Matchers::ContainsSubstring("dial"));
+  CHECK(text.find("shaft") == text.rfind("shaft"));
+  CHECK_THAT(text, !Catch::Matchers::ContainsSubstring("pwm"));  // it writes its pin
+  CHECK((said[0]["node"] == "shaft" || said[0]["node"] == "dial"));
+
+  CHECK(notes(rig.job(core::BoardJob::Kind::run)).empty());  // a flow that reads no pin
+  CHECK(notes(rig.model_job()).empty());  // a model is behind them
+}
+
 TEST_CASE("What an emulated board can't do is refused in one sentence") {
   EmulatedRig rig;
   const auto refusal = [&](core::BoardJob job) {

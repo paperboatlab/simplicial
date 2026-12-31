@@ -6,7 +6,7 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { chromium, type Page } from "playwright-core";
 import { ON_BOARD, TO_BOARD } from "../src/locks.ts";
-import type { ClientMsg, StationFlow } from "../src/protocol.ts";
+import type { ClientMsg, StationFlow, TargetDef } from "../src/protocol.ts";
 import { PLUGGED, standInBoard, ROVER } from "./boardStation.ts";
 import {
   browser,
@@ -42,9 +42,9 @@ const width = (p: Page) =>
     return e.getBoundingClientRect().width;
   });
 
-async function opened(t: TestContext, seed = onBoard) {
+async function opened(t: TestContext, seed = onBoard, targets?: TargetDef[]) {
   const w = await windows(t, seed);
-  const board = await standInBoard(w.a, w.station);
+  const board = await standInBoard(w.a, w.station, targets);
   await w.a.goto(w.url);
   await taken(w.a);
   return { ...w, board };
@@ -139,6 +139,26 @@ test("Run, Upload and End it on a board, the well saying how it stands, at one w
   assert.ok((await key(a, "Run").isDisabled()) && (await key(a, "Upload").isDisabled()));
   assert.equal(await key(a, "Run").getAttribute("title"), "Run: No Mk2 is plugged in");
   await same("not plugged in");
+  assert.deepEqual(errors, []);
+});
+
+test("with no board plugged in, a greyed Run offers the board's emulator", {
+  skip: missing,
+  timeout: 90_000,
+}, async (t) => {
+  const { a, board, errors } = await opened(t, onBoard, [{ ...ROVER, emulator: true }]);
+  await controls(a);
+  await says(a).getByText("Ready").waitFor();
+  const cable = "No Mk2 is plugged in; check the cable, many only charge";
+  board.now({ plugged: false, ports: [], refused: { why: "unplugged", text: cable } });
+  await says(a).getByText("Not plugged in").waitFor();
+  assert.ok(await key(a, "Run").isDisabled());
+  assert.equal(
+    await key(a, "Run").getAttribute("title"),
+    "Run: Plug in the Mk2, or choose Emulated Mk2 in Run settings",
+  );
+  // an emulator keeps no program: Upload says what it did
+  assert.equal(await key(a, "Upload").getAttribute("title"), `Upload: ${cable}`);
   assert.deepEqual(errors, []);
 });
 
