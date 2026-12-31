@@ -342,22 +342,20 @@ const tk::Catalog& catalog() {
                                                                        .outputs = {{"y"}, {"n"}}}}));
     r.add(tk::define_object<Draining>("rig", plain("draining")));
     r.add(tk::define_object<Caught>("rig", plain("caught")));
-    r.add(tk::define_object<RigNumbers>(
-        "rig", {.type = "rig-numbers",
-                .label = "Rig numbers",
-                .block = tk::BlockDef{.type = "rig-numbers",
-                                      .label = "Rig numbers",
-                                      .kind = tk::Kind::Source,
-                                      .inputs = {{"D9"}, {"angle"}},
-                                      .outputs = {{"A0"}, {"seen_d9"}, {"held_d9"}}}}));
-    r.add(tk::define_object<RigValues>(
-        "rig", {.type = "rig-values",
-                .label = "Rig values",
-                .block = tk::BlockDef{.type = "rig-values",
-                                      .label = "Rig values",
-                                      .kind = tk::Kind::Source,
-                                      .inputs = {{"D9"}, {"angle"}},
-                                      .outputs = {{"A0"}, {"seen_d9"}, {"held_d9"}}}}));
+    r.add(tk::define_object<RigNumbers>("rig", {.type = "rig-numbers",
+                                                .label = "Rig numbers",
+                                                .block = tk::BlockDef{.type = "rig-numbers",
+                                                                      .label = "Rig numbers",
+                                                                      .kind = tk::Kind::Source,
+                                                                      .inputs = {{"D9"}, {"angle"}},
+                                                                      .outputs = {{"A0"}, {"seen_d9"}, {"held_d9"}}}}));
+    r.add(tk::define_object<RigValues>("rig", {.type = "rig-values",
+                                               .label = "Rig values",
+                                               .block = tk::BlockDef{.type = "rig-values",
+                                                                     .label = "Rig values",
+                                                                     .kind = tk::Kind::Source,
+                                                                     .inputs = {{"D9"}, {"angle"}},
+                                                                     .outputs = {{"A0"}, {"seen_d9"}, {"held_d9"}}}}));
     r.add(tk::define_object<Counter>(
         "rig",
         {.type = "counter",
@@ -697,14 +695,14 @@ TEST_CASE("a Model with feedthrough_from reads that input at t = 0 without an al
                           {{"from", {"plant", "A0"}}, {"to", {"ga", "in"}}},
                           {{"from", {"plant", "seen_d9"}}, {"to", {"gs", "in"}}},
                           {{"from", {"plant", "held_d9"}}, {"to", {"gh", "in"}}}}}};
-    const auto status = core::run(
-        "r", graph, station, spec,
-        [&](const json& m) {
-          if (m["type"] == "log" && m.value("level", "") == "error") errors += m.value("text", "") + "\n";
-          if (m["type"] == "signal")
-            series[m["node"].get<std::string>()].emplace_back(m["t"].get<double>(), m["v"].get<double>());
-        },
-        nullptr, {}, {{"solver", "rk4"}, {"dt", 0.01}});
+    const auto status =
+        core::run("r", graph, station, spec,
+                  [&](const json& m) {
+                    if (m["type"] == "log" && m.value("level", "") == "error") errors += m.value("text", "") + "\n";
+                    if (m["type"] == "signal")
+                      series[m["node"].get<std::string>()].emplace_back(m["t"].get<double>(), m["v"].get<double>());
+                  },
+                  nullptr, {}, {{"solver", "rk4"}, {"dt", 0.01}});
     INFO(errors);
     REQUIRE(status == "done");
     REQUIRE(series["ga"].size() >= 2);

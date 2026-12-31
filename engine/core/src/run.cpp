@@ -2021,7 +2021,8 @@ void Run::give_outputs(Node& node) {
       const auto full = inputs_of(node);
       for (std::size_t i = 0; i < n; ++i)
         if (m.feedthrough_from(i))
-          if (const auto it = full.find(node.def.inputs[i].id); it != full.end()) in[node.def.inputs[i].id] = it->second;
+          if (const auto it = full.find(node.def.inputs[i].id); it != full.end())
+            in[node.def.inputs[i].id] = it->second;
     }
     set_outputs(*node.out, m.outputs(ctx_.t, m.x(), in));
   } else if (node.object) {
