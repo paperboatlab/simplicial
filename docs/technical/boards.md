@@ -166,7 +166,7 @@ With a model behind the pins, the program can also run on an emulator of your ch
 emulate = ["{rover-emu}/bin/rover-emu", "{image}", "{line}"]
 ```
 
-`{image}` is what `image` made. `{line}` is a terminal that stands for the board's serial port: the emulator runs the program with it as that port, and ends when it hangs up. What it prints when it quits goes to the Console.
+`{image}` is what `image` made. `{line}` is a terminal that stands for the board's serial port: the emulator runs the program with it as that port, and ends when it hangs up. What it prints when it quits goes to the Console. It keeps the chip to the computer's clock, as a board keeps its own: **Run settings** say that the emulated board runs in real time.
 
 **Runs on** then lists your board a second time, under it, with **Emulated** before its `short` name. In a flow's run settings that is `on`, the board, and `emulated`, `true`. Nothing is sent to a board, and there are no real pins.
 
