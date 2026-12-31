@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "paperboat/core/executor.hpp"
+#include "paperboat/toolkit/breaks.hpp"
 #include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::core {
@@ -177,7 +178,7 @@ class Steps final : public Executor {
       }
 
       run.store_step_outputs();
-      const bool timed_out = s.duration > 0 && t >= s.duration - 1e-9 * std::max(1.0, s.duration);
+      const bool timed_out = s.duration > 0 && t >= s.duration - toolkit::same_time(s.duration);
       const bool paths_over = paths.empty() && std::ranges::none_of(g.hats, [&](const std::string& h) {
                                 return g.nodes.at(h).step->may_start();
                               });
@@ -220,7 +221,7 @@ class Steps final : public Executor {
         run.log("info", limit);
         break;
       }
-      t = fixed ? (k + 1) * s.dt : t + taken;
+      t = fixed ? (k + 1) * s.dt : run.on_clock(t + taken);
     }
     return "done";
   }
@@ -239,7 +240,7 @@ ClockSteps::ClockSteps(Run& run) : run_(run) {
                   run.station().size(), toolkit::number_text(s.duration).c_str());
   run.log("info", what);
   steps_ = s.duration > 0 ? static_cast<int>(std::lround(s.duration / s.dt)) : 0;
-  eps_ = 1e-9 * std::max(1.0, s.duration);
+  eps_ = toolkit::same_time(s.duration);
 }
 
 bool ClockSteps::step() {
@@ -268,7 +269,7 @@ bool ClockSteps::step() {
     over_ = true;
     return false;
   }
-  t_ = fixed_ ? (k_ + 1) * s.dt : t_ + taken;
+  t_ = fixed_ ? (k_ + 1) * s.dt : run_.on_clock(t_ + taken);
   ++k_;
   return true;
 }

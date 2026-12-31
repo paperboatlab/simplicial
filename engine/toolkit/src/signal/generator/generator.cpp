@@ -63,7 +63,7 @@ class Expression final : public NumericBlock {
       breaks_known_ = true;
     }
     const double at = break_at_value_, every = break_every_value_;
-    const double eps = 1e-9 * std::max(1.0, std::abs(t));
+    const double eps = same_time(t);
     if (t < at - eps) return at;
     if (!(every > 0)) return none;
     return at + (std::floor((t + eps - at) / every) + 1) * every;

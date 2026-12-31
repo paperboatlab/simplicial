@@ -12,6 +12,10 @@
 //   signals = 28                  # signals a running program can send to the computer, at most 255
 //   baud = 115200                 # optional: the speed of the line, one that Linux and a Mac can open; else 500000
 //   tools = ["rover-gcc"]         # the package's parts of kind "tool", each in <Paperboat's folder>/tools/<name>/
+//   volts = 3.3                   # optional, as the two below and pwm_hz: for the model of the board that Articula
+//   bits = 12                     # makes, only checked here. volts of a pin that is on, bits of an analog reading
+//   amps = 0.008                  # that a pin can give
+//   pwm_hz = { D3 = 490.2 }       # how many times a second a pin of pins.pwm switches on
 //
 //   [step]                        # seconds: the clock step a program may have, a whole number of `unit`
 //   min = 0.001
