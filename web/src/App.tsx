@@ -1265,6 +1265,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       } catch {
         /* The desktop path must resolve the exact running station before taking this flow. */
       }
+    // This window's own station is one of that name, whatever is listed: with no paperboatd to ask, nothing is.
+    if (!GUEST && (!f || !("found" in f)) && !made.path && !made.version && !made.sha256)
+      mine ||= made.name === state.engine;
     if (dropped()) return;
     if (!mine) {
       if (!f || !("found" in f)) {
