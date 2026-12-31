@@ -52,6 +52,7 @@ import {
   writeStored,
   valueText,
   hubsWindow,
+  kitToast,
   type NotchHandle,
   type SearchItem,
   type Theme,
@@ -476,7 +477,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     working: () => workingNow.current,
     log,
     showConsole: () => open("console"),
-    failed: (id: MessageId, err: unknown, params?: Values) => failed(id, err, params),
+    launcherFailed: (e: Error) => launcherFailed(e),
   };
   // its package is offered at the top of the bay and in Run settings, as a subsystem's toolkit is
   const lost = useBoardNeed(
@@ -999,6 +1000,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     window.removeEventListener("pagehide", appLeave.current); // it stays: nothing of its flow goes with a later reload
     notes.show(failure(id, err, params));
   };
+  const launcherFailed = (e: Error) => notes.show(kitToast("kit.msg.launcher-not-opened", { error: e.message }));
   // the window on another station, or on its flow without one (stationSwitch.ts)
   const { switchTo, openExampleFlow, openExampleStation, openFolderStation, without, afresh } = stationSwitch(
     failed,
@@ -1050,7 +1052,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     wsName: ws?.name,
     home: userHome,
     notes,
-    failed,
   });
   /** Before the open flow is replaced or closed: Save, Don't save, Cancel, when it has changes (unsaved.tsx). */
   // Only a flow that is open: on the station page (Ctrl W closed it) the starter behind it is no one's work, even if it changed as
@@ -2353,7 +2354,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         saveResults: () => askResults(),
         toolkits: WITHOUT ? undefined : () => dispatch({ type: "dialogs/toolkits" }),
         restart: restartStation,
-        runtimes: () => void manageRuntimes().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
+        runtimes: () => void manageRuntimes().catch(launcherFailed),
         report: () => window.open(ISSUES, "_blank", "noopener"),
         docs: openDocs,
         about: () => open("about"),
@@ -2506,7 +2507,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     uses: state.workspace && !lock && !restartWhy ? { block } : undefined,
     guest: GUEST ? { apps: sharedView?.targets.map((t) => t.app) ?? [] } : undefined,
     openApp: openAnotherApp,
-    showApps: () => void openApps().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
+    showApps: () => void openApps().catch(launcherFailed),
     openExample: (id) => void openAnExample(id),
     offerExample,
   });

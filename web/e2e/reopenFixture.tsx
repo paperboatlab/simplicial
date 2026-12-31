@@ -41,7 +41,7 @@ function Fixture() {
     working: () => workingRef.current,
     log: () => {},
     showConsole: () => {},
-    failed: failed as never,
+    launcherFailed: (e: Error) => setFailures((old) => [...old, `launcher: ${String(e)}`]),
   });
 
   return (

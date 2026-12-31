@@ -1,6 +1,6 @@
 // The examples Simplicial lists, and the offer of the package one needs: the kit asks, installs with one toast and
 // opens it (useExampleOffer); the calls and the words are Simplicial's.
-import { type Example, useExampleOffer as useOffer, type useToasts } from "@paperboatlab/ui";
+import { type Example, kitToast, useExampleOffer as useOffer, type useToasts } from "@paperboatlab/ui";
 import { useState } from "react";
 import { APP, failed as failure, toast } from "./docs.ts";
 import {
@@ -34,7 +34,8 @@ export function useExampleOffer(
     },
     app: {
       guest: GUEST,
-      open: () => void openApps().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
+      open: () =>
+        void openApps().catch((e) => notes.show(kitToast("kit.msg.launcher-not-opened", { error: e.message }))),
       ...(GUEST
         ? {}
         : {
