@@ -8,7 +8,7 @@ Two people can build one flow at the same time. Blocks, wires, variables and the
 
 ## With others in a shared hub
 
-Open a saved flow of a [[guides/share/work-in-a-shared-hub|shared hub]]. It is live from the start: the head of the Flow panel says **Live · saved**, and every change goes to the others and into the file.
+Open a saved flow of a [[guides/share/work-in-a-shared-hub|shared hub]]. It is live from the start: the head of the Flow panel says **Live · saved**, and every change goes to the others and into the file. A guest can't change a flow of a hub that lies inside the shared one.
 
 You see the pointers of the others on the canvas, with their names, and a coloured outline round the blocks they have selected. When Mei types 0.3 into the **kp** of the PID and presses {kbd}`Enter`, the number under the block changes in the window of Tomas too.
 

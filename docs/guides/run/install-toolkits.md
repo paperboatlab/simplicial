@@ -58,7 +58,7 @@ To see first whether something is missing, add `--dry-run`:
 
 ```text
 $ paperboat package install control --dry-run
-control 0.3.0: the plan (a dry run: nothing is installed)
+control 0.4.0: the plan (a dry run: nothing is installed)
   toolkit           control           install       → Simplicial toolkits, built on this computer …
 needs package optimization *
 problem: toolkit control is built on this computer, and CMake isn't here: sudo dnf install cmake
@@ -103,6 +103,7 @@ Whoever opens your flow needs its toolkits too. A block whose toolkit is missing
 | Problem | Cause and fix |
 | --- | --- |
 | *CMake or a compiler is missing* | Run the command that stands in the message, then `paperboat package doctor --fix`. |
+| The blocks of a toolkit are missing after an update of Simplicial, and the log says *built for paperboat …; rebuild it* | An update builds the installed toolkits again. This one still has the build for the version before. Update the toolkit, for example with `paperboat package update control`, then choose {menu}`Run > Restart station`. |
 | The new blocks aren't in the search, or are greyed there | The station still runs with the old ones. Choose {menu}`Run > Restart station`. |
 | *This station needs it: it can't be removed* | The code of the open station uses the toolkit. |
 | A block of a toolkit can't find a file | It reads files only in the folder or hub that is open. Give the file's path relative to that folder. |

@@ -88,7 +88,7 @@ PaperboatRuntime.register("tank", Tank; definition = Dict(
 ))
 ```
 
-`"base" => "model"` says that the object has equations. The solver of the run integrates them, and Simplicial calls these functions, which you write for your type:
+`"base" => "model"` says that the object has equations. The solver of the run integrates them, as an object doesn't choose one of its own. Simplicial calls these functions, which you write for your type:
 
 | Function | When | What it returns |
 | --- | --- | --- |
@@ -208,6 +208,7 @@ When the code fails, the run stops. The Console names the block and the reason, 
 
 | Problem | Cause and fix |
 | --- | --- |
+| *the run's solver integrates it now: delete the word "rk4"* | The object names a solver. Delete the word: [[guides/run/change-run-settings#flows-and-stations-that-choose-a-solver\|Flows and stations that choose a solver]]. |
 | *no block type "valv" in this catalog* | `descriptor.toml` uses a type that `station.jl` doesn't register, or a toolkit is missing from `import`. |
 | *tank (tank) has no input "infow"* | A wire in `descriptor.toml` names a port that the definition doesn't have. |
 | *no method matching … Valve(; maxflow)* | The definition and the struct spell a parameter differently. |
@@ -215,7 +216,6 @@ When the code fails, the run stops. The Console names the block and the reason, 
 | *type must be array, but is number* | `derivatives` returned a number. Return a vector, also for one state. |
 | *valve gives "flwo", an output that its definition doesn't have (flow?)* | `step` returns a name that isn't among the outputs. For an object, such as the tank, it is `read`. The word in brackets is the nearest one. |
 | *Package … not found in current path* | Add the package with `paperboat addon add`. `Pkg.add` doesn't reach the station. |
-| *`include` not defined*, or a failure without its file and line | Your Paperboat is older than your Simplicial. [Update it](pb:paperboat/guides/install/update). |
 | *Read-only file system* | The code can read the files of the station's folder, and write none. |
 | The text of `println` doesn't appear | It goes to the log of the runtime. Use `PaperboatRuntime.log`. |
 

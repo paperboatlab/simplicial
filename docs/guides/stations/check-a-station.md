@@ -75,6 +75,7 @@ The check can't know which of the two is right. If the new level is what you wan
 
 | Problem | Cause and fix |
 | --- | --- |
+| *station.toml or toolkit_requirements.toml names the toolkit opnecv, which Paperboat doesn't know* | A name under `toolkits` is misspelt, or there is no toolkit of that name. The page **Add toolkits** of the [[guides/run/install-toolkits\|Toolkits window]] lists those there are. |
 | *no signal from result* | `expected.json` names a Graph or Display that the starting flow doesn't have. The file of a new station expects one called `result`. |
 | *a run at full speed didn't end in 60 s: it was at 40% of its length. …* | The starting flow has too much to compute for a test. Under `[run]` in `station.toml`, give it a shorter `duration` or a larger `dt`. |
 | *the station said nothing for 20 s* | The code of a block doesn't come back, for example from an endless loop or from a file that it waits for. |

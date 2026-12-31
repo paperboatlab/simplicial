@@ -13,7 +13,9 @@ name = "tank"
 version = "0.1.0"
 ```
 
-Raise the version when you pass on a new state of the station. A flow remembers the version it was made with, and the versions of a station can lie side by side on one computer. In a terminal, the name alone means the newest: `paperboat run tank` says *tank 0.2.0; 0.1.0 is here too*.
+Raise the version when you pass on a new state of the station. A flow remembers the version it was made with. In a terminal, the name alone means the newest: `paperboat run tank` says *tank 0.2.0; 0.1.0 is here too*.
+
+Whoever opens your newer `.pst` loses the folders that Simplicial unpacked from older versions of it. A folder that they changed or saved something in stays, and so does one that a running station uses.
 
 ## Pack it
 

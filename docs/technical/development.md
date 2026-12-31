@@ -15,6 +15,8 @@ npm ci && npm run build                       # the page, into web/dist
 
 The first build downloads the C++ libraries and takes longest. It uses two processor cores, so that you can go on working. `JOBS=8 scripts/build.sh` uses eight.
 
+`npm run build` also makes this guide into `web/dist/docs`, which {kbd}`F1` opens in the window. The first time, it downloads the release of [Malachite](pb:malachite/index) that does this, and keeps it in `~/.cache/paperboat-docs`. Set `MALACHITE` to the folder of another one to use that. A fault in a page, such as a link that leads nowhere, stops the build.
+
 While you work on the page, `npm run dev` builds it again each time you save a file. Load the window again to see the change.
 
 An engine built like this loads only [[technical/toolkit-plugins|toolkit plugins]] that were made for your computer. To load WebAssembly plugins too, build it with Wasmtime, which `scripts/wasmtime.sh` downloads:

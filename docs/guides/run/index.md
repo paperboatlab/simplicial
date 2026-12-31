@@ -16,11 +16,13 @@ The run settings say how long a run lasts, how large its steps are and which sol
 
 ```toctree hidden
 [[guides/run/run-and-replay]]
+[[guides/run/tune-a-pid]]
 [[guides/run/change-run-settings]]
 [[guides/run/run-from-the-command-line]]
 ```
 
 - [[guides/run/run-and-replay|Run and replay a flow]]: compute a run, then go to any moment of it and read the signals there
+- [[guides/run/tune-a-pid|Tune a PID]]: find a controller's gains in a window over the Flow, before you run it
 - [[guides/run/change-run-settings|Change the run settings]]: choose the length of a run, its solver and how exact it is
 - [[guides/run/run-from-the-command-line|Run a flow from the terminal]]: run without a window, to try many values or to test a model
 

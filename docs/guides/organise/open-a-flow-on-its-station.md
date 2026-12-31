@@ -17,7 +17,7 @@ The examples use a hub, **Furuta Lab**, with two stations and their flows:
 
 **Switch** starts the tank and opens the flow in this window. **New window** leaves the cart-pole as it is and opens the flow beside it.
 
-If both stations have the same name, the question gives their versions too, such as *tank 0.2.0* and *tank 0.1.0*. Two copies of one version are told apart by the places where they lie.
+If both stations have the same name, the question gives their versions too, such as *tank 0.2.0* and *tank 0.1.0*. Two copies of one version are told apart by the places where they lie. Simplicial removes the folder that it unpacked from an older version of a `.pst` when you open a newer one, unless you changed something in it.
 
 ## The station has moved
 

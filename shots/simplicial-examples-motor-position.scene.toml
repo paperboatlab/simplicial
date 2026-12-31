@@ -1,0 +1,37 @@
+version = 1
+app = "simplicial"
+name = "simplicial-examples-motor-position"
+size = [900, 705]
+
+[shots]
+query = "?open={folder}/2-cascade.psf"
+
+[shots.crop]
+on = { css = "#plot .screen" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "ctl/motor-position"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 3
+
+[[step]]
+click = { label = "Station and Flow side by side, the Board under them" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 10
+
+[[step]]
+eval = "(()=>{const f=document.querySelector('[data-help=\"simplicial.panel.board\"] figure.scope');f.id='plot';const e=f.querySelector('.screen');e.style.cssText+=';position:fixed;left:0;top:0;width:800px;height:500px;max-width:none;max-height:none;border-radius:0;box-sizing:border-box;z-index:100000';for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement){p.style.transform='none';p.style.contain='none';p.style.containerType='normal';p.style.zIndex='auto';p.style.overflow='visible'}window.dispatchEvent(new Event('resize'));})()"
+
+[[step]]
+sleep = 3

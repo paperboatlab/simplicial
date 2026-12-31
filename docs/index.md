@@ -27,7 +27,7 @@ A *flow* is a block diagram that runs: blocks for signals, controllers, filters 
 | **[[tutorials/closed-loop-control\|Tune a motor controller]]** | **[[tutorials/python-tank-station\|Make a tank station in Python]]** | **[[tutorials/filling-sequence\|Run a filling sequence]]** |
 | Make a motor fast and calm with the voltage its battery has, and let it hold its speed under a load. | Write a water tank of your own, with a picture in 3D, and control its level. | Fill bottles portion by portion, one bottle for each press of a button. |
 
-[[tutorials/index|Tutorials and examples]] has all of them, with the ten examples that come with Paperboat: a cart that balances a pole, a robot, a wind tunnel, a synthesizer and more.
+[[tutorials/index|Tutorials and examples]] has all of them, with the examples that come with Paperboat: ten stations, among them a cart that balances a pole, a robot, a wind tunnel and a synthesizer, and five examples on methods of control.
 
 ## Related information
 
