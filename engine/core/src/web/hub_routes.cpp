@@ -147,8 +147,8 @@ ix::HttpResponsePtr example_open_or_copy(const Ask& a) {
   if (a.gateway.active) return copy_into_shared_hub(a);
   const std::string id = query(a.request->uri, "id"), to = query(a.request->uri, "to");
   const json r = a.path.ends_with("/open") ? hubs::open_example(a.cli, id, to) : hubs::copy_example(a.cli, id, to);
-  if (r.contains("install"))
-    return respond(409, "application/json", r.dump());  // a package you don't have: the page offers it
+  if (r.contains("install") || r.contains("needs_app"))
+    return respond(409, "application/json", r.dump());  // a package or newer app you don't have: the page offers it
   return r.contains("error")
              ? refuse(502, say("simplicial.msg.paperboat-said", {{"why", r["error"].get<std::string>()}}))
              : respond(200, "application/json", r.dump());
@@ -297,6 +297,39 @@ ix::HttpResponsePtr app_open(const Ask& a) {
   std::string url;
   if (auto refused = page_of(a, app, opened_root(), url)) return refused;
   return respond(200, "application/json", json{{"url", url}}.dump());
+}
+
+// POST /__paperboat/app/reopen?action=update|install&app=<name>[&dry=1][&example=<id>]: dry-run or run
+// `paperboat app update|install <app> --reopen` (and `--example <id>` to open afterwards).
+ix::HttpResponsePtr app_reopen(const Ask& a) {
+  if (!posted(a.request)) return not_from_page();
+  const std::string action = query(a.request->uri, "action");
+  const std::string app = query(a.request->uri, "app");
+  const std::string example = query(a.request->uri, "example");
+  const bool dry = query(a.request->uri, "dry") == "1";
+  if ((action != "update" && action != "install") || !is_app_name(app))
+    return refuse(400, say("simplicial.msg.request", {{"why", "action (update or install) and app"}}));
+  if (!example.empty() && (example.front() == '-' || std::any_of(example.begin(), example.end(), [](unsigned char c) {
+                             return c < 0x20 || c == 0x7f;
+                           })))
+    return refuse(400, say("simplicial.msg.request", {{"why", "an example id"}}));
+  std::vector<std::string> argv = {a.cli, "app", action, app, "--reopen"};
+  if (dry) {
+    argv.push_back("--dry-run");
+  } else if (!example.empty()) {
+    argv.push_back("--example");
+    argv.push_back(example);
+  }
+  argv.push_back("--json");
+  const auto r = ProcessRunner::run_sync(argv, {}, {}, std::chrono::seconds(dry ? 60 : 120));
+  const json doc = json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
+  if (r.ok() && doc.is_object() && !doc.contains("error")) return respond(200, "application/json", doc.dump());
+  std::string why = doc.is_object() && doc.contains("error") && doc["error"].is_string()
+                        ? doc["error"].get<std::string>()
+                        : r.stderr_text;
+  while (!why.empty() && std::isspace(static_cast<unsigned char>(why.back()))) why.pop_back();
+  return refuse(502, say("simplicial.msg.paperboat-said",
+                         {{"why", why.empty() ? "can't run " + a.cli + " app " + action + " " + app : why}}));
 }
 
 // POST /__paperboat/hub/open?hub=|folder=&path=<in it>&app=<name>: another app's page on this hub or folder, at that
@@ -483,6 +516,7 @@ std::vector<Route> hub_routes() {
       {"/__paperboat/launcher", exact, here, launcher, false},
       {"/__paperboat/list", exact, here, paperboat_list, false},
       {"/__paperboat/app/open", exact, here, app_open, false},
+      {"/__paperboat/app/reopen", exact, here, app_reopen, false},
       {"/__paperboat/examples", exact, here, example_list, true},
       {"/__paperboat/example/open", exact, here, example_open_or_copy, false},
       {"/__paperboat/example/copy", exact, here, example_open_or_copy, true},

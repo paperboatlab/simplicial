@@ -1166,6 +1166,7 @@ TEST_CASE("a guest without permission to run code makes and packs packages of .p
   CHECK(post("pack", {{"folder", "packages/tools"}, {"to", "/tmp"}}).status == 403);
   CHECK(post("make", {{"name", "other"}, {"files", {"subs/tank.pss"}}, {"to", "/tmp"}}).status == 403);
   CHECK(ask(shared.port, "POST", "/__paperboat/package/install?from=packages/tools").status == 403);
+  CHECK(ask(shared.port, "POST", "/__paperboat/app/reopen?action=update&app=simplicial&dry=1").status == 403);
 }
 
 TEST_CASE("a guest's package needs the toolkits its files name, and Paperboat is told that a guest makes it") {

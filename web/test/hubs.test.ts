@@ -2,9 +2,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  installPackage,
   listExamples,
   openExample,
+  packagePlan,
   parseFlow,
+  planAppReopen,
+  runAppReopen,
   runningStations,
   stationIn,
   stem,
@@ -116,6 +120,59 @@ test("Open example: the server's list (none when it fails), and open posts the i
       throw new Error("no server");
     }) as typeof fetch;
     assert.deepEqual(await listExamples(), []);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("Update and open routes: needs_app from 409, version/reopen on package plan and install, app reopen dry/run", async () => {
+  const real = globalThis.fetch;
+  const asked: [string, RequestInit | undefined][] = [];
+  const needsApp = {
+    app: "simplicial",
+    label: "Simplicial",
+    needed: "0.20.0",
+    have: "0.19.0",
+    action: "update",
+    example: "Motor rig",
+  };
+  try {
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      asked.push([url, init]);
+      if (url.startsWith("/__paperboat/example/open")) {
+        return Response.json({ error: "needs newer app", needs_app: needsApp }, { status: 409 });
+      }
+      if (url.startsWith("/__paperboat/package/install?") && url.includes("id=")) {
+        return Response.json({ state: "done", line: "", error: "" });
+      }
+      if (url.startsWith("/__paperboat/package/install?")) {
+        return Response.json({ id: 7 }, { status: 202 });
+      }
+      return Response.json({ ends: [{ words: "2 people are in Lab; what runs there ends" }] });
+    }) as typeof fetch;
+    await assert.rejects(openExample("Rigs/Motor"), (e: Error & { needs_app?: unknown }) => {
+      assert.deepEqual(e.needs_app, needsApp);
+      return true;
+    });
+    await packagePlan("control", "0.3.1", { reopen: true });
+    await installPackage("control", "0.3.1", undefined, { reopen: true });
+    await planAppReopen("update", "simplicial");
+    await runAppReopen("update", "simplicial", "Rigs/Motor");
+    assert.deepEqual(
+      asked.map(([u]) => u),
+      [
+        "/__paperboat/example/open?id=Rigs%2FMotor",
+        "/__paperboat/package/plan?package=control&version=0.3.1&reopen=1",
+        "/__paperboat/package/install?package=control&version=0.3.1&reopen=1",
+        "/__paperboat/package/install?id=7",
+        "/__paperboat/app/reopen?action=update&app=simplicial&dry=1",
+        "/__paperboat/app/reopen?action=update&app=simplicial&example=Rigs%2FMotor",
+      ],
+    );
+    for (const [, init] of asked.filter((_, i) => i !== 3)) {
+      assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("X-Paperboat-Page"), "1");
+    }
   } finally {
     globalThis.fetch = real;
   }

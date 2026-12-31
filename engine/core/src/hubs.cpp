@@ -6,6 +6,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -444,6 +445,8 @@ json run_example(const std::string& cli, std::vector<std::string> argv) {
     json out = {{"error", doc["error"]}};
     if (doc.contains("install") && doc["install"].is_object())
       out["install"] = doc["install"];  // a package you don't have
+    if (doc.contains("needs_app") && doc["needs_app"].is_object())
+      out["needs_app"] = doc["needs_app"];  // an app you don't have, or an older one
     return out;
   }
   std::string why = r.stderr_text;
@@ -454,6 +457,15 @@ json run_example(const std::string& cli, std::vector<std::string> argv) {
 // A folder the page names for --to: absolute, never a flag for the CLI.
 bool folder_ok(const std::string& to) { return !to.starts_with('-') && fs::path(to).is_absolute(); }
 
+bool unknown_reopen_flag(const json& doc, const std::string& stderr_text) {
+  if (doc.is_object() && doc.value("msg", json()) == "paperboat.msg.unknown-flag") return true;
+  if (doc.is_object() && doc.contains("error") && doc["error"].is_string()) {
+    const std::string& e = doc["error"].get_ref<const std::string&>();
+    if (e.find("--reopen") != std::string::npos && e.find("unknown") != std::string::npos) return true;
+  }
+  return stderr_text.find("--reopen") != std::string::npos && stderr_text.find("unknown") != std::string::npos;
+}
+
 }  // namespace
 
 json open_example(const std::string& cli, const std::string& id, const std::string& to) {
@@ -463,17 +475,33 @@ json open_example(const std::string& cli, const std::string& id, const std::stri
   return run_example(cli, {"open", id, "--to", to});
 }
 
-json package_plan(const std::string& cli, const std::string& name) {
+json package_plan(const std::string& cli, const std::string& name, const std::string& version, bool reopen) {
   static const std::regex kName("[a-z0-9][a-z0-9-]{0,63}");
   if (!std::regex_match(name, kName)) return {{"error", "no package named"}};
-  const auto r = ProcessRunner::run_sync({cli, "package", "install", name, "--dry-run", "--json"}, {}, {},
-                                         std::chrono::seconds(120));
-  const json doc = json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
+  if (!version.empty()) {
+    const bool ok = version.front() != '-' && std::all_of(version.begin(), version.end(), [](char c) {
+                      return std::isalnum(static_cast<unsigned char>(c)) || std::strchr(".-+", c);
+                    });
+    if (!ok) return {{"error", "invalid package version"}};
+  }
+  const std::string spec = version.empty() ? name : name + "@" + version;
+  const auto run_plan = [&](bool with_reopen) {
+    std::vector<std::string> argv = {cli, "package", "install", spec};
+    if (with_reopen) argv.push_back("--reopen");
+    argv.insert(argv.end(), {"--dry-run", "--json"});
+    return ProcessRunner::run_sync(argv, {}, {}, std::chrono::seconds(120));
+  };
+  ProcessResult r = run_plan(reopen);
+  json doc = json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
+  if (reopen && !r.ok() && unknown_reopen_flag(doc, r.stderr_text)) {
+    r = run_plan(false);
+    doc = json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
+  }
   if (doc.is_object() && !doc.contains("error")) return doc;
   if (doc.is_object() && doc["error"].is_string()) return {{"error", doc["error"]}};
   std::string why = r.stderr_text;
   while (!why.empty() && std::isspace(static_cast<unsigned char>(why.back()))) why.pop_back();
-  return {{"error", why.empty() ? "can't run " + cli + " package install " + name : why}};
+  return {{"error", why.empty() ? "can't run " + cli + " package install " + spec : why}};
 }
 
 json copy_example(const std::string& cli, const std::string& id, const std::string& to, bool open) {

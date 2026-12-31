@@ -250,6 +250,7 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
                                            "/__paperboat/hub/files?folder=" + root.string(),
                                            "/__paperboat/hub/apps",
                                            "/__paperboat/hub/sessions",
+                                           "/__paperboat/app/reopen",
                                            "/__paperboat/package/check",
                                            "/__paperboat/package/install",
                                            "/__paperboat/package/make",
@@ -725,6 +726,124 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
   REQUIRE(still.is_object());
   CHECK(still.value("state", "") == "working");
   CHECK(ended(slow).value("state", "") == "done");
+
+  core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+  fs::remove(cli);
+}
+
+TEST_CASE(
+    "updating an app with --reopen: needs_app 409, app/reopen, package/plan fallback, and package/install --reopen") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_reopen_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  const fs::path cli = root.string() + "-paperboat";
+  const fs::path said = root / "said";
+  const fs::path old_flag = root / "old";
+  std::ofstream(cli)
+      << "#!/bin/sh\n"
+      << "printf '%s\\n' \"$*\" >> " << said.string() << "\n"
+      << "case \"$1 $2\" in\n"
+      << "  \"example open\") echo '{\"error\":\"needs newer app\",\"needs_app\":{\"app\":\"simplicial\",\"label\":\"Simplicial\",\"needed\":\"0.20.0\",\"have\":\"0.19.0\",\"action\":\"update\",\"example\":\"Pendulum\"}}'; exit 2 ;;\n"
+      << "  \"app update\"|\"app install\")\n"
+      << "    if [ -e " << old_flag.string()
+      << " ]; then echo '{\"msg\":\"paperboat.msg.unknown-flag\",\"error\":\"unknown flag --reopen\"}'; exit 2; fi\n"
+      << "    case \" $* \" in\n"
+      << "      *\" --dry-run \"*) echo '{\"app\":\"simplicial\",\"ends\":[{\"kind\":\"people\",\"words\":\"2 people are in Lab; what runs there ends\"}]}'; exit 0 ;;\n"
+      << "      *) echo '{\"handed\":true}'; exit 0 ;;\n"
+      << "    esac ;;\n"
+      << "  \"package install\")\n"
+      << "    case \" $* \" in\n"
+      << "      *\" --dry-run \"*)\n"
+      << "        case \" $* \" in\n"
+      << "          *\" --reopen \"*)\n"
+      << "            if [ -e " << old_flag.string()
+      << " ]; then echo '{\"msg\":\"paperboat.msg.unknown-flag\",\"error\":\"unknown flag --reopen\"}'; exit 2; fi\n"
+      << "            echo '{\"app_updates\":[{\"app\":\"simplicial\",\"label\":\"Simplicial\",\"from\":\"0.19.0\",\"to\":\"0.20.0\"}],\"ends\":[{\"kind\":\"people\",\"words\":\"2 people are in Lab; what runs there ends\"}]}'; exit 0 ;;\n"
+      << "          *) echo '{\"app_updates\":[{\"app\":\"simplicial\",\"label\":\"Simplicial\",\"from\":\"0.19.0\",\"to\":\"0.20.0\"}]}'; exit 0 ;;\n"
+      << "        esac ;;\n"
+      << "      *) echo 'handed'; exit 0 ;;\n"
+      << "    esac ;;\n"
+      << "  *) exit 1 ;;\n"
+      << "esac\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const int port = test_port();
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
+      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+      root / "web.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+  const auto body_of = [](const std::string& answer) { return answer.substr(answer.find("\r\n\r\n") + 4); };
+  // example open forwards needs_app with 409
+  const std::string ex = answer_of(port, "POST", "/__paperboat/example/open?id=Rigs%2FPendulum");
+  CHECK(ex.starts_with("HTTP/1.1 409"));
+  CHECK(json::parse(body_of(ex), nullptr, false)["needs_app"]["app"] == "simplicial");
+
+  // app reopen dry run and run with --example, plus validation
+  const std::string dry = answer_of(port, "POST", "/__paperboat/app/reopen?action=update&app=simplicial&dry=1");
+  CHECK(dry.starts_with("HTTP/1.1 200"));
+  CHECK(json::parse(body_of(dry), nullptr, false)["ends"].size() == 1);
+  const std::string ran =
+      answer_of(port, "POST", "/__paperboat/app/reopen?action=update&app=simplicial&example=Rigs%2FPendulum");
+  CHECK(ran.starts_with("HTTP/1.1 200"));
+  CHECK(json::parse(body_of(ran), nullptr, false)["handed"] == true);
+  CHECK(
+      answer_of(port, "GET", "/__paperboat/app/reopen?action=update&app=simplicial&dry=1").starts_with("HTTP/1.1 405"));
+  CHECK(answer_of(port, "POST", "/__paperboat/app/reopen?action=remove&app=simplicial").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/app/reopen?action=update&app=--bad").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/app/reopen?action=update&app=simplicial&example=--bad")
+            .starts_with("HTTP/1.1 400"));
+
+  // package plan with reopen=1 returns ends
+  const std::string plan = answer_of(port, "POST", "/__paperboat/package/plan?package=control&version=0.3.1&reopen=1");
+  CHECK(plan.starts_with("HTTP/1.1 200"));
+  CHECK(json::parse(body_of(plan), nullptr, false)["ends"].size() == 1);
+
+  // package install with reopen=1 passes --reopen
+  const std::string inst =
+      answer_of(port, "POST", "/__paperboat/package/install?package=control&version=0.3.1&reopen=1");
+  REQUIRE(inst.starts_with("HTTP/1.1 202"));
+  const std::string id = std::to_string(json::parse(body_of(inst))["id"].get<int>());
+  for (int i = 0; i < 50; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(50))) {
+    const auto s =
+        json::parse(body_of(answer_of(port, "GET", "/__paperboat/package/install?id=" + id)), nullptr, false);
+    if (s.is_object() && s.value("state", "") != "working") {
+      CHECK(s.value("state", "") == "done");
+      break;
+    }
+  }
+
+  // older Paperboat: app/reopen fails (502), package/plan retries without --reopen (no ends)
+  std::ofstream(old_flag) << "";
+  CHECK(answer_of(port, "POST", "/__paperboat/app/reopen?action=update&app=simplicial&dry=1")
+            .starts_with("HTTP/1.1 502"));
+  const std::string old_plan =
+      answer_of(port, "POST", "/__paperboat/package/plan?package=control&version=0.3.1&reopen=1");
+  CHECK(old_plan.starts_with("HTTP/1.1 200"));
+  const json old_doc = json::parse(body_of(old_plan), nullptr, false);
+  CHECK(old_doc["app_updates"].size() == 1);
+  CHECK_FALSE(old_doc.contains("ends"));
+
+  std::ifstream in(said);
+  std::vector<std::string> lines;
+  for (std::string line; std::getline(in, line);)
+    if (line.starts_with("app ") || line.starts_with("package ")) lines.push_back(line);
+  CHECK(lines == std::vector<std::string>{
+                     "app update simplicial --reopen --dry-run --json",
+                     "app update simplicial --reopen --example Rigs/Pendulum --json",
+                     "package install control@0.3.1 --reopen --dry-run --json",
+                     "package install control@0.3.1 --reopen",
+                     "app update simplicial --reopen --dry-run --json",
+                     "package install control@0.3.1 --reopen --dry-run --json",
+                     "package install control@0.3.1 --dry-run --json",
+                 });
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);

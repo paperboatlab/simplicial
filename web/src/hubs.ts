@@ -416,12 +416,17 @@ export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | { refused
 }
 /** Install the version offered (`paperboat package install <package>@<version>`); with none known (""), the one its dry
  *  run names. It goes on in the page server's background (a build can take minutes): this waits on it, giving `onLine`
- *  the CLI's latest line as it changes; a refusal throws the CLI's words. */
-export async function installPackage(name: string, version: string, onLine?: (line: string) => void): Promise<void> {
+ *  the CLI's latest line as it changes; a refusal throws the CLI's words. With `reopen`, passes `--reopen` so Paperboat
+ *  closes this app, updates it with the package, and opens again where it was. */
+export async function installPackage(
+  name: string,
+  version: string,
+  onLine?: (line: string) => void,
+  opts?: { reopen?: boolean },
+): Promise<void> {
   version ||= offeredVersion(await packagePlan(name)) ?? "";
-  const { id } = (await (
-    await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page())
-  ).json()) as { id: number };
+  const query = new URLSearchParams({ package: name, version, ...(opts?.reopen ? { reopen: "1" } : {}) });
+  const { id } = (await (await ask(`/__paperboat/package/install?${query}`, page())).json()) as { id: number };
   await waitInstall(id, name, onLine);
 }
 async function waitInstall(id: number, name: string, onLine?: (line: string) => void): Promise<number | undefined> {
@@ -505,18 +510,39 @@ export async function listExamples(): Promise<Example[]> {
 }
 /** Open example: the CLI opens it where it is, in a new window; its banner copies it to `to` (this page's folder).
  *  One of a package you don't have (paperboat#296): it throws the CLI's words with `install` ({package, version,
- *  command}), which the kit's installOffer reads. */
+ *  command}), which the kit's installOffer reads. One that needs an app you don't have or a newer version of one
+ *  throws with `needs_app`, which the kit's appOffer reads. */
 export async function openExample(id: string, to?: string): Promise<void> {
   const r = await served(`/__paperboat/example/open?${new URLSearchParams({ id, ...(to ? { to } : {}) })}`, page());
   if (r.status === 409) {
-    const j = (await r.json()) as { error?: string; install?: unknown };
-    throw Object.assign(new Error(j.error ?? `${id} is in a package you don't have`), { install: j.install });
+    const j = (await r.json()) as { error?: string; install?: unknown; needs_app?: unknown };
+    throw Object.assign(new Error(j.error ?? `${id} is in a package you don't have`), {
+      ...(j.install !== undefined ? { install: j.install } : {}),
+      ...(j.needs_app !== undefined ? { needs_app: j.needs_app } : {}),
+    });
   }
   if (!r.ok) throw await refusal(r);
 }
-/** What installing an example's package would add (`paperboat package install <name> --dry-run`), for the offer. */
-export const packagePlan = async (name: string): Promise<unknown> =>
-  (await ask(`/__paperboat/package/plan?${new URLSearchParams({ package: name })}`, page())).json();
+/** What installing an example's or flow's package would add (`paperboat package install <name>[@<version>] --dry-run`),
+ *  for the offer. With `reopen`, asks for `--reopen` so `ends` lists what would stop. */
+export const packagePlan = async (name: string, version?: string, opts?: { reopen?: boolean }): Promise<unknown> =>
+  (
+    await ask(
+      `/__paperboat/package/plan?${new URLSearchParams({
+        package: name,
+        ...(version ? { version } : {}),
+        ...(opts?.reopen ? { reopen: "1" } : {}),
+      })}`,
+      page(),
+    )
+  ).json();
+/** Dry run of updating or installing an app while it is open (`paperboat app update|install <app> --reopen --dry-run`):
+ *  lists what would end and not come back (`ends`). */
+export const planAppReopen = async (action: "install" | "update", app: string): Promise<unknown> =>
+  (await ask(`/__paperboat/app/reopen?${new URLSearchParams({ action, app, dry: "1" })}`, page())).json();
+/** Update or install an app while it is open and open the example afterwards (`--reopen --example`). */
+export const runAppReopen = async (action: "install" | "update", app: string, example: string): Promise<unknown> =>
+  (await ask(`/__paperboat/app/reopen?${new URLSearchParams({ action, app, example })}`, page())).json();
 /** The example banner's Copy (paperboat#75): `paperboat example copy <id> --to <to> --open`; the copy's path. Without
  *  `to`, a shared hub's: into a new folder of that hub, its path there. */
 export const copyExample = async (id: string, to?: string): Promise<string> =>

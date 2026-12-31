@@ -8,8 +8,8 @@ import { Banner, Key } from "@paperboatlab/ui";
 import { needKey, needMet, NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
 import { baseName } from "@paperboatlab/ui/workspace";
 import { useEffect, type ReactNode } from "react";
-import { HELP } from "./docs.ts";
-import { checkNeeds, GUEST, installPackage, openPackages } from "./hubs.ts";
+import { APP, HELP } from "./docs.ts";
+import { checkNeeds, GUEST, installPackage, openApps, openPackages, packagePlan } from "./hubs.ts";
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestRows, needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "./needs.ts";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "./protocol.ts";
@@ -19,20 +19,38 @@ import { boardNeeds, missingBoard } from "./target.ts";
 type FileNeed = NeedRow & { refused?: boolean };
 
 /** What the notices need of the page. `restart`: restart the station (a toolkit loads when it starts), once a run that
- *  goes has ended (`waits`: one goes); `log`, `showConsole`: a refusal's Details; `failed`: say an error as a toast. */
+ *  goes has ended (`waits`: one goes); `working`: something is still running here (said before closing to update);
+ *  `log`, `showConsole`: a refusal's Details; `failed`: say an error as a toast. */
 type Page = {
   toolkits: ToolkitStatus[];
   restart: () => void;
   waits: () => boolean;
+  working?: () => boolean;
   log: (level: "error", text: string) => void;
   showConsole: () => void;
   failed: (id: MessageId, err: unknown, params?: Values) => void;
 };
 
-/** A row's install: the station restarts once, after the installs, since a toolkit loads when it starts. */
-function installs({ restart, waits }: Page) {
+/** A row's install: the station restarts once, after the installs, since a toolkit loads when it starts. Where the dry
+ *  run says a newer Simplicial is needed and Paperboat can reopen it, one key updates and opens again. */
+function installs({ restart, waits, failed, working }: Page) {
   return {
-    install: async (r: NeedRow, { line }: { line: (line: string) => void }) => {
+    ...(GUEST
+      ? {}
+      : {
+          plan: (r: NeedRow) => packagePlan(r.install!.package, r.install!.version, { reopen: true }),
+          app: {
+            id: APP,
+            label: "Simplicial",
+            open: () => void openApps().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
+            ...(working && { working }),
+          },
+        }),
+    install: async (r: NeedRow, { line, apps }: { line: (line: string) => void; apps: string[] }) => {
+      if (!GUEST && apps.includes(APP)) {
+        await installPackage(r.install!.package, r.install!.version, line, { reopen: true });
+        return false;
+      }
       await installPackage(r.install!.package, r.install!.version, line);
       return `installed ${r.install!.version} · ${waits() ? "the station restarts when the run ends" : "restarting the station…"}`;
     },
@@ -72,6 +90,7 @@ export function useFileNeeds(page: Page & { blocks: BlockDef[] }) {
   useEffect(() => fileNeeds.recheck(), [toolkits]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     check: (what: string, f: SubsystemFile) => fileNeeds.ask(what, f),
+    offer: fileNeeds.offer,
     notices: fileNeeds.notices.map((n) => (
       <div key={n.key} style={{ display: "contents" }} data-help={HELP.needs}>
         <NeedsNotice
@@ -97,6 +116,8 @@ export type BoardNeed = {
   over: ReactNode;
   /** Run settings' keys, the notice's own. */
   keys: ReactNode;
+  /** The dialog asking about updates or closing to reopen, while one is asked. */
+  offer?: ReactNode;
 };
 
 /** The board `id` ("<package>/<board>") that the flow in `file` (absent: not saved) names and the station hasn't; null
@@ -137,6 +158,7 @@ export function useBoardNeed(
   const { onFind, onDetails } = keysOf(page);
   return {
     text: said,
+    offer: needs.offer,
     over: toDo ? (
       !entry!.hidden && (
         <div style={{ display: "contents" }} data-help={HELP.needs}>

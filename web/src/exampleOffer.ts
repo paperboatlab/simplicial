@@ -2,15 +2,26 @@
 // opens it (useExampleOffer); the calls and the words are Simplicial's.
 import { type Example, useExampleOffer as useOffer, type useToasts } from "@paperboatlab/ui";
 import { useState } from "react";
-import { failed as failure, toast } from "./docs.ts";
-import { installPackage, listExamples, openExample, packagePlan } from "./hubs.ts";
+import { APP, failed as failure, toast } from "./docs.ts";
+import {
+  GUEST,
+  installPackage,
+  listExamples,
+  openApps,
+  openExample,
+  packagePlan,
+  planAppReopen,
+  runAppReopen,
+} from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
 
-/** from: the folder an example opens beside; notes: the window toasts; failed: say an error there. */
+/** from: the folder an example opens beside; notes: the window toasts; failed: say an error there; working: whether
+ *  something is still running here (said before closing to update). */
 export function useExampleOffer(
   from: string | undefined,
   notes: ReturnType<typeof useToasts>,
   failed: (id: MessageId, err: unknown, params?: Values) => void,
+  working?: () => boolean,
 ) {
   const [examples, setExamples] = useState<Example[]>([]);
   const offers = useOffer({
@@ -20,6 +31,20 @@ export function useExampleOffer(
     install: async (o, line) => {
       await installPackage(o.pkg, o.version ?? "", line);
       setExamples(await listExamples());
+    },
+    app: {
+      guest: GUEST,
+      open: () => void openApps().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
+      ...(GUEST
+        ? {}
+        : {
+            reopen: {
+              app: APP,
+              plan: (needs) => planAppReopen(needs.action, needs.app),
+              run: (needs, example) => runAppReopen(needs.action, needs.app, example),
+              ...(working && { working }),
+            },
+          }),
     },
     show: notes.show,
     said: {
