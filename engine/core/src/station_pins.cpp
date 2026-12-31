@@ -68,7 +68,8 @@ void refuse_unsaid(const std::map<std::string, const json*, std::less<>>& nodes,
       if (own != nodes.end() && left_out(*own->second)) continue;
       const auto& ports = block->writes ? item.entry->def.block->inputs : item.entry->def.block->outputs;
       if (std::ranges::find(ports, block->pin, &toolkit::PortDef::id) != ports.end())
-        throw GraphError(id, "export this station again: its " + block->pin + " does not say it is a pin");
+        throw GraphError(id, "this station does not say that " + block->pin +
+                                 " is a pin: export it again, update its package, or give the port its \"pin\"");
     }
   }
 }
