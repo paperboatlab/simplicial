@@ -22,7 +22,7 @@ const RIG: BlockDef = {
   type: "test-rig",
   label: "Rig",
   kind: "function",
-  inputs: [{ id: "D3", type: "signal" }],
+  inputs: [{ id: "D2", type: "signal", pin: "pwm_out" }],
   outputs: [],
   params: [],
   group: "pins",

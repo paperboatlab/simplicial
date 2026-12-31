@@ -206,10 +206,9 @@ Graph prepare_graph(const json& saved, const toolkit::Catalog& catalog, StationO
   // The sheet's flow type (#9): each block must work in it.
   if (auto mismatch = toolkit::flow_mismatch(saved, catalog)) throw GraphError(mismatch->node, mismatch->message);
 
-  // From here on the flow as it runs: its pin blocks wired to the station's ports of their names.
-  auto joined = join ? join_pins(saved, catalog, station) : std::nullopt;
-  if (joined) out.notes = std::move(joined->notes);
-  const json& graph = joined ? joined->graph : saved;
+  // From here on the flow as it runs: with a pin block at each pin of the station's.
+  const auto joined = join ? with_pin_blocks(saved, catalog, station) : std::nullopt;
+  const json& graph = joined ? *joined : saved;
 
   // Story groups first: which blocks belong to which story.
   std::map<std::string, double> story_seconds;
@@ -246,9 +245,10 @@ Graph prepare_graph(const json& saved, const toolkit::Catalog& catalog, StationO
     node.comment = n.value("comment", "");
     const bool commented_out = node.commented && node.comment_mode == "out";
     const auto type = n.at("type").get<std::string>();
-    // join_pins' blocks are in no catalog: one may have come with a part of a flow that was joined as a whole (tune)
-    node.entry = joined_entry(type);
-    if (!node.entry) node.entry = catalog.find(type);
+    // with_pin_blocks' blocks are in no catalog: one may have come with a part of a flow that was joined as a whole (tune)
+    node.entry = added_entry(type);
+    if (node.entry) node.of = n.value("of", "");
+    else node.entry = catalog.find(type);
     if (!node.entry)
       throw GraphError(node.id, "block " + node.id + " has the unknown type \"" + type +
                                     "\": this station doesn't offer it (anymore); replace or remove it");

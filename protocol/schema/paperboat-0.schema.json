@@ -4071,7 +4071,7 @@
         "behind": {
           "type": "string",
           "enum": ["real"],
-          "description": "What is behind the pins, for a flow with pin blocks on a station whose inputs and outputs are called like pins (D9, A0): absent, the station, a model of what they are wired to (a board's program then runs with it behind its pins, which stay off); real, a board's own pins. This computer has no real pins: real is refused there. A flow without a pin block, or a station without such ports, takes no notice of it."
+          "description": "What is behind the pins, where a station's ports say which pins they are (D9, A0) and the flow has a pin block or the station's block: absent, the station, a model of what they are wired to (a board's program then runs with it behind its pins, which stay off); real, a board's own pins. This computer has no real pins: real is refused there. Elsewhere it is taken no notice of."
         },
         "solver_options": {
           "type": "object",

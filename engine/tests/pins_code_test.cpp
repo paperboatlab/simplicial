@@ -588,7 +588,7 @@ TEST_CASE("A pin that the board hasn't, or that two settings name, is refused wh
   }
 }
 
-TEST_CASE("A program has the real pins: a station with ports of their names is no part of it") {
+TEST_CASE("A program has the real pins: a station whose ports say pins is no part of it") {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
     motor_rig::add(r);
@@ -634,12 +634,11 @@ TEST_CASE("The station's objects, and what only feeds them, are behind the pins 
   static const tk::Catalog described = tk::described_catalog(tk::catalog_message(whole), ours);
 
   const json motor = {{"objects", {{{"id", "rig"}, {"type", "motor_rig"}}}}};
-  const json pins = json::array({node("half", "constant", {{"value", 0.5}}), node("pwm", "pwm_out", {{"pin", "D9"}})});
+  const json pins = json::array({node("half", "constant", {{"value", 0.5}}), node("rig", "motor_rig")});
   json nodes = pins;
   nodes.push_back(node("push", "gust"));
-  nodes.push_back(node("rig", "motor_rig"));
-  const json graph = flow(nodes, {{"half.y", "pwm.u"}, {"pwm.sim", "rig.D9"}, {"push.y", "rig.load"}});
-  const json alone = flow(pins, {{"half.y", "pwm.u"}});
+  const json graph = flow(nodes, {{"half.y", "rig.D9"}, {"push.y", "rig.load"}});
+  const json alone = flow(pins, {{"half.y", "rig.D9"}});
 
   for (const tk::Target& board : boards()) {
     if (std::ranges::find(board.pins.pwm, "D9") == board.pins.pwm.end()) continue;
@@ -652,20 +651,25 @@ TEST_CASE("The station's objects, and what only feeds them, are behind the pins 
         return core::write_program(spec, of, settings, motor, nullptr, "x", &on).sketch;
       };
       CHECK(write(graph, real) == write(alone, real));
+      // the block goes and its pins stay
+      CHECK_THAT(write(alone, real), Catch::Matchers::ContainsSubstring("pwmPin(D9);"));
       CHECK_THROWS_WITH(write(graph, spec.run), Catch::Matchers::ContainsSubstring("choose Real pins"));
 
       // what the board would need of them is refused by its name
-      const json watched = flow(json::array({pins[0], pins[1], node("rig", "motor_rig"), scope("see")}),
-                                {{"half.y", "pwm.u"}, {"pwm.sim", "rig.D9"}, {"rig.drive", "see.a"}});
+      const json watched =
+          flow(json::array({pins[0], pins[1], scope("see")}), {{"half.y", "rig.D9"}, {"rig.drive", "see.a"}});
       CHECK_THROWS_WITH(write(watched, real), "rig: acts on a station object, which is on this computer");
 
-      // without a pin block the flow is as it was
-      const json none = flow(json::array({node("k", "constant"), node("rig", "motor_rig")}), {{"k.y", "rig.load"}});
-      CHECK_THROWS_WITH(write(none, spec.run), "rig: acts on a station object, which is on this computer");
+      // a station without pins is as it was
+      const json none = flow(json::array({node("k", "constant"), node("rig", "plain_rig")}), {{"k.y", "rig.duty"}});
+      const json plain = {{"objects", {{{"id", "rig"}, {"type", "plain_rig"}}}}};
+      CHECK_THROWS_WITH(core::write_program(spec, none, spec.run, plain, nullptr, "x", &on),
+                        "rig: acts on a station object, which is on this computer");
     }
     // the station's own block has no code where only its catalog is
-    const json own = flow(json::array({pins[0], pins[1], node("push", "gust"), scope("see")}),
-                          {{"half.y", "pwm.u"}, {"push.y", "see.a"}});
+    const json own =
+        flow(json::array({pins[0], node("pwm", "pwm_out", {{"pin", "D9"}}), node("push", "gust"), scope("see")}),
+             {{"half.y", "pwm.u"}, {"push.y", "see.a"}});
     const auto spec = station(described, "rk4");
     CHECK_THROWS_WITH(core::write_program(spec, own, spec.run, nullptr, nullptr, "x", &on),
                       "push: Gust can't run on a board");

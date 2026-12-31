@@ -17,22 +17,18 @@ const PWM = block("pwm", [pin("pin", "D9")], {
   inputs: [{ id: "duty", type: "signal" }],
   outputs: [{ id: "out", type: "signal", stand_in: true }],
 });
-// a block of two pins joins by its first one
 const ENCODER = block("encoder", [pin("a", "IN1"), pin("b", "IN2")], {
   inputs: [{ id: "speed", type: "signal", stand_in: true }],
   outputs: [{ id: "count", type: "signal" }],
 });
-const rig = (type: string, inputs: string[], outputs: string[]) =>
-  block(type, [], {
-    inputs: inputs.map((id) => ({ id, type: "signal" })),
-    outputs: outputs.map((id) => ({ id, type: "signal" })),
-  });
+type Port = BlockDef["inputs"][number];
+const port = (id: string, pinned?: Port["pin"]): Port => ({ id, type: "signal", pin: pinned });
+const rig = (type: string, inputs: Port[], outputs: Port[]) => block(type, [], { inputs, outputs });
 const RIGS = [
-  rig("motor", ["D9"], ["A0"]),
-  rig("plain", ["u"], ["y"]),
-  rig("first", [], ["IN1"]),
-  rig("second", [], ["IN2"]),
-  block("stepped", [], { inputs: [{ id: "D9", type: "step" }], outputs: [] }),
+  rig("motor", [port("D9", "pwm_out")], [port("A0", "analog_in"), port("speed")]),
+  rig("plain", [port("u")], [port("y")]),
+  // exported before a port could say which pin it is: its names say nothing
+  rig("unsaid", [port("D9")], [port("A0")]),
 ];
 const BLOCKS = [PWM, ENCODER, ...RIGS];
 const OBJECTS = RIGS.map(
@@ -42,25 +38,26 @@ const station = (...types: string[]): Station => ({ objects: types.map((type) =>
 const flow = (...nodes: GraphNode[]) => fromGraph({ nodes, edges: [] }, BLOCKS).nodes;
 const on = (nodes: FlowNode[], at: Station | null) => onPins(nodes, at, OBJECTS, BLOCKS);
 
-test("there is a choice where a pin block stands on a station with a port of its pin, or called like a pin", () => {
+test("there is a choice where the station says pins and the flow has a pin block or the station's block", () => {
   const pwm = flow({ id: "p", type: "pwm" });
   assert.equal(on(pwm, station("motor")), true);
   assert.equal(on(pwm, station("plain")), false);
+  assert.equal(on(pwm, station("unsaid")), false);
   assert.equal(on(pwm, station()), false);
   assert.equal(on(pwm, null), false);
-  assert.equal(on(pwm, station("stepped")), false, "a step port is no pin");
-  // a flow without a pin block has nothing to do with pins
+  assert.equal(on(flow({ id: "e", type: "encoder" }), station("motor")), true);
+  // the station's block carries pins by itself
+  assert.equal(on(flow({ id: "motor", type: "motor" }), station("motor")), true);
+  assert.equal(on(flow({ id: "plain", type: "plain" }), station("plain")), false);
+  // neither is there
   assert.equal(on(flow(), station("motor")), false);
   assert.equal(on(flow({ id: "p", type: "pwm", commented: true }), station("motor")), false);
-  // an object whose block is commented out is left alone, and so are its pins
+  assert.equal(on(flow({ id: "motor", type: "motor", commented: true }), station("motor")), false);
   assert.equal(
     on(flow({ id: "p", type: "pwm" }, { id: "motor", type: "motor", commented: true }), station("motor")),
-    false,
+    true,
+    "a pin block is one, whatever the station's block is",
   );
-  // a port of another name is a pin when a block is on it
-  const encoder = flow({ id: "e", type: "encoder" });
-  assert.equal(on(encoder, station("first")), true);
-  assert.equal(on(encoder, station("second")), false);
 });
 
 test("the run controls say where the flow runs and what is behind its pins", () => {

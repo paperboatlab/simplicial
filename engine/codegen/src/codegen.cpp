@@ -267,9 +267,10 @@ void check_pins(const toolkit::Target& board, const std::vector<const Node*>& bl
   std::map<std::string, std::string> used;  // a pin: the block on it
   for (const Node* n : blocks) {
     const auto [params, config] = n->entry->settings(n->params, n->text);
+    const std::string& id = n->of.empty() ? n->id : n->of;  // a station's pin is said of the station's block
     for (const auto& p : n->def.params) {
       if (p.pins.empty() || (!p.if_param.empty() && toolkit::get_or(params, p.if_param) == 0)) continue;
-      const auto refuse = [&](const std::string& why) { throw ProgramError(n->id, n->id + ": " + why); };
+      const auto refuse = [&](const std::string& why) { throw ProgramError(id, id + ": " + why); };
       const std::string pin = pin_of(config, p);
       if (pin.empty()) refuse("pick a pin for it");
       if (const auto why = unlisted(board, p, pin); !why.empty()) refuse(why);
@@ -277,9 +278,9 @@ void check_pins(const toolkit::Target& board, const std::vector<const Node*>& bl
         if (std::ranges::find(taken.pins, pin) != taken.pins.end() && (taken.of.empty() || taken.of == p.pins) &&
             (taken.by.empty() || types.contains(taken.by)))
           refuse("pin " + pin + " isn't free: " + taken.why);
-      if (const auto [other, fresh] = used.emplace(pin, n->id); !fresh)
-        refuse(other->second == n->id ? "two of its settings are pin " + pin
-                                      : "pin " + pin + " is used by " + other->second);
+      if (const auto [other, fresh] = used.emplace(pin, id); !fresh)
+        refuse(other->second == id ? "two of its settings are pin " + pin
+                                   : "pin " + pin + " is used by " + other->second);
     }
   }
 }
@@ -659,8 +660,11 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
         throw ProgramError(id, id + ": its confirmed value is no number");
     }
   }
-  // what only a simulation has is taken out, and the rest is made again: in its own order, with its own loops
-  const auto board_graph = without_simulation(run->graph(), graph);
+  // what only a simulation has is taken out, and the rest is made again: in its own order, with its own loops. Out of
+  // the flow with the pin blocks of the station's blocks (graph.hpp): those blocks go, and their pins stay.
+  auto objects = make_station(station, *spec.catalog);
+  const auto pinned = with_pin_blocks(graph, *spec.catalog, objects);
+  const auto board_graph = without_simulation(run->graph(), pinned ? *pinned : graph);
   if (board_graph) run = started(*board_graph);
   const Graph& g = run->graph();
   if (board) check_step(board->target, settings.dt, board->upload);

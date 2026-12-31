@@ -727,24 +727,21 @@ const core::Station& rig_station() {
 
 const json kRigObjects = {{"objects", {{{"id", "rig"}, {"type", "motor_rig"}}}}};
 
-// A P controller of the shaft's speed, all on pins, with a Scope on what it reads.
+// A P controller of the shaft's speed, wired straight to the rig's pins, with a Scope on what it reads.
 json rig_flow() {
   return {{"nodes",
-           {node("want", "constant", {{"value", 40}}), node("sum", "sum", {{"signs", "+-"}}),
-            node("gain", "gain", {{"k", 0.01}}), node("pwm", "pwm_out", {{"pin", "D9"}}),
-            node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}}), node("dial", "analog_in", {{"pin", "A0"}}),
-            node("scope", "scope", {{"inputs", 3}})}},
+           {node("want", "constant", {{"value", 0.4}}), node("sum", "sum", {{"signs", "+-"}}),
+            node("gain", "gain", {{"k", 1}}), node("rig", "motor_rig"), node("scope", "scope", {{"inputs", 3}})}},
           {"edges",
-           {wire("want.y", "sum.a"), wire("shaft.speed", "sum.b"), wire("sum.y", "gain.u"), wire("gain.y", "pwm.u"),
-            wire("shaft.speed", "scope.a"), wire("dial.y", "scope.b"), wire("shaft.angle", "scope.c")}},
+           {wire("want.y", "sum.a"), wire("rig.A0", "sum.b"), wire("sum.y", "gain.u"), wire("gain.y", "rig.D9"),
+            wire("rig.A0", "scope.a"), wire("rig.D2", "scope.b"), wire("sum.y", "scope.c")}},
           {"flow", "signal"}};
 }
 
-// What rig_flow()'s program does, on the stand-in board: the duty from the speed at the encoder's B, and its Scope.
+// What rig_flow()'s program does, on the stand-in board: the duty from A0, and its Scope.
 fake_board::Board::Step p_controller(const std::map<std::string, float>& pins) {
-  const float speed = pins.at("D3");
-  return {.written = {std::clamp(0.01f * (40.0f - speed), 0.0f, 1.0f)},
-          .signals = {speed, pins.at("A0"), pins.at("D2")}};
+  const float speed = pins.at("A0"), error = 0.4f - speed;
+  return {.written = {std::clamp(error, 0.0f, 1.0f)}, .signals = {speed, pins.at("D2"), error}};
 }
 
 // The samples of each signal: "scope.a".
@@ -810,7 +807,7 @@ TEST_CASE(
       CHECK_THAT(board.at(port)[i], Catch::Matchers::WithinAbs(here.at(port)[i], 1e-4));
     }
   }
-  CHECK(board.at("scope.a").back() > 10);  // the loop closes: the shaft turns
+  CHECK(board.at("scope.a").back() > 0.1);  // the loop closes: the shaft turns
 
   std::lock_guard lock(rig.board->mutex);
   // before go, one that waits for the board, twenty that time the line and one that says how the steps go; then a set
@@ -821,7 +818,7 @@ TEST_CASE(
   for (std::uint32_t k = 1; k <= 20; ++k) CHECK(std::ranges::find(steps, k) != steps.end());
   CHECK(rig.board->goes == 1);
   CHECK(rig.board->stops == 1);
-  CHECK(rig.board->program_text().find("simplicial_pins[] = {3, ") != std::string::npos);
+  CHECK(rig.board->program_text().find("simplicial_pins[] = {2, ") != std::string::npos);
   // the sketch kept beside the flow is the one that runs by itself, with the real pins behind it
   std::ifstream beside(rig.package.flows / "rig" / "rig.ino");
   const std::string sketch(std::istreambuf_iterator<char>(beside), {});

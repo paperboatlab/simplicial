@@ -8,7 +8,7 @@
 add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/station.cpp
   src/graph.cpp
-  src/join.cpp
+  src/station_pins.cpp
   src/cache.cpp
   src/run.cpp
   src/executors.cpp

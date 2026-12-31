@@ -44,18 +44,28 @@ BoardFiles own_files() { return {{"simplicial_math.h", kSimplicialMath}}; }
 // The solvers whose steps vary: a board steps only every clock step.
 bool varies(const std::string& solver) { return solver == "rk45" || solver == "cvode" || solver == "ida"; }
 
-// Whether the job's run has a model behind the pins: the station has ports that the flow's pins are joined to by name,
-// and Real pins wasn't chosen. A flow or a station that can't be read has none: the writing says what is wrong with it.
+// Whether the job's run has a model behind the pins: the station's ports say which pins they are, the flow has a pin
+// block or the station's block, and Real pins wasn't chosen. A flow or a station that can't be read has none: the
+// writing says what is wrong with it.
 bool behind_model(const BoardJob& job) {
   if (job.kind != BoardJob::Kind::run || job.settings.behind == "real" || !job.spec) return false;
   try {
     const toolkit::Catalog& catalog = *job.spec->catalog;
     const toolkit::Variables variables(job.variables);
-    return has_pin_ports(toolkit::resolve_graph(job.graph, catalog, variables), catalog,
-                         make_station(toolkit::resolve_station(job.station, catalog, variables), catalog));
+    return has_station_pins(toolkit::resolve_graph(job.graph, catalog, variables), catalog,
+                            make_station(toolkit::resolve_station(job.station, catalog, variables), catalog));
   } catch (const std::exception&) {
     return false;
   }
+}
+
+// The job's flow with the pin blocks at its station's pins, as its program has them: the model's side is made of it.
+json with_station_pins(const BoardJob& job) {
+  const toolkit::Catalog& catalog = *job.spec->catalog;
+  const toolkit::Variables variables(job.variables);
+  const auto joined = with_pin_blocks(job.graph, catalog,
+                                      make_station(toolkit::resolve_station(job.station, catalog, variables), catalog));
+  return joined ? *joined : job.graph;
 }
 
 // What the formulas typed into the Board's blocks come to, as a run says them as it starts (core/run.hpp). The program
@@ -843,7 +853,7 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
     return true;
   };
 
-  const json side = model_side(job.graph, program);
+  const json side = model_side(with_station_pins(job), program);
   const std::stop_source unstopped;  // the board's steps say when the model's run is over
   job.page->run(id, side, job.station, job.variables, settings, emit, nullptr,
                 {.keys = held, .tune = changed, .paced = false, .board = exchange}, unstopped.get_token());

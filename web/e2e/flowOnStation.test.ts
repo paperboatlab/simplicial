@@ -1,6 +1,7 @@
 // A flow made on another station, opened on the window's own: the question "Another station" and its "Open on …", on a
-// hub with Motor speed (on the scratchpad) and a stand-in motor rig (engine/tests/motor_rig.hpp), whose D9 and D2 the
-// flow's pin blocks find by their names. The flow is changed, and only a Save writes the station into its file.
+// hub with Motor speed (on the scratchpad) and a stand-in motor rig (engine/tests/motor_rig.hpp), whose block the flow
+// doesn't have, so the flow runs on its own motor behind its pins. The flow is changed, and only a Save writes the
+// station into its file.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -52,16 +53,15 @@ const MOTOR_SPEED = {
   run: { duration: 3, dt: 0.01 },
 };
 
-/** What the station says of a run: the last value of each graph, the lines of its log, and how it ended. */
+/** What the station says of a run: the last value of each graph, and how it ended. */
 function follow(page: Page) {
-  const said = { last: new Map<string, number>(), log: [] as string[], finished: [] as string[] };
+  const said = { last: new Map<string, number>(), finished: [] as string[] };
   page.on("websocket", (socket) =>
     socket.on("framereceived", ({ payload }) => {
-      if (typeof payload !== "string" || !/"(signals?|log|run\.finished)"/.test(payload)) return;
+      if (typeof payload !== "string" || !/"(signals?|run\.finished)"/.test(payload)) return;
       const message = JSON.parse(payload);
       for (const item of message.type === "signals" ? message.list : [message])
         if (item.type === "signal") said.last.set(item.node, item.v);
-      if (message.type === "log") said.log.push(message.text);
       if (message.type === "run.finished") said.finished.push(message.status);
     }),
   );
@@ -123,7 +123,7 @@ async function onRig(tmp: string, sv: Services, hub: string, more: NodeJS.Proces
   };
 }
 
-test("Another station: Open on this window's station, run on the rig, and only Save writes it", {
+test("Another station: Open on this window's station, run there, and only Save writes it", {
   skip,
   timeout: 300_000,
 }, async () => {
@@ -167,14 +167,13 @@ test("Another station: Open on this window's station, run on the rig, and only S
     assert.equal(await blocks.count(), MOTOR_SPEED.flow.nodes.length);
     assert.equal(await changed.count(), 1);
 
-    // the run is the rig's motor: it holds 10 rad/s with a duty of 0.1, where the flow's own would need 0.56
+    // the rig's pins are its block's, which isn't in this flow: its own motor holds 10 rad/s, with a duty of 0.56
     await page.locator('.run-player button[aria-label="Run"]:enabled').waitFor();
     await page.keyboard.press(shortcut("r"));
     await waitFor("the run to end", () => said.finished.length > 0, 60_000);
     assert.deepEqual(said.finished, ["done"]);
-    assert.ok(said.log.includes("D2 comes from the station, not from shaft's input"), said.log.join("\n"));
     assert.ok(Math.abs(said.last.get("speed")! - 10) < 0.3, `speed ${said.last.get("speed")}`);
-    assert.ok(Math.abs(said.last.get("duty")! - 0.1) < 0.02, `duty ${said.last.get("duty")}`);
+    assert.ok(Math.abs(said.last.get("duty")! - 0.56) < 0.03, `duty ${said.last.get("duty")}`);
     assert.equal(fs.readFileSync(flow, "utf8"), TEXT, "a run writes no file");
 
     // closed without Save, it is as it was
