@@ -247,6 +247,9 @@ def _self_check() -> None:
     assert not to_station.is_valid({"type": "tune.measure", "id": "a", "pid": "pid", "band": 0})
     assert to_station.is_valid({"type": "graph.run", "graph": graph, "measure": {"id": "a", "pid": "pid"}})
     assert to_ui.is_valid({"type": "tune.measured", "id": "a", "pid": "pid", "plant": plant, "fit": 99.5})
+    icon = Validator({**schema, "$ref": "#/$defs/IconDef"})
+    assert icon.is_valid({"w": 2, "h": 3, "names": True, "g": []})
+    assert not icon.is_valid({"w": 0, "g": []}) and not icon.is_valid({"names": "yes", "g": []})
     assert not to_station.is_valid({"type": "graph.run", "graph": graph, "flow_file": 1})
     assert not to_station.is_valid({"type": "no.such.message"})
     assert not to_ui.is_valid({"type": "run.finished"})  # no status
