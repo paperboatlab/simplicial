@@ -189,17 +189,30 @@ EventRelay::~EventRelay() {
 
 namespace {
 
-// The scratchpad a page server started for its windows (start_scratchpad) goes with the last page server: nothing else
-// would stop it (#616). One a person started has its start's record on the port, and stays.
-void stop_scratchpad() {
-  if (const char* no = std::getenv("PAPERBOAT_NO_SCRATCHPAD"); no && *no && std::string_view(no) != "0") return;
-  constexpr int kPort = 51301;
-  if (StationManager::page_server_running()) return;
-  for (const auto& start : StationManager::list_starting_stations())
-    if (start.port == kPort && start.state != "failed") return;
-  for (const auto& station : StationManager::list_running_stations())
-    if (station.port == kPort && station.domain == "scratchpad") StationManager::free_port(kPort, 2000);
-}
+// The page's own scratchpad, on a port of its own: every window has one, whatever else runs on this computer. A shared
+// hub's is the gateway's to start (share).
+class OwnScratchpad {
+ public:
+  OwnScratchpad(int page_port, bool shared) : page_(page_port), ended_(shared) {}
+  // Its port, started again where it has ended; 0 where there is none.
+  int port() {
+    std::lock_guard lock(mutex_);
+    if (!ended_ && !(pad_.pid > 0 && ProcessRunner::is_alive(pad_.pid)))
+      pad_ = StationManager::start_scratchpad(0, page_);
+    return pad_.port;
+  }
+  void end() {
+    std::lock_guard lock(mutex_);
+    ended_ = true;
+    StationManager::stop_scratchpad(pad_);
+  }
+
+ private:
+  const int page_;
+  std::mutex mutex_;
+  StationManager::Scratchpad pad_;
+  bool ended_;
+};
 
 }  // namespace
 
@@ -320,7 +333,9 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
             live.set(id, m.value("variables", json::array()), m["source"].get<std::string>());
         }
       }));
-  server.setOnConnectionCallback(guarded_http([&root, &routes, &launch, &launched, &refused](
+  OwnScratchpad scratchpad(port, std::getenv("PAPERBOAT_GATEWAY_TOKEN") != nullptr);
+  StationManager::serving_page(port);  // before anything lists stations
+  server.setOnConnectionCallback(guarded_http([&root, &routes, &launch, &launched, &refused, &scratchpad](
                                                   const ix::HttpRequestPtr& request,
                                                   const std::shared_ptr<ix::ConnectionState>& conn) {
     if (std::string no = refused(*conn); !no.empty()) return respond(403, "text/plain", std::move(no));
@@ -382,6 +397,8 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
           const json s = workspace::settings(paperboat_cli());
           const std::string theme = s.contains("theme") && s["theme"].is_string() ? s["theme"].get<std::string>() : "";
           if (theme == "light" || theme == "dark") text.insert(at + 5, " data-theme=\"" + theme + "\"");
+          // the same way as a shared hub's page is told its own
+          if (const int own = scratchpad.port()) text.insert(at + 5, " data-station=\"" + std::to_string(own) + "\"");
         }
       }
     }
@@ -392,6 +409,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     std::cerr << "error: cannot serve the web app on port " << port << ": " << error << '\n';
     return 1;
   }
+  scratchpad.port();  // started before the first page asks for it
   server.start();
   // the record Julix finds it by (a page's: no station lists it); a stale one goes with its process
   RunningStation page;
@@ -415,7 +433,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   // server goes: its record, and no waiting on its threads
   ProcessRunner::end_background();
   StationManager::unregister_running_station(port);
-  stop_scratchpad();
+  scratchpad.end();
   std::_Exit(0);
 }
 

@@ -2,6 +2,8 @@
 
 #include "common.hpp"
 
+#include <atomic>
+
 #ifndef _WIN32
 #include <sys/file.h>  // flock
 #endif
@@ -108,6 +110,7 @@ void StationManager::register_running_station(const RunningStation& station) {
               {"ws_url", local_ws(station.ws_url) ? station.ws_url : ws_url(station.port)},
               {"started_at", station.started_at > 0 ? station.started_at : current_timestamp()}};
   if (station.page) doc["page"] = true;
+  if (station.page_port > 0) doc["page_port"] = station.page_port;
   if (const long long started = process_start(station.pid)) doc["pid_start"] = started;
 
   write_record(p, doc.dump(2) + '\n');
@@ -126,8 +129,15 @@ void StationManager::unregister_own_station(int port) {
   if (doc.is_object() && doc.value("pid", json()) == platform::current_pid()) unregister_running_station(port);
 }
 
+namespace {
+std::atomic<int> served_page{0};  // the port of the page this process serves (serving_page); 0: it serves none
+}
+
+void StationManager::serving_page(int port) { served_page = port; }
+
 std::vector<RunningStation> StationManager::list_running_stations() {
   std::vector<RunningStation> result;
+  const int page = served_page;
   if (const fs::path rdir = runtime_dir(); fs::is_directory(rdir)) {
     std::error_code ec;
     for (const auto& entry : fs::directory_iterator(rdir, ec)) {
@@ -166,6 +176,8 @@ std::vector<RunningStation> StationManager::list_running_stations() {
         b.ws_url = doc.value("ws_url", ws_url(port));
         if (!local_ws(b.ws_url)) continue;  // not on this machine: never connected to
         b.started_at = doc.value("started_at", int64_t{0});
+        b.page_port = doc.value("page_port", 0);
+        if (page && b.page_port && b.page_port != page) continue;  // another page's scratchpad
 
         result.push_back(std::move(b));
       } catch (...) {
@@ -189,21 +201,6 @@ std::vector<RunningStation> StationManager::list_running_stations() {
 
   std::ranges::sort(result, [](const RunningStation& a, const RunningStation& b) { return a.port < b.port; });
   return result;
-}
-
-bool StationManager::page_server_running() {
-  std::error_code ec;
-  for (const auto& entry : fs::directory_iterator(runtime_dir(), ec)) {
-    const fs::path path = entry.path();
-    std::string text;
-    if (!path.filename().string().starts_with("station-") || path.extension() != ".json" || !read_record(path, text))
-      continue;
-    const json doc = json::parse(text, nullptr, /*allow_exceptions=*/false);
-    if (!doc.is_object() || !doc.contains("page") || doc["page"] != true) continue;
-    if (doc.contains("pid") && doc["pid"].is_number_integer() && ProcessRunner::is_alive(doc["pid"].get<int>()))
-      return true;
-  }
-  return false;
 }
 
 namespace {
