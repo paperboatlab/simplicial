@@ -1,6 +1,5 @@
-// A window of Simplicial turned into another app by the switcher's morph (#1157): its server, its scratchpad and the
-// station it started stay for Settings' "Keep the previous app running", and past it while a run still goes. Coming
-// back ends the wait; after it, all of them end.
+// A window turned into another app keeps its page server, its scratchpad and its station for Settings' "Keep the previous
+// app running", and past it while a run still goes; coming back ends that wait.
 import assert from "node:assert/strict";
 import http from "node:http";
 import type net from "node:net";
@@ -12,19 +11,7 @@ import { opened, skip } from "./windowFixture.ts";
 /** A stand-in Malachite page, and a window on the station turned into it by the switcher's morph (a click on a .md with
  *  Settings' "Straight to the app"), with Settings keeping the app left for `keepMinutes`; `run`: with a run going,
  *  which the switch asks nothing about, of `seconds`. */
-async function switchedAway(tag: string, keepMinutes: number, run = false, seconds = 120) {
-  const flow = {
-    paperboat: 1,
-    station: { name: "scratchpad" },
-    flow: {
-      nodes: [
-        { id: "c1", type: "constant", params: {}, pos: [0, 0] },
-        { id: "d1", type: "display", params: {}, pos: [200, 0] },
-      ],
-      edges: [{ from: ["c1", "y"], to: ["d1", "in"] }],
-    },
-    run: { duration: seconds, speed: 1 },
-  };
+async function switchedAway(tag: string, keepMinutes: number, run = false, seconds?: number) {
   const other = http.createServer((_q, r) => r.end("<!doctype html><title>Malachite</title>"));
   await new Promise<void>((done) => other.listen(0, "127.0.0.1", done));
   const there = `http://127.0.0.1:${(other.address() as net.AddressInfo).port}`;
@@ -37,7 +24,7 @@ async function switchedAway(tag: string, keepMinutes: number, run = false, secon
     `  "settings --json") echo '${JSON.stringify({ version: 1, otherFiles: "app", keepMinutes })}' ;;
   "app list"*) echo '${JSON.stringify(apps)}' ;;
   "app open "*) echo '{"url":"${there}"}' ;;`,
-    { "step.md": "# Step\n", "loop.psf": JSON.stringify(flow) }, // another app's file, and a flow that runs a while
+    seconds,
   );
   const asked: string[] = [];
   win.page.on("dialog", (d) => {

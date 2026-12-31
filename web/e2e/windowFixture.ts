@@ -1,5 +1,5 @@
-// A window on a folder that is a station, for the tests of what its closing ends (windowClose.test.ts,
-// windowSwitch.test.ts).
+// What the tests of Simplicial's windows stand on (windowClose.test.ts, windowSwitch.test.ts): a window on a folder that
+// is a station, with that station and the window's scratchpad running, and what tells whether they still do.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,15 +9,31 @@ import { hubCli, listening, Services, stationFolder } from "./stationFixture.ts"
 export const skip = missing || (!process.env.PAPERBOATD && "no paperboatd (scripts/build_pbr_service.sh)");
 
 /** A window on a folder that is a station, with the station started by its person; `env` as `paperboat app open` has it
- *  for a server it starts for a window. `cli`: more that the stand-in CLI answers; `files`: more in the folder. */
-export async function opened(tag: string, cli = "", files: Record<string, string> = {}) {
+ *  for a server it starts for a window. `cli`: more that the stand-in CLI answers; `seconds`: how long loop.psf runs. */
+export async function opened(tag: string, cli = "", seconds = 120) {
   const tmp = tempDir(tag);
   const sv = new Services();
   const dir = path.join(tmp, "scratchpad");
   stationFolder(dir);
-  for (const [name, text] of Object.entries(files)) {
+  // another app's file, to switch the window to it, and a flow that runs for a while; as old as the station's own files
+  const flow = {
+    paperboat: 1,
+    station: { name: "scratchpad" },
+    flow: {
+      nodes: [
+        { id: "c1", type: "constant", params: {}, pos: [0, 0] },
+        { id: "d1", type: "display", params: {}, pos: [200, 0] },
+      ],
+      edges: [{ from: ["c1", "y"], to: ["d1", "in"] }],
+    },
+    run: { duration: seconds, speed: 1 },
+  };
+  for (const [name, text] of [
+    ["step.md", "# Step\n"],
+    ["loop.psf", JSON.stringify(flow)],
+  ] as const) {
     fs.writeFileSync(path.join(dir, name), text);
-    fs.utimesSync(path.join(dir, name), 0, 0); // as old as the station's own files, or they would be built again
+    fs.utimesSync(path.join(dir, name), 0, 0);
   }
   const env = sv.env(tmp, hubCli(tmp, [], cli), {
     PAPERBOAT_SESSION: `e2e-${tag}-${process.pid}`,

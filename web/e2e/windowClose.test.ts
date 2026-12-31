@@ -1,7 +1,7 @@
 // Closing Simplicial's windows (#1157): the page server a window was opened with, its scratchpad and the station it
 // started run while a window is on it, through a reload and one of two windows closing, and end within half a minute of
 // the last one closing. A window counts while it loads, and one whose socket a proxy refuses counts too. A page server
-// killed outright takes what it started with it. A window turned into another app: windowSwitch.test.ts.
+// killed outright takes what it started with it.
 import assert from "node:assert/strict";
 import http from "node:http";
 import type net from "node:net";

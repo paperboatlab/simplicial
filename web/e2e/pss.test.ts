@@ -250,3 +250,64 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
     await app.stop();
   }
 });
+
+test("a subsystem's Parameters window shows a label and a param's value whole", {
+  skip: missing,
+  timeout: 180_000,
+}, async () => {
+  const tmp = tempDir("pss-window");
+  const folder = path.join(tmp, "flows");
+  fs.mkdirSync(folder);
+  const label = { kp: "Proportional gain", u_max: "Largest voltage" };
+  fs.writeFileSync(
+    path.join(folder, "speed.psf"),
+    JSON.stringify({
+      paperboat: 1,
+      station: { name: "scratchpad" },
+      flow: {
+        // a PID: external_gains is as long as a param's name gets
+        nodes: [{ id: "pid", type: "pid", params: { kp: { var: "kp" }, u_max: { var: "u_max" } }, pos: [0, 0] }],
+        edges: [],
+        groups: [
+          {
+            id: "ctl",
+            kind: "subsystem",
+            label: "Controller",
+            nodes: ["pid"],
+            pos: [0, 0],
+            mask: Object.entries(label).map(([name, label]) => ({ name, label, type: "number", value: 1 })),
+          },
+        ],
+      },
+    }),
+  );
+  const app = await startApp(tmp, { folder, env: testEnv(tmp) });
+  const { page } = app;
+  try {
+    const { cmd, run, until, key, mouse, settled } = page;
+    await cmd("Page.navigate", { url: app.url("speed.psf") });
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`, 40000);
+    await key("2", "Digit2", 50, 1); // Alt 2: the Flow
+    await settled();
+    const card = `document.querySelector('.react-flow__node[data-id="ctl"]')`;
+    await mouse(`[...${card}.querySelectorAll(".key")].find((k) => k.textContent.trim() === "params")`);
+    await until("the mask dialog", `document.querySelector(".mask-dialog .mask-table input")`);
+    await settled();
+    assert.deepEqual(
+      await run(
+        `[...document.querySelectorAll(".mask-table input.mask-label")].map((i) => [i.value, i.scrollWidth - i.clientWidth])`,
+      ),
+      Object.values(label).map((said) => [said, 0]),
+    );
+    const past = await run(`(() => {
+      const list = document.querySelector(".mask-inside");
+      const edge = list.getBoundingClientRect().left + list.clientLeft + list.clientWidth;
+      const values = [...list.querySelectorAll("label > .hint")];
+      return { sideways: list.scrollWidth - list.clientWidth, cut: values.filter((v) => v.getBoundingClientRect().right > edge || v.scrollWidth > v.clientWidth).map((v) => v.textContent) };
+    })()`);
+    assert.deepEqual(past, { sideways: 0, cut: [] });
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
