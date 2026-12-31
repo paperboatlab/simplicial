@@ -236,7 +236,8 @@ std::chrono::seconds kept_for_another_app() {
 // still running. A page with no socket (a proxy that refuses it, a connection lost for a moment) says with a plain
 // request that it is there, and is counted until it says it is gone or has said nothing for a while.
 // A window that went on to another app (the switcher's morph) is still this server's for Settings' "Keep the previous
-// app running": paperboatd counts it as a window, the pages don't, until that time is over or its tab is back.
+// app running": paperboatd counts it as a window, the pages don't, until that time is over or its tab is back. What
+// still runs then is not cut off: the window is counted until it is done.
 class PageWindows {
  public:
   explicit PageWindows(ix::HttpServer& server) : server_(server) {}
@@ -274,6 +275,18 @@ class PageWindows {
     if (changed) said();
     return count();
   }
+  // Whether a window's time away is over; wait_on() gives those a little longer.
+  bool away_over() {
+    std::lock_guard lock(mutex_);
+    const auto now = std::chrono::steady_clock::now();
+    return std::ranges::any_of(away_, [&](const auto& a) { return a.second < now; });
+  }
+  void wait_on() {
+    std::lock_guard lock(mutex_);
+    const auto now = std::chrono::steady_clock::now();
+    for (auto& [tab, until] : away_)
+      if (until < now) until = now + kLookAgain;
+  }
   void forget_silent() {
     std::lock_guard lock(mutex_);
     const auto now = std::chrono::steady_clock::now();
@@ -285,6 +298,7 @@ class PageWindows {
  private:
   // a hidden tab's timers may run once a minute
   static constexpr std::chrono::seconds kSaidFor{150};
+  static constexpr std::chrono::seconds kLookAgain{5};
   struct Socket {
     std::string page;
     std::shared_ptr<ix::WebSocket> ws;
@@ -540,6 +554,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   std::cout << "Simplicial web app on http://localhost:" << port << "/  (Ctrl+C stops it)" << std::endl;
   while (!stopped) {
     ProcessRunner::reap_detached();  // the stations it started that were stopped
+    if (windows.away_over() && StationManager::session_running()) windows.wait_on();
     windows.forget_silent();
     if (idle.exchange(false)) {  // a person started this server, so it stays; what its pages started goes
       scratchpad.rest();

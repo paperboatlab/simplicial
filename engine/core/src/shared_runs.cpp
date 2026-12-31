@@ -149,6 +149,11 @@ bool SharedRuns::busy(const std::string& flow, const std::string& connection) co
                              [&](const auto& r) { return r.second.flow == flow && r.second.connection != connection; });
 }
 
+std::size_t SharedRuns::running() const {
+  std::lock_guard lock(mutex_);
+  return runs_.size();
+}
+
 bool SharedRuns::claim(const std::string& flow, const std::string& run, const std::string& connection,
                        std::stop_source stop, Controls controls) {
   std::lock_guard lock(mutex_);
