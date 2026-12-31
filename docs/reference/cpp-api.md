@@ -218,6 +218,7 @@ A port is written `{"flow", "signal", "m³/s"}`, with its name, type and unit. `
 | `broadcast` | false | A signal that takes a vector as well. |
 | `matrix` | false | A signal that carries a matrix. |
 | `if_param` | none | The id of a boolean param. The block has the port only while that param is on. |
+| `pin` | none | For a port of a station object's block that is a pin of its board, what the pin does: `"pwm_out"` or `"digital_out"` for an input, `"analog_in"`, `"digital_in"` or `"pullup_in"` for an output. The `id` is the pin, such as `D9`. [[reference/python-julia-api#objects\|Objects]] says which values go over it. |
 
 Four functions write the longer ones:
 

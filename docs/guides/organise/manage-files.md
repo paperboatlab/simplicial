@@ -28,6 +28,8 @@ Click a file to open it. A flow or a station opens here. A file of another app s
 
 **Collapse all**, in the menu at the top (4), closes the folders again.
 
+In a hub, the list follows what happens to the files while it is open. A file that a run, another program or another person makes, renames or deletes shows so within a second or two.
+
 ## Add files from your computer
 
 Drag files or folders from your file manager onto a folder in **Show files**, and Simplicial copies them there. A closed folder opens while you hold them over it. The row of a file stands for its folder, and the space below the last row for the top.

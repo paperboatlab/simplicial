@@ -10,7 +10,7 @@ A Scope draws signals over the time of a run and helps you study them. You can l
 
 Add a [[reference/blocks/board/scope|Scope]] block to the flow and wire signals into it. It has two inputs, and its parameter `inputs` gives it up to 26. A wire with a vector draws one curve for each element, under the names it got in its [[reference/blocks/base/mux|Mux]].
 
-Run the flow and go to the Board ({kbd}`Alt 3`), where the Scope has its screen. Above the screen stands a button for each curve (1), with its name and its last value. A click hides that curve, and a second click shows it again. Signals in different units are drawn one above the other, each with a scale of its own.
+Run the flow and go to the Board ({kbd}`Alt 3`), where the Scope has its screen. Above the screen stands a button for each curve (1), with its name and its last value. A click hides that curve, and a second click shows it again. Signals in different units are drawn one above the other, each with a scale of its own. A small Scope has one line for the buttons: it shows the names that fit and counts the rest, as in *and 2 more*. Point at the line, or go to it with {kbd}`Tab`, to see them all. Where a signal has no value, such as the square root of a negative number, its line stops and starts again after it.
 
 You can also add a signal from the Board. Press **Add signal** (4) and pick the output of a block: Simplicial wires it to the Scope, and the next run draws it.
 
