@@ -1,0 +1,63 @@
+version = 1
+app = "simplicial"
+name = "simplicial-use-the-board-controls"
+size = [900, 460]
+
+[shots]
+query = "?open={folder}/controls.psf"
+
+[shots.crop]
+on = { help = "simplicial.panel.board" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "controls"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='[data-help$=run-controls]{display:none !important}'; document.head.appendChild(s);})()"
+
+[[step]]
+press = "Alt+3"
+
+[[step]]
+sleep = 1
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 4
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "valve", in = { help = "simplicial.panel.board" } }
+place = "top-left"
+dx = 90
+dy = 9
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "heading", in = { help = "simplicial.panel.board" } }
+place = "top-left"
+dx = 102
+dy = 9
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "gauge", in = { help = "simplicial.panel.board" } }
+place = "top-left"
+dx = 103
+dy = 9
+
+[[mark]]
+kind = "number"
+n = 4
+on = { text = "level", in = { help = "simplicial.panel.board" } }
+place = "top-left"
+dx = 96
+dy = 9

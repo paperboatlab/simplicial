@@ -42,12 +42,12 @@ dy = 8
 kind = "number"
 n = 2
 on = { text = "Max", in = { css = "[role=dialog]" } }
-place = "top"
-dy = -18
+place = "right"
+dx = 6
 
 [[mark]]
 kind = "number"
 n = 3
 on = { text = "Save as .pss" }
-place = "top"
-dy = -20
+place = "left"
+dx = -14

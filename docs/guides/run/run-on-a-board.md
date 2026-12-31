@@ -117,7 +117,7 @@ A flow with a Slider, a Knob, a Switch or a Choice asks first what each of them 
 > **Alt:** A dialog called Upload, for the Uno R3, with a number for the slider speed and the keys Cancel and Upload.
 > **Caption:** What the slider keeps on the board.
 
-The run controls then say *Uploaded* and the time. **End it** takes their place of **Upload** and puts a program on the board that does nothing. It's there while the board still runs this flow as this window left it. Another **Run** or **Upload** replaces the program too.
+The run controls then say *Uploaded* and the time. **End it** takes the place of **Upload** and puts a program on the board that does nothing. It's there while the board still runs this flow as this window left it. Another **Run** or **Upload** replaces the program too.
 
 ## Troubleshooting
 
