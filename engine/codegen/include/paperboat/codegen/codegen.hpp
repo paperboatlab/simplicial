@@ -12,9 +12,13 @@
 // A port marked stand_in (toolkit/block.hpp) counts only in a simulation, and a block with one is a block for
 // hardware. The program has no wire into a stand-in input, and none of the blocks that only feed one: the blocks for
 // hardware, the monitors and the blocks with no wire from their outputs stay, as does a block with a wire, not into a
-// stand-in input, to one that stays; of the others, those that lead to a stand-in input are left out. With a block for
-// hardware in the flow, the station's objects are behind the pins and are left out in the same way; one that feeds a
-// block that stays other than through a pin stays, and is refused by its name.
+// stand-in input, to one that stays; of the others, those that lead to a stand-in input are left out.
+//
+// With a block for hardware in the flow (a station's pins bring theirs, core/graph.hpp), the station's objects are
+// behind the pins: the board hasn't them. What they give on an output that is no pin, and all that is computed from it,
+// is only the model's: it is left out, and a pin that would be written with it is refused by the output's name ("speed
+// is not on a pin"). A monitor loses such a wire, and is left out when it has no other. What only feeds them is left out
+// too.
 
 #include <cstdint>
 #include <memory>
@@ -91,7 +95,8 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
 
 // The flow as the computer runs it for a program written with ProgramBoard::model: the blocks of `graph` that the
 // program leaves to the computer, the program's pin blocks as they stand in a simulation, and between what these read
-// and what they write one block for the board (core/board_step.hpp).
+// and what they write one block for the board (core/board_step.hpp). A monitor with a wire that only the model has
+// stands here, on the board too when it has another, and so does a block whose value one of the computer's takes.
 json model_side(const json& graph, const Program& program);
 
 extern const char* const kSimplicialMath;  // program/simplicial_math.h, to be written beside a program

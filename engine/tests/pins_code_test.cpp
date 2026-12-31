@@ -655,11 +655,6 @@ TEST_CASE("The station's objects, and what only feeds them, are behind the pins 
       CHECK_THAT(write(alone, real), Catch::Matchers::ContainsSubstring("pwmPin(D9);"));
       CHECK_THROWS_WITH(write(graph, spec.run), Catch::Matchers::ContainsSubstring("choose Real pins"));
 
-      // what the board would need of them is refused by its name
-      const json watched =
-          flow(json::array({pins[0], pins[1], scope("see")}), {{"half.y", "rig.D9"}, {"rig.drive", "see.a"}});
-      CHECK_THROWS_WITH(write(watched, real), "rig: acts on a station object, which is on this computer");
-
       // a station without pins is as it was
       const json none = flow(json::array({node("k", "constant"), node("rig", "plain_rig")}), {{"k.y", "rig.duty"}});
       const json plain = {{"objects", {{{"id", "rig"}, {"type", "plain_rig"}}}}};
@@ -683,6 +678,75 @@ TEST_CASE("The station's objects, and what only feeds them, are behind the pins 
   REQUIRE(tuned.find("gain"));
   CHECK(tuned.find("gain")->def.params.front().default_value == -1);
   CHECK(static_cast<bool>(tuned.find("gain")->from->code));
+}
+
+TEST_CASE("What only the model has is left out of a program, and a pin that would need it is refused by its name") {
+  static const tk::Registry registry = [] {
+    tk::Registry r = tk::builtins();
+    motor_rig::add(r);
+    return r;
+  }();
+  static const tk::Catalog catalog = rig::catalog_of(registry);
+  const auto spec = station(catalog, "rk4");
+  const json motor = {{"objects", {{{"id", "rig"}, {"type", "motor_rig"}}}}};
+  const json half = node("half", "constant", {{"value", 0.5}}), rigs = node("rig", "motor_rig"),
+             see = node("see", "scope", {{"inputs", 2}}), twice = node("twice", "gain", {{"k", 2}});
+  // the flow's half on D9; a push on the shaft; the shaft's speed, doubled, beside what D2 reads
+  const json watched = flow(json::array({half, rigs, see, twice, node("push", "constant")}), {{"half.y", "rig.D9"},
+                                                                                              {"push.y", "rig.load"},
+                                                                                              {"rig.speed", "twice.u"},
+                                                                                              {"twice.y", "see.a"},
+                                                                                              {"rig.D2", "see.b"}});
+  const json on_pins = flow(json::array({half, rigs, see}), {{"half.y", "rig.D9"}, {"rig.D2", "see.b"}});
+  const auto nodes = [](const json& graph) {
+    std::set<std::string> out;
+    for (const auto& n : graph.at("nodes")) out.insert(n.at("id").get<std::string>());
+    return out;
+  };
+  const auto into = [](const json& graph, const std::string& id) {
+    std::set<std::string> out;
+    for (const auto& e : graph.at("edges"))
+      if (e.at("to")[0] == id) out.insert(e.at("from")[0].get<std::string>() + " " + e.at("to")[1].get<std::string>());
+    return out;
+  };
+
+  for (const tk::Target& board : boards()) {
+    if (std::ranges::find(board.pins.pwm, "D9") == board.pins.pwm.end() || board.library.pins.empty()) continue;
+    const core::ProgramBoard on{board};
+    auto real = spec.run;
+    real.behind = "real";
+    const auto write = [&](const json& of) { return core::write_program(spec, of, real, motor, nullptr, "x", &on); };
+    const auto program = write(watched);
+    CHECK(program.sketch == write(on_pins).sketch);
+    CHECK(program.signals == std::vector<std::pair<std::string, std::string>>{{"see", "b"}});
+    CHECK_THROWS_WITH(write(flow(json::array({rigs, twice}), {{"rig.speed", "twice.u"}, {"twice.y", "rig.D9"}})),
+                      "speed is not on a pin");
+
+    // a Scope that reads nothing but the model is not in the program
+    const json unseen =
+        flow(json::array({half, rigs, see, twice}),
+             {{"half.y", "rig.D9"}, {"rig.speed", "twice.u"}, {"twice.y", "see.a"}, {"rig.speed", "see.b"}});
+    const auto blind = write(unseen);
+    CHECK(blind.signals.empty());
+    CHECK(std::ranges::find(blind.blocks, "see") == blind.blocks.end());
+    CHECK(std::ranges::find(program.blocks, "see") != program.blocks.end());
+
+    // behind the pins, the computer has the station and what only it has, and shows what the board doesn't send
+    const core::ProgramBoard behind{.target = board, .model = true};
+    auto objects = core::make_station(motor, catalog);
+    const auto side = [&](const json& of) {
+      const auto joined = core::with_pin_blocks(of, catalog, objects);
+      return core::model_side(*joined, core::write_program(spec, of, spec.run, motor, nullptr, "x", &behind));
+    };
+    const json computed = side(watched);
+    CHECK(nodes(computed) == std::set<std::string>{"rig", "~D9 rig", "~D2 rig", "push", "twice", "see", "~board"});
+    CHECK(into(computed, "see") == std::set<std::string>{"twice a"});
+    CHECK(into(side(unseen), "see") == std::set<std::string>{"twice a", "rig b"});
+    // what a block of the program gives to the model is worked out on both sides
+    const json loaded = side(flow(json::array({half, rigs}), {{"half.y", "rig.D9"}, {"half.y", "rig.load"}}));
+    CHECK(nodes(loaded).contains("half"));
+    CHECK(into(loaded, "rig") == std::set<std::string>{"half load", "~D9 rig D9"});
+  }
 }
 
 TEST_CASE("The target's commands build each block's program with the board's library") {

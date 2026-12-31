@@ -9,6 +9,8 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -792,6 +794,9 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
 
   const std::vector<std::pair<std::string, std::string>> signals = program.signals;
   const std::size_t reads = program.reads.size(), writes = program.writes.size();
+  // what the board says of a block, the model's run doesn't say again where the block stands on both sides
+  std::set<std::pair<std::string, std::string>> boards(signals.begin(), signals.end());
+  for (const ProgramInput& input : program.inputs) boards.insert({input.node, "in"});
   json finished;  // the model's run.finished, said here once the board has stopped
   const json formulas = formulas_of(job);
   const Emit emit = [&](const json& m) {
@@ -803,7 +808,7 @@ void BoardSession::State::follow_model(const BoardJob& job, const toolkit::Targe
       if (!formulas.empty()) started["formulas"] = formulas;
       host.emit(started);
       started_running(job, target, std::move(program), true);
-    } else {
+    } else if (type != "signal" || !boards.contains({m.value("node", ""), m.value("port", "in")})) {
       host.emit(m);
     }
   };

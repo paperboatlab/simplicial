@@ -176,6 +176,7 @@ std::optional<json> without_simulation(const Graph& g, const json& graph) {
   struct Wire {
     std::string from, to;
     bool stand_in;
+    std::string port;  // the output it comes from
   };
   std::vector<Wire> wires;  // as the program would have them: through bypassed blocks, none into one commented out
   std::set<std::string> fed;  // blocks with a wire from their outputs
@@ -185,7 +186,7 @@ std::optional<json> without_simulation(const Graph& g, const json& graph) {
     for (const auto& port : n.def.inputs) {
       bool through = false;
       if (const auto from = flow.source({id, port.id}, &through)) {
-        wires.push_back({from->first, id, through});
+        wires.push_back({from->first, id, through, from->second});
         fed.insert(from->first);
         stands_in = stands_in || through;
       }
@@ -203,6 +204,36 @@ std::optional<json> without_simulation(const Graph& g, const json& graph) {
       if (n.object && runs(n)) behind.insert(id);
   if (!stands_in && behind.empty()) return std::nullopt;
 
+  // What only the model has: what the station's blocks give on outputs that are no pins (a pin's goes into its pin
+  // block's stand-in) and all that is computed from it. A monitor that reads something else too just loses that wire;
+  // one that reads nothing else has nothing to show on the board, and is left out too.
+  std::map<std::string, std::string> model_only;  // a block: the station's output that its value comes from
+  const auto shows = [&](const std::string& id) {
+    const toolkit::BlockDef& def = g.nodes.at(id).def;
+    return def.kind == toolkit::Kind::Monitor && def.outputs.empty();
+  };
+  for (bool more = !behind.empty(); more;) {
+    more = false;
+    for (const Wire& w : wires) {
+      if (w.stand_in || behind.contains(w.to) || shows(w.to)) continue;
+      const auto through = model_only.find(w.from);
+      if (behind.contains(w.from)) more = model_only.emplace(w.to, w.port).second || more;
+      else if (through != model_only.end()) more = model_only.emplace(w.to, through->second).second || more;
+    }
+  }
+  for (const auto& [id, output] : model_only) {
+    const Node& n = g.nodes.at(id);
+    if (std::ranges::any_of(n.def.outputs, &toolkit::PortDef::stand_in))  // a pin would be written with it
+      throw ProgramError(n.of.empty() ? id : n.of, output + " is not on a pin");
+  }
+  std::set<std::string> blind, sees;  // monitors with a wire from the model, and with one from anything else
+  for (const Wire& w : wires)
+    if (shows(w.to)) (behind.contains(w.from) || model_only.contains(w.from) ? blind : sees).insert(w.to);
+  for (const auto& id : sees) blind.erase(id);
+  const auto only_model = [&](const std::string& id) {
+    return behind.contains(id) || model_only.contains(id) || blind.contains(id);
+  };
+
   // back along the wires until nothing more is added
   const auto grow = [&](std::set<std::string>& set, const auto& takes) {
     for (bool more = true; more;) {
@@ -212,11 +243,11 @@ std::optional<json> without_simulation(const Graph& g, const json& graph) {
     }
   };
   std::set<std::string> kept, left;
-  for (const auto& [id, n] : g.nodes)
-    if (!behind.contains(id) && (for_hardware(n) || !fed.contains(id))) kept.insert(id);
-  grow(kept, [&](const Wire& w) { return !w.stand_in && kept.contains(w.to); });
-  for (const auto& id : behind)
-    if (!kept.contains(id)) left.insert(id);  // one that feeds the board stays, and is refused by its name
+  for (const auto& [id, n] : g.nodes) {
+    if (only_model(id)) left.insert(id);
+    else if (for_hardware(n) || !fed.contains(id)) kept.insert(id);
+  }
+  grow(kept, [&](const Wire& w) { return !w.stand_in && kept.contains(w.to) && !only_model(w.from); });
   grow(left, [&](const Wire& w) { return !kept.contains(w.from) && (w.stand_in || left.contains(w.to)); });
 
   json out = graph, nodes = json::array(), edges = json::array();
@@ -924,7 +955,35 @@ json model_side(const json& graph, const Program& program) {
     gives += port + " ";
     wire(one, port, p.node, p.port);
   }
-  const auto stays = [&](const std::string& id) { return !board.contains(id) || pins.contains(id); };
+  // What the board hasn't is computed here: the station and what only the model has, and a monitor shows here what the
+  // board doesn't send it. A block of the program whose value one of these takes is computed here too.
+  const auto end = [](const json& edge, const char* at) {
+    return PortRef{edge.at(at)[0].get<std::string>(), edge.at(at)[1].get<std::string>()};
+  };
+  std::set<std::string, std::less<>> model, also;  // beside the board's pins: only here; here too
+  for (const auto& node : graph.at("nodes"))
+    if (const auto id = node.at("id").get<std::string>(); !board.contains(id)) model.insert(id);
+  for (bool more = true; more;) {
+    more = false;
+    for (const auto& edge : graph.at("edges")) {
+      const std::string to = end(edge, "to").first;
+      if (model.contains(end(edge, "from").first) && !pins.contains(to)) more = model.insert(to).second || more;
+    }
+  }
+  const std::set<PortRef> sent(program.signals.begin(), program.signals.end());
+  const auto shown = [&](const PortRef& to) { return board.contains(to.first) && sent.contains(to); };
+  for (bool more = true; more;) {
+    more = false;
+    for (const auto& edge : graph.at("edges")) {
+      const PortRef from = end(edge, "from"), to = end(edge, "to");
+      if (model.contains(from.first) || pins.contains(from.first)) continue;
+      if ((model.contains(to.first) && !shown(to)) || also.contains(to.first))
+        more = also.insert(from.first).second || more;
+    }
+  }
+  const auto stays = [&](const std::string& id) {
+    return model.contains(id) || pins.contains(id) || also.contains(id);
+  };
   json out = graph, nodes = json::array();
   for (const auto& node : graph.at("nodes"))
     if (stays(node.at("id").get<std::string>())) nodes.push_back(node);
@@ -934,8 +993,9 @@ json model_side(const json& graph, const Program& program) {
        {"type", one},
        {"params", {{"names", names.empty() ? "no_read" : names}, {"gives", gives.empty() ? "no_write" : gives}}}});
   for (const auto& edge : graph.at("edges")) {
-    const PortRef to{edge.at("to")[0].get<std::string>(), edge.at("to")[1].get<std::string>()};
-    if (stays(edge.at("from")[0].get<std::string>()) && stays(to.first) && !written.contains(to)) edges.push_back(edge);
+    const PortRef to = end(edge, "to");
+    const bool both = stays(end(edge, "from").first) && stays(to.first);
+    if (both && !written.contains(to) && !(model.contains(to.first) && shown(to))) edges.push_back(edge);
   }
   out["nodes"] = std::move(nodes);
   out["edges"] = std::move(edges);

@@ -727,14 +727,17 @@ const core::Station& rig_station() {
 
 const json kRigObjects = {{"objects", {{{"id", "rig"}, {"type", "motor_rig"}}}}};
 
-// A P controller of the shaft's speed, wired straight to the rig's pins, with a Scope on what it reads.
+// A P controller of the shaft's speed, wired straight to the rig's pins, with a Scope on what it reads and one on what
+// only the model has: the shaft's speed, with a push on the shaft.
 json rig_flow() {
   return {{"nodes",
            {node("want", "constant", {{"value", 0.4}}), node("sum", "sum", {{"signs", "+-"}}),
-            node("gain", "gain", {{"k", 1}}), node("rig", "motor_rig"), node("scope", "scope", {{"inputs", 3}})}},
+            node("gain", "gain", {{"k", 1}}), node("rig", "motor_rig"), node("scope", "scope", {{"inputs", 3}}),
+            node("push", "constant", {{"value", 2}}), node("shaft", "scope", {{"inputs", 1}})}},
           {"edges",
            {wire("want.y", "sum.a"), wire("rig.A0", "sum.b"), wire("sum.y", "gain.u"), wire("gain.y", "rig.D9"),
-            wire("rig.A0", "scope.a"), wire("rig.D2", "scope.b"), wire("sum.y", "scope.c")}},
+            wire("rig.A0", "scope.a"), wire("rig.D2", "scope.b"), wire("sum.y", "scope.c"), wire("push.y", "rig.load"),
+            wire("rig.speed", "shaft.a")}},
           {"flow", "signal"}};
 }
 
@@ -800,7 +803,7 @@ TEST_CASE(
   CHECK(finished[0]["status"] == "done");
 
   const auto board = samples(rig.all("signal")), here = samples(simulated);
-  for (const char* port : {"scope.a", "scope.b", "scope.c"}) {
+  for (const char* port : {"scope.a", "scope.b", "scope.c", "shaft.a"}) {
     REQUIRE(board.at(port).size() == here.at(port).size());
     for (std::size_t i = 0; i < here.at(port).size(); ++i) {
       INFO(port << " " << i);
