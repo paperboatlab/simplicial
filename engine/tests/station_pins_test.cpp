@@ -168,6 +168,27 @@ TEST_CASE("the station's pins count where its block is on the sheet") {
   CHECK(both.seen.at("scope.a") == run(controller()).seen.at("scope.a"));
 }
 
+TEST_CASE("a pin that two blocks use is refused at the pin block, by the other's name") {
+  const auto refused = [](const std::vector<json>& nodes, const std::string& said) {
+    const Ran ran = run(flow(nodes, {}));
+    CHECK(ran.status == "failed");
+    CHECK(ran.errors == std::vector<std::string>{said});
+  };
+  const json rig = node("rig", "motor_rig");
+  const json pwm = node("pwm", "pwm_out", {{"pin", "D9"}}), lamp = node("lamp", "digital_out", {{"pin", "D5"}});
+  refused({rig, pwm}, "pwm: invalid graph: D9 is already used by motor_rig");
+  refused({pwm, rig}, "pwm: invalid graph: D9 is already used by motor_rig");  // whichever was placed first
+  refused({rig, node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}})},
+          "shaft: invalid graph: D2 is already used by motor_rig");
+  refused({lamp, node("trigger", "pwm_out", {{"pin", "D5"}})},
+          "trigger: invalid graph: D5 is already used by Digital output");
+
+  // a block that is commented out holds nothing, and a station's block that isn't on the sheet none of its pins
+  for (const json& fine :
+       {flow({rig, out_of_run(pwm)}, {}), flow({out_of_run(rig), pwm}, {}), flow({pwm}, {}), flow({rig, lamp}, {})})
+    CHECK(run(fine).status == "done");
+}
+
 TEST_CASE("a station that was exported before its block said its pins is refused where a pin block would reach it") {
   const json station = station_of("unsaid_rig");
   const auto refused = [&](const json& pin_block, const std::string& pin) {

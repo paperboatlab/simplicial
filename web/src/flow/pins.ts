@@ -3,7 +3,7 @@
 // file, and from nowhere else. Pure; web/test/pins.test.ts.
 import { isRef } from "@paperboatlab/ui/canvas";
 import type { BlockDef, ParamDef, ParamValue, TargetDef } from "../protocol.ts";
-import { type FlowNode, isBlock } from "./flowModel.ts";
+import { type FlowNode, inForm, isBlock } from "./flowModel.ts";
 import { isFrame } from "./groups.ts";
 
 export type PinList = NonNullable<Extract<ParamDef, { pins?: unknown }>["pins"]>;
@@ -45,19 +45,25 @@ function settingsOf(node: FlowNode, name: string, byId: ReadonlyMap<string, Flow
 }
 
 /** The pins the flow's blocks are on, but those of blocks commented out: they aren't in a program. A pin that is set in
- *  a subsystem's settings is held by that setting, so its list there tells it apart from the others. */
+ *  a subsystem's settings is held by that setting, so its list there tells it apart from the others. A station's block
+ *  holds the pins that its ports say they are. */
 export function heldPins(nodes: FlowNode[]): Held[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   return nodes.filter(isBlock).flatMap((node) => {
     const { id, data } = node;
     if (data.commented && data.commentMode !== "through") return [];
-    return pinParams(data.def, data.params).flatMap((p) => {
+    const { inputs, outputs } = inForm(data.def, data.params);
+    const own = [...inputs, ...outputs]
+      .filter((p) => p.pin)
+      .map((p) => ({ pin: p.id, block: id, setting: p.id, label: data.def.label }));
+    const set = pinParams(data.def, data.params).flatMap((p) => {
       const set = data.params[p.id];
       const from = isRef(set) && "var" in set ? settingsOf(node, set.var, byId) : undefined;
       const at = from?.settings.at(-1);
       const pin = typeof set === "string" ? set : (from?.pin ?? p.default);
       return pin ? [{ pin, block: at?.group ?? id, setting: at?.name ?? p.id, label: data.def.label }] : [];
     });
+    return [...own, ...set];
   });
 }
 

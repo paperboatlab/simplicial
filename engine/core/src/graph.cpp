@@ -190,6 +190,34 @@ toolkit::BlockDef story_def() {
           .params = {{.id = "seconds", .default_value = 0}}};
 }
 
+// One pin, one block: the station's blocks hold the pins their ports say, and a pin block that names one of those, or
+// another pin block's, is refused by that block's name.
+void check_pins_once(const Graph& g, const std::vector<std::string>& ids) {
+  std::map<std::string, const Node*, std::less<>> used;  // a pin: the block on it
+  const auto use = [&](const std::string& pin, const Node& node) {
+    const auto [at, fresh] = used.emplace(pin, &node);
+    if (!fresh && at->second != &node) throw GraphError(node.id, pin + " is already used by " + at->second->def.label);
+  };
+  for (const auto& id : ids) {  // the station's first: it is the pin block that is refused
+    const Node& n = g.nodes.at(id);
+    if (!n.object || (n.commented && n.comment_mode == "out")) continue;
+    for (const auto* ports : {&n.def.inputs, &n.def.outputs})
+      for (const auto& p : *ports)
+        if (!p.pin.empty()) use(p.id, n);
+  }
+  for (const auto& id : ids) {
+    const Node& n = g.nodes.at(id);
+    if (n.commented || !n.of.empty()) continue;  // a station's own pin blocks are its block's
+    const auto [params, config] = n.entry->settings(n.params, n.text);
+    for (const auto& p : n.def.params) {
+      if (p.pins.empty() || (!p.if_param.empty() && toolkit::get_or(params, p.if_param) == 0)) continue;
+      const auto set = config.find(p.id);
+      const std::string& pin = set == config.end() ? p.default_text : set->second;
+      if (!pin.empty()) use(pin, n);  // one with no pin yet is for a program to refuse
+    }
+  }
+}
+
 }  // namespace
 
 Graph prepare_graph(const json& saved, const toolkit::Catalog& catalog, StationObjects& station, bool join) {
@@ -368,6 +396,8 @@ Graph prepare_graph(const json& saved, const toolkit::Catalog& catalog, StationO
     if (const auto [at, fresh] = recorded.emplace(name, id); !fresh)
       throw GraphError(id, "To series blocks " + at->second + " and " + id + " both record \"" + name + "\"");
   }
+
+  check_pins_once(out, ids);
 
   // Each story becomes a step node of its own.
   const auto until_wired = [&](const std::string& gid) {

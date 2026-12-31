@@ -23,6 +23,15 @@ const block = (type: string, label: string, params: ParamDef[]): BlockDef => ({
 const PWM = block("pwm", "PWM output", [pin("pin", "pwm", "9")]);
 const ENCODER = block("encoder", "Encoder", [pin("a", "interrupt"), pin("b", "digital")]);
 const SERVO = block("servo", "Servo", [pin("pin", "digital", "9")]);
+// a station's block, whose ports say which pins they are
+const MOTOR: BlockDef = {
+  ...block("motor", "Motor", []),
+  inputs: [
+    { id: "9", type: "signal", pin: "pwm_out" },
+    { id: "load", type: "signal" },
+  ],
+  outputs: [{ id: "4", type: "signal", pin: "analog_in" }],
+};
 const BOARD = {
   id: "kit/board",
   name: "Example Board",
@@ -43,6 +52,26 @@ const BOARD = {
 
 const flow = (nodes: { id: string; type: string; params?: Record<string, string>; commented?: boolean }[]) =>
   fromGraph({ nodes, edges: [] }, [PWM, ENCODER, SERVO]).nodes;
+
+test("a station's block holds the pins that its ports say, and a new block gets another", () => {
+  const nodes = fromGraph({ nodes: [{ id: "m", type: "motor" }], edges: [] }, [MOTOR]).nodes;
+  assert.deepEqual(
+    heldPins(nodes).map((h) => [h.block, h.pin, h.label]),
+    [
+      ["m", "9", "Motor"],
+      ["m", "4", "Motor"],
+    ],
+  );
+  const at = { block: "p", setting: "pin", list: "pwm" as const };
+  assert.deepEqual(pinNote("9", at, heldPins(nodes), new Set(), BOARD), {
+    meta: "Motor",
+    disabled: true,
+    why: "Motor uses it",
+  });
+  assert.deepEqual(freePins(PWM, nodes, BOARD), { pin: "3" });
+  const off = fromGraph({ nodes: [{ id: "m", type: "motor", commented: true }], edges: [] }, [MOTOR]).nodes;
+  assert.deepEqual(heldPins(off), []);
+});
 
 test("the pins the blocks hold, with a block commented out left out", () => {
   const nodes = flow([

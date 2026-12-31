@@ -295,10 +295,10 @@ std::string unlisted(const toolkit::Target& board, const toolkit::ParamDef& p, c
 void check_pins(const toolkit::Target& board, const std::vector<const Node*>& blocks) {
   std::set<std::string> types;
   for (const Node* n : blocks) types.insert(n->def.type);
-  std::map<std::string, std::string> used;  // a pin: the block on it
   for (const Node* n : blocks) {
     const auto [params, config] = n->entry->settings(n->params, n->text);
     const std::string& id = n->of.empty() ? n->id : n->of;  // a station's pin is said of the station's block
+    std::set<std::string> own;  // its pins: that no other block has one of them is seen as the graph is made
     for (const auto& p : n->def.params) {
       if (p.pins.empty() || (!p.if_param.empty() && toolkit::get_or(params, p.if_param) == 0)) continue;
       const auto refuse = [&](const std::string& why) { throw ProgramError(id, id + ": " + why); };
@@ -309,9 +309,7 @@ void check_pins(const toolkit::Target& board, const std::vector<const Node*>& bl
         if (std::ranges::find(taken.pins, pin) != taken.pins.end() && (taken.of.empty() || taken.of == p.pins) &&
             (taken.by.empty() || types.contains(taken.by)))
           refuse("pin " + pin + " isn't free: " + taken.why);
-      if (const auto [other, fresh] = used.emplace(pin, id); !fresh)
-        refuse(other->second == id ? "two of its settings are pin " + pin
-                                   : "pin " + pin + " is used by " + other->second);
+      if (!own.insert(pin).second) refuse("two of its settings are pin " + pin);
     }
   }
 }
