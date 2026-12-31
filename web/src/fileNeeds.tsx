@@ -1,13 +1,14 @@
 // What the subsystem files on the canvas need and you haven't (paperboat#259, #282): the kit's NeedsNotice at the top of
 // the bay, a row per toolkit from `paperboat package check`, each with the one install known to fit (needs.ts makes the
 // rows). It replaces #237's toast. The kit's useNeeds holds the rows per file, runs the installs and keeps their work; a
-// file checked again (opened again) shows it again, and hiding lasts until then.
+// file checked again (opened again) shows it again, and hiding lasts until then. A shared hub's guest gets the rows with
+// no key: the host installs.
 import { NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
 import { useEffect } from "react";
 import { HELP } from "./docs.ts";
-import { checkNeeds, installPackage, openPackages } from "./hubs.ts";
+import { checkNeeds, GUEST, installPackage, openPackages } from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
-import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "./needs.ts";
+import { guestRows, needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "./needs.ts";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "./protocol.ts";
 
 /** A row of a .pss's NeedsNotice; `refused`: the CLI refused the whole check (#330), so the notice says it couldn't. */
@@ -37,6 +38,7 @@ export function useFileNeeds({
     check: async (_what, f) => {
       const asked = pssNeeds(f);
       if (!asked.length) return null;
+      if (GUEST) return guestRows(f, toolkits, blocks);
       const checks = await checkNeeds(asked);
       if (!checks) return null;
       // the CLI refused the list: every row says so, in its words (#330)
@@ -63,6 +65,7 @@ export function useFileNeeds({
     notices: fileNeeds.notices.map((n) => (
       <div key={n.key} style={{ display: "contents" }} data-help={HELP.needs}>
         <NeedsNotice
+          guest={GUEST}
           title={needsTitle(n.key, n.rows)}
           text={n.rows.some((r) => r.refused) ? refusedText(n.rows) : needsText(n.rows)}
           needs={n.rows}
