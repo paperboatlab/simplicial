@@ -469,10 +469,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // what the flow needed is installed: the restart that loads it waits for the run's end
   const [restartDue, setRestartDue] = useState(false);
   // what installing from a notice over the flow takes of the page (fileNeeds.tsx)
+  const workingNow = useRef(false);
   const needing = {
     toolkits: state.toolkits,
     restart: () => setRestartDue(true),
     waits: () => runsNow.current,
+    working: () => workingNow.current,
     log,
     showConsole: () => open("console"),
     launcherFailed: (e: Error) => launcherFailed(e),
@@ -485,6 +487,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   );
   const well = board ? wellOf(board, boardState, GUEST, emulated) : lost ? missingWell(lost.text) : undefined;
   const underway = running || !!well?.busy;
+  workingNow.current = underway;
   // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
   // restart ends the run, yours or another person's
   const restartWhy = GUEST
@@ -1041,6 +1044,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     example ? opened?.to : ws?.root,
     notes,
     failed,
+    () => workingNow.current,
   );
   // an example's banner's Copy, and a save refused in its window (exampleCopy.ts)
   const { copyTo, copyToHub, copyExampleTo, refuse } = useExampleCopy({
@@ -2033,7 +2037,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     [state.remoteVariables, state.pageVariables],
   );
   // what a .pss on the canvas needs and you haven't: the notices at the top of the bay (fileNeeds.tsx)
-  const { check: checkFile, notices: needsNotices } = useFileNeeds({ ...needing, blocks: state.blocks });
+  const {
+    check: checkFile,
+    notices: needsNotices,
+    offer: needsOffer,
+  } = useFileNeeds({
+    ...needing,
+    blocks: state.blocks,
+  });
   // the subsystem files the Flow holds by link: saved, read, placed, located (flow/subsystemFiles.tsx)
   const {
     savePss,
@@ -3256,6 +3267,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         )}
         {subsystemPicker}
         {fromPaperboat.offer && <HelpScope id={HELP["example-offer"]}>{fromPaperboat.offer}</HelpScope>}
+        {needsOffer && <HelpScope id={HELP.needs}>{needsOffer}</HelpScope>}
+        {lost?.offer && <HelpScope id={HELP.needs}>{lost.offer}</HelpScope>}
         <WorkflowDialogs
           ws={ws}
           wsHub={wsHub}

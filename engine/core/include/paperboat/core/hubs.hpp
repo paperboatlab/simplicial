@@ -31,12 +31,16 @@ nlohmann::json paperboat_list(const std::string& cli);
 
 // `<cli> example open <id> [--to <to>] --json`: the example opened where it is, in a new window ({…, path, cache,
 // session, url}); `to`, an absolute folder, is where its banner's Copy goes (paperboat#75). Or {error} (the CLI's,
-// else what it said on stderr), with `install` ({package, version, command}) when it is in a package you don't have.
+// else what it said on stderr), with `install` ({package, version, command}) when it is in a package you don't have,
+// or `needs_app` when it needs an app you don't have or a newer version of one.
 nlohmann::json open_example(const std::string& cli, const std::string& id, const std::string& to = {});
 
-// What installing the package `name` would do (`<cli> package install <name> --dry-run --json`: {addons, …}), for the
-// offer to install an example's package (paperboat#296); {error} when it can't say, or `name` is no package name.
-nlohmann::json package_plan(const std::string& cli, const std::string& name);
+// What installing the package `name` (at `version`, if given) would do (`<cli> package install <name>[@<version>]
+// [--reopen] --dry-run --json`: {addons, …}), for the offer to install a package (paperboat#296, #1254); {error} when
+// it can't say, or `name` is no package name. With `reopen`, an older Paperboat that doesn't know `--reopen` is asked
+// again without it (so the answer has no `ends`, and the page opens the Launcher instead).
+nlohmann::json package_plan(const std::string& cli, const std::string& name, const std::string& version = {},
+                            bool reopen = false);
 
 // `<cli> example copy <id> --to <to> --open --json`: the example copied into `to` (an absolute folder) and the copy
 // opened in a new window ({…, path (the copy), session}), or {error} as open_example's ("… is there already").

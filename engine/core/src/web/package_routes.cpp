@@ -102,13 +102,15 @@ bool lists_in_hubs(const std::string& version) {
 }
 
 // One install in the background: `name`@`version` from where packages are found, or a made package's folder (`name`
-// the folder, no version: `package install --from <folder>`, with `--hub` when it was made in the hub).
+// the folder, no version: `package install --from <folder>`, with `--hub` when it was made in the hub). With `reopen`,
+// passes `--reopen` so Paperboat closes this app, updates it and the package together, and opens again where it was.
 int start_package_install(const std::string& cli, const std::string& name, const std::string& version,
-                          const std::string& hub = "") {
+                          const std::string& hub = "", bool reopen = false) {
   std::vector<std::string> argv = {cli, "package", "install"};
   if (version.empty()) argv.insert(argv.end(), {"--from", name});
   else argv.push_back(name + "@" + version);
   if (!hub.empty()) argv.insert(argv.end(), {"--hub", hub});
+  if (reopen) argv.push_back("--reopen");
   if (version.empty()) argv.push_back("--json");  // a made package's: its answer says what it put in
   std::lock_guard lock(package_jobs_lock);
   for (const auto& [id, j] : package_jobs)
@@ -518,7 +520,8 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
                    json{{"id", start_package_install(cli, from->string(), "", in_hub ? hub : "")}}.dump());
   }
   if (path == "/__paperboat/package/plan") {  // the offer to install an example's package: what it adds (paperboat#296)
-    const json r = hubs::package_plan(cli, query(request->uri, "package"));
+    const json r = hubs::package_plan(cli, query(request->uri, "package"), query(request->uri, "version"),
+                                      query(request->uri, "reopen") == "1");
     return r.contains("error")
                ? refuse(502, say("simplicial.msg.paperboat-said", {{"why", r["error"].get<std::string>()}}))
                : respond(200, "application/json", r.dump());
@@ -543,8 +546,9 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
   // with a hub of yours open the package is listed in it too (an example's is never written)
   const auto [root, hub] = workspace();
   const bool lists = !hub.empty() && !examples::inside(root) && lists_in_hubs(StationManager::paperboat_version());
+  const bool reopen = query(request->uri, "reopen") == "1";
   return respond(202, "application/json",
-                 json{{"id", start_package_install(cli, name, version, lists ? hub : "")}}.dump());
+                 json{{"id", start_package_install(cli, name, version, lists ? hub : "", reopen)}}.dump());
 }
 
 }  // namespace paperboat::core::web

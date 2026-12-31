@@ -82,7 +82,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     `#!/bin/sh\nprintf '%s\\n' "$*" >> ${said}\ncase "$1 $2" in\n` +
       `  "toolkit list") echo '${list}'; exit 0 ;;\n` +
       `  "package check") echo '${JSON.stringify(rows)}'; exit 0 ;;\n` +
-      `  "package install") echo x >> ${tries}; [ "$(wc -l < ${tries})" -gt 1 ] && { echo "building control 0.3.1"; i=0; while [ ! -e ${release} ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; exit 0; }; echo "control can't be installed: ControlSystems 1.10 needs Polynomials 4" >&2; echo "you have 3.2 (from mpc)" >&2; exit 1 ;;\n` +
+      `  "package install") case " $* " in *" --dry-run "*) echo '{"ok":true}'; exit 0;; esac; echo x >> ${tries}; [ "$(wc -l < ${tries})" -gt 1 ] && { echo "building control 0.3.1"; i=0; while [ ! -e ${release} ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; exit 0; }; echo "control can't be installed: ControlSystems 1.10 needs Polynomials 4" >&2; echo "you have 3.2 (from mpc)" >&2; exit 1 ;;\n` +
       `  "launcher --page") exit 0 ;;\nesac\nexit 1\n`,
     { mode: 0o755 },
   );
