@@ -37,13 +37,9 @@ A Slider or a Knob puts a number into the flow that you set by hand, between its
 
 A Gauge and a Level show a number that arrives: the Gauge with a needle on a dial, the Level as a bar. Both can stand beside the control that moves them.
 
-> [!note] Picture: simplicial-use-the-board-controls
-> **Shows:** a Slider, a Knob, a Gauge and a Level on the Board during a run
-> **State:** the scratchpad with a Slider named `valve` (`from` 0, `to` 0.5, `initial` 0.2) wired to a Level (`from` 0, `to` 0.5) and a Gauge (`from` 0, `to` 0.5), and a Knob named `heading` (`from` -180, `to` 180) beside them; a run of 30 s going on
-> **Labels:** 1 the Slider, 2 the Knob, 3 the Gauge, 4 the Level
-> **Crop:** the Board panel
-> **Alt:** A Board with a slider and a knob that set numbers, and a dial and a bar that show one.
-> **Caption:** Set a number with a Slider (1) or a Knob (2), read one on a Gauge (3) or a Level (4).
+![A Board with a slider and a knob that set numbers, and a dial and a bar that show one.](../../shots/simplicial-use-the-board-controls-light.webp)
+
+*Set a number with a Slider (1) or a Knob (2), read one on a Gauge (3) or a Level (4).*
 
 When the flow runs on a board of electronics, the Board also has a [[guides/run/run-on-a-board#see-the-wiring|picture of its wiring]].
 

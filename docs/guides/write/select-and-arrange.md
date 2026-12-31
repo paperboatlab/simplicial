@@ -37,13 +37,9 @@ Copied blocks keep their values and the wires between them. The copy belongs to 
 
 To straighten a whole flow, press **Arrange** at the top of the Flow. It lays the blocks out from left to right, along their wires. In a loop, the main path stands on one straight line and the way back runs underneath. In the motor flow, Step, Sum, PID, motor and Scope stand in a row, and the wire back to the Sum runs below them and reaches it from underneath.
 
-> [!note] Picture: simplicial-select-and-arrange-loop
-> **Shows:** the motor flow of this page after Arrange
-> **State:** the Flow with Step, Sum, PID, Transfer function and Scope on one line and the wire back to the Sum under them, the whole flow in view
-> **Labels:** 1 the main path, 2 the way back
-> **Crop:** the Flow panel
-> **Alt:** A flow whose blocks stand on one straight line, with one wire running back underneath to the first block of the loop.
-> **Caption:** The main path on one line (1), the way back underneath (2).
+![A flow whose blocks stand on one straight line, with one wire running back underneath to the first block of the loop.](../../shots/simplicial-select-and-arrange-loop-light.webp)
+
+*The main path on one line (1), the way back underneath (2).*
 
 **Arrange** works on the level that you see: open a [[guides/write/group-blocks|subsystem]] to arrange what is inside it. {kbd}`Ctrl Z` brings the old places back.
 
