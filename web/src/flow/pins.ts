@@ -3,7 +3,7 @@
 // file, and from nowhere else. Pure; web/test/pins.test.ts.
 import { isRef } from "@paperboatlab/ui/canvas";
 import type { BlockDef, ParamDef, ParamValue, TargetDef } from "../protocol.ts";
-import { type FlowNode, isBlock } from "./flowModel.ts";
+import { type BlockNode, type FlowNode, inForm, isBlock } from "./flowModel.ts";
 import { isFrame } from "./groups.ts";
 
 export type PinList = NonNullable<Extract<ParamDef, { pins?: unknown }>["pins"]>;
@@ -45,20 +45,55 @@ function settingsOf(node: FlowNode, name: string, byId: ReadonlyMap<string, Flow
 }
 
 /** The pins the flow's blocks are on, but those of blocks commented out: they aren't in a program. A pin that is set in
- *  a subsystem's settings is held by that setting, so its list there tells it apart from the others. */
+ *  a subsystem's settings is held by that setting, so its list there tells it apart from the others. A station's block
+ *  holds the pins that its ports say they are. */
 export function heldPins(nodes: FlowNode[]): Held[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   return nodes.filter(isBlock).flatMap((node) => {
     const { id, data } = node;
     if (data.commented && data.commentMode !== "through") return [];
-    return pinParams(data.def, data.params).flatMap((p) => {
+    const { inputs, outputs } = inForm(data.def, data.params);
+    const own = [...inputs, ...outputs]
+      .filter((p) => p.pin)
+      .map((p) => ({ pin: p.id, block: id, setting: p.id, label: data.def.label }));
+    const set = pinParams(data.def, data.params).flatMap((p) => {
       const set = data.params[p.id];
       const from = isRef(set) && "var" in set ? settingsOf(node, set.var, byId) : undefined;
       const at = from?.settings.at(-1);
       const pin = typeof set === "string" ? set : (from?.pin ?? p.default);
       return pin ? [{ pin, block: at?.group ?? id, setting: at?.name ?? p.id, label: data.def.label }] : [];
     });
+    return [...own, ...set];
   });
+}
+
+/**
+ * The blocks on a pin that another block has, each with what is said of it, in the words the engine has for it when the
+ * flow is run (engine/core/src/graph.cpp check_pins_once). A station's block has its pins before any pin block, so only
+ * the pin block is marked; of two pin blocks, or two station blocks, neither was first and both are.
+ */
+export function takenPins(nodes: FlowNode[]): ReadonlyMap<string, string> {
+  const frames = nodes.filter(isFrame);
+  const blocks = nodes
+    .filter(isBlock)
+    // a pin block holds its pin only where it is in the program; a station's block also when it is bypassed
+    .filter((n) => !n.data.commented || (n.data.def.linked && n.data.commentMode === "through"))
+    .sort((a, b) => Number(!!b.data.def.linked) - Number(!!a.data.def.linked));
+  const used = new Map<string, BlockNode>();
+  const taken = new Map<string, string>();
+  const mark = (node: BlockNode, pin: string, other: BlockNode) => {
+    if (!taken.has(node.id)) taken.set(node.id, `${pin} is already used by ${other.data.def.label}`);
+  };
+  for (const node of blocks)
+    for (const { pin } of heldPins([...frames, node])) {
+      const first = used.get(pin);
+      if (!first) used.set(pin, node);
+      else if (first !== node) {
+        mark(node, pin, first);
+        if (!first.data.def.linked === !node.data.def.linked) mark(first, pin, node);
+      }
+    }
+  return taken;
 }
 
 /** How `groupPins` names a subsystem's setting. */

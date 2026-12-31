@@ -248,6 +248,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       name={missing ? def.type : def.label}
       kind={missing && !gone ? "" : def.kind} // a waiting block's kind is not known yet
       state={gone ? "missing" : word}
+      problem={pins.taken.get(id)}
       commented={commented ? (commentMode === "through" ? "through" : "out") : undefined}
       linked={def.linked}
       linkedId={def.linked ? id : undefined}
@@ -309,6 +310,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       selected={!!selected}
       commented={commented}
       word={word}
+      problem={pins.taken.get(id)}
       card={card}
       connectors={connectors}
       live={live}

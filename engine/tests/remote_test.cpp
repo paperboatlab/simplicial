@@ -81,13 +81,16 @@ TEST_CASE("a runtime's definition reads into the engine's in each shorthand") {
   CHECK(pairs.label == "p");
 
   const auto object = core::remote_object_def("mass", nlohmann::ordered_json::parse(R"({
-    "base": "model", "props": {"m": 1}, "links": ["wall"], "block": {"inputs": ["f"], "outputs": ["x"]}
+    "base": "model", "props": {"m": 1}, "links": ["wall"],
+    "block": {"inputs": ["f"], "outputs": ["x", {"id": "A0", "pin": "analog_in"}]}
   })"));
   CHECK(object.props.size() == 1);
   CHECK(object.links == std::vector<std::string>{"wall"});
   REQUIRE(object.block);
   CHECK(object.block->type == "mass");
   CHECK(object.block->kind == paperboat::toolkit::Kind::Probe);
+  CHECK(object.block->outputs[0].pin.empty());
+  CHECK(object.block->outputs[1].pin == "analog_in");
 
   CHECK_THROWS_WITH(core::remote_block_def("bad", nlohmann::ordered_json::parse(R"({"kind": "sink"})")),
                     ContainsSubstring("bad: kind"));

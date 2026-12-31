@@ -302,7 +302,7 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   try {
     objects_ = make_station(station_json, *spec_.catalog);
     // A program has the board's pins behind it and a run here the station: the other way round can't be had (yet).
-    if ((settings_.behind == "real") != real_pins_ && has_pin_ports(graph_json, *spec_.catalog, objects_)) {
+    if ((settings_.behind == "real") != real_pins_ && has_station_pins(graph_json, *spec_.catalog, objects_)) {
       fail("", real_pins_ ? "a program that runs by itself has the real pins behind it: choose Real pins"
                           : "this computer has no real pins: run the flow on a board, or choose Model");
       finish("failed");
@@ -310,7 +310,7 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     }
     if (spec_.state) state_ = spec_.state();
     ctx_.state = state_.get();
-    g_ = prepare_graph(graph_json, *spec_.catalog, objects_, !real_pins_);
+    g_ = prepare_graph(graph_json, *spec_.catalog, objects_);
     if (board_) {
       if (spec_.executor) {
         fail("", "this station runs its graphs its own way, which can't be taken a step at a time");
@@ -319,11 +319,6 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
       }
       for (auto& [_, node] : g_.nodes)
         if (auto* step = dynamic_cast<BoardStep*>(node.block.get())) step->exchange = board_;
-    }
-    for (const auto& [node, text] : g_.notes) {
-      json line = log_msg("warn", text);
-      line["node"] = node;
-      emit_(line);
     }
     std::set<std::string, std::less<>> given;
     for (SeriesInput& input : series) {
@@ -785,11 +780,6 @@ void Run::sample_times() {
   for (const auto& id : all) {
     Node& n = g_.nodes.at(id);
     if (n.commented && n.comment_mode == "out") continue;
-    // join_pins' own Constants: not blocks of the flow's, so nothing is said of them
-    if (id == kOpenPins || id == kHeldPins) {
-      constant.insert(id);
-      continue;
-    }
     if (n.object) {
       if (continuous.contains(id)) {
         evaluated.push_back(id);

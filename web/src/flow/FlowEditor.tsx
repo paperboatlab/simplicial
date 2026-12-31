@@ -75,7 +75,7 @@ import { SelectionDialog } from "./SelectionDialog.tsx";
 import { isPid } from "./tune.ts";
 import { usePortDirections } from "./usePortDirections.ts";
 import { freePins } from "./pins.ts";
-import { faded, isStandIn, onlySimulated } from "./standIns.ts";
+import { faded, isStandIn, modelWires, onlySimulated } from "./standIns.ts";
 import { isGhost, newPortType, wireRules } from "./wireRules.ts";
 
 const nodeTypes = { block: Block, frame: GroupBox, boundary: Boundary };
@@ -452,8 +452,9 @@ export function FlowEditor({
   // ---- The wires: the kit routes and draws them, pulls, branches and moves them; here, what that does to the flow ----
   const commentedOut = useMemo(() => commentedOutIds(nodes), [nodes]);
   const missing = useMemo(() => missingPorts(nodes, edges), [nodes, edges]);
-  // on a board, the blocks that only feed stand-ins are faded: its program has none of them
+  // on a board, what its program has none of is faded: blocks that only a simulation has, and their wires
   const simulated = useMemo(() => (board ? onlySimulated(nodes, edges) : NONE), [board, nodes, edges]);
+  const ofModel = useMemo(() => (board ? modelWires(nodes, edges) : NONE), [board, nodes, edges]);
   const inserting = hint?.plan.kind === "insert" ? hint.plan.wire.id : null;
   const make = (shownC: Connection) => {
     const c = rules.real(shownC);
@@ -468,7 +469,8 @@ export function FlowEditor({
       bends: w.data?.points,
       look: [
         w.id === inserting && "lit",
-        [w.source, w.target].some((n) => commentedOut.has(n) || simulated.has(n)) && "wire-commented",
+        ([w.source, w.target].some((n) => commentedOut.has(n) || simulated.has(n)) || ofModel.has(w.id)) &&
+          "wire-commented",
         isStandIn(w, defOf) && "wire-stand-in",
         (missing.has(`${w.source}:${w.sourceHandle}`) || missing.has(`${w.target}:${w.targetHandle}`)) &&
           "wire-missing",

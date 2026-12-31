@@ -15,7 +15,7 @@ struct BoardOver {};
 
 // The board in a run of a flow with a model behind its pins: one block that stands for every block of its program. Its
 // inputs are what the program reads from its pins and its outputs what it writes on them, both in the program's order
-// (params `names` and `gives` list their ids). It is in no catalog: joined_entry() knows it.
+// (params `names` and `gives` list their ids). It is in no catalog: graph.hpp's added_entry() knows it.
 inline constexpr std::string_view kBoardType = "~board";
 
 class BoardStep final : public toolkit::NumericBlock {
