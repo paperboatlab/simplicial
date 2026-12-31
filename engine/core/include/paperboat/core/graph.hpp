@@ -85,6 +85,7 @@ struct Node {
   // Its sample time in a run, resolved once (Run::sample_times, #126): at the clock's hits only, or at a rate of
   // its own (rate_period > 0). Its last hit: the time, which hit it was (0, 1, …) and the run's step that took it.
   bool on_clock = false;
+  bool constant = false;  // its outputs never change during the run
   double rate_period = 0, rate_offset = 0;
   std::optional<double> last_hit = {}, last_hit_index = {};
   std::uint64_t last_hit_step = 0;
