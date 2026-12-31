@@ -258,8 +258,9 @@ if(NOT PAPERBOAT_CORE_ONLY)
 endif()
 # The .pbr container and its results kind (paperboat::pbr), the files of a folder opened and put in place beneath it
 # (paperboat::files, which it brings), the trash (paperboat::trash), whose program a connection to a server is
-# (paperboat::local), and the running share of a hub (paperboat::shares); nothing in the run needs them. paperboat-devel's libraries, built from paperboat's src/pbr, src/trash
-# src/local and src/shares at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from paperboat's docs/pbr/kinds, its tests there too);
+# (paperboat::local), the running share of a hub (paperboat::shares), and the entry a server or station holds in
+# paperboatd's list of what runs (paperboat::session); nothing in the run needs them. paperboat-devel's libraries, built
+# from paperboat's src/pbr, src/trash, src/local, src/shares and src/session at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from paperboat's docs/pbr/kinds, its tests there too);
 # -DFETCHCONTENT_SOURCE_DIR_PAPERBOAT_SRC=<a paperboat checkout> builds another.
 if(NOT PAPERBOAT_CORE_ONLY)
   # miniz, which that commit's src/pbr declares too: declared here first, so that it comes from the kept copy
@@ -281,6 +282,7 @@ if(NOT PAPERBOAT_CORE_ONLY)
   endif()
   add_subdirectory(${paperboat_src_SOURCE_DIR}/src/trash ${paperboat_src_BINARY_DIR}-trash)
   add_subdirectory(${paperboat_src_SOURCE_DIR}/src/local ${paperboat_src_BINARY_DIR}-local)
+  add_subdirectory(${paperboat_src_SOURCE_DIR}/src/session ${paperboat_src_BINARY_DIR}-session)
   # cpp-httplib, which src/shares declares too: declared here first, so that it comes from the kept copy
   pinned_url(httplib_url HTTPLIB)
   FetchContent_Declare(paperboat_httplib
@@ -324,7 +326,8 @@ if(PAPERBOAT_INSTALL)
   set(_pb_installed paperboat_run paperboat_toolkit paperboat_solvers paperboat_warnings)
   if(NOT PAPERBOAT_CORE_ONLY)
     list(APPEND _pb_installed paperboat_core paperboat_codegen paperboat_board_line paperboat_boards paperboat_board_run
-         paperboat_toolkit_host paperboat_files paperboat_pbr paperboat_trash paperboat_local paperboat_shares)
+         paperboat_toolkit_host paperboat_files paperboat_pbr paperboat_trash paperboat_local paperboat_session
+         paperboat_shares)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function

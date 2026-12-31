@@ -37,7 +37,8 @@ import { makeItem } from "./make.ts";
 import type { MessageId, Values } from "./messages.ts";
 import { useWorkflow } from "./state/page.tsx";
 
-/** `ws`, `recent`: the workspace and the recent list; `mode`: how another app opens (a morph or a window, the setting);
+/** `names`: another value once a file or folder came or went in the hub (presence's `files`); `ws`, `recent`: the
+ *  workspace and the recent list; `mode`: how another app opens (a morph or a window, the setting);
  *  `guard`, `leaving`, `settled`: unsaved work first (unsaved.tsx; `leaving` for a way out of this page); `openIn`: open
  *  a flow or a station here, told what was asked about; `example`: the window is an
  *  example's; `active`: the file open here; `flow`: what Delete and Restore need of it; `home`: this computer's home
@@ -45,6 +46,7 @@ import { useWorkflow } from "./state/page.tsx";
 export function useHubFiles({
   sharedView,
   people,
+  names,
   ws,
   recent,
   shared,
@@ -62,6 +64,7 @@ export function useHubFiles({
 }: {
   sharedView?: import("@paperboatlab/ui/workspace").SharedHub;
   people: Readonly<Record<string, readonly FilePerson[]>>;
+  names: number;
   ws: Served["workspace"];
   recent: RecentEntry[];
   shared: SharedSettings;
@@ -202,7 +205,7 @@ export function useHubFiles({
         actions={trash.actions}
         drops={trash.drops}
         more={trash.more}
-        version={trash.version}
+        version={trash.version + names}
         onSelect={(c) => setChosenFiles(c.filter((e) => e.kind === "file").map((e) => e.path))}
       />
     ),

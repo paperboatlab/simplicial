@@ -32,6 +32,7 @@ fs.writeFileSync(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simplicial</title>
+<script async src="window.js"></script>
 <link rel="icon" href="marks/simplicial/rest.webp">
 <link rel="stylesheet" href="main.css">
 ${shared.importMapTag}
@@ -40,6 +41,17 @@ ${shared.importMapTag}
 </html>
 `,
 );
+// The window's word to its page server (serverWindow.ts), a script of its own that waits for nothing and holds nothing
+// up: a page whose bundle takes long to load is a window already.
+await esbuild.build({
+  entryPoints: [path.join(web, "src/holdWindow.ts")],
+  outfile: path.join(dist, "window.js"),
+  bundle: true,
+  format: "iife",
+  target: "es2022",
+  minify: true,
+  logLevel: "warning",
+});
 // what reads a mesh's file, beside the page (the kit's meshFiles starts it)
 await meshWorker({ esbuild, outfile: path.join(dist, "mesh-worker.js") });
 // what works out an Arrange, off the page's thread (the kit's arrangeOff starts it)

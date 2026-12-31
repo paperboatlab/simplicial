@@ -180,6 +180,7 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { type Control, controlsOf } from "./uploadControls.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
+import { lastWindow } from "./serverWindow.ts";
 import { emulatedState, pinBoardOf, targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
 import { useMissingBoard } from "./useMissingBoard.ts";
@@ -467,6 +468,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const lost = useMissingBoard(lostOn, state.toolkits);
   const well = board ? wellOf(board, boardState, GUEST, emulated) : lost ? missingWell(lost.text) : undefined;
   const underway = running || !!well?.busy;
+  // Closing the last window ends the server, and what is under way with it: the browser, or the Paperboat window, asks
+  // first ("is still working", Keep open or Close anyway).
+  useEffect(() => {
+    if (!underway) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      if (lastWindow()) e.preventDefault();
+    };
+    addEventListener("beforeunload", ask);
+    return () => removeEventListener("beforeunload", ask);
+  }, [underway]);
   // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
   // restart ends the run, yours or another person's
   const restartWhy = GUEST
@@ -765,6 +776,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     away,
     shared: atShare,
     setShared: setAtShare,
+    files: hubNames,
   } = useHubPresence({
     hub,
     flow: hub && file?.hub === hub ? file.path : null,
@@ -1254,6 +1266,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       } catch {
         /* The desktop path must resolve the exact running station before taking this flow. */
       }
+    // This window's own station is one of that name, whatever is listed: with no paperboatd to ask, nothing is.
+    if (!GUEST && (!f || !("found" in f)) && !made.path && !made.version && !made.sha256)
+      mine ||= made.name === state.engine;
     if (dropped()) return;
     if (!mine) {
       if (!f || !("found" in f)) {
@@ -2094,6 +2109,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   } = useHubFiles({
     sharedView,
     people: sharedView?.files ?? filePeople,
+    names: hubNames,
     ws,
     recent,
     shared,

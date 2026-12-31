@@ -8,6 +8,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import {
+  answerAsPaperboatd,
   browser,
   missing,
   port,
@@ -57,7 +58,10 @@ test("the blocks of a toolkit installed with the page open are in Ctrl K, and Re
   const daemon = net.createServer((s) => {
     s.on("error", () => {});
     s.on("close", () => told.delete(s));
-    s.on("data", (d) => String(d).includes('"subscribe"') && told.add(s));
+    s.on("data", (d) => {
+      answerAsPaperboatd(s, d);
+      if (String(d).includes('"subscribe"')) told.add(s);
+    });
   });
   await new Promise<void>((up) => daemon.listen(path.join(run, "control.sock"), up));
   const env = testEnv(tmp, { PAPERBOAT_BIN: cli, PAPERBOAT_RUNTIME_DIR: run });

@@ -18,6 +18,7 @@ import {
   ROOT,
   spawnServer,
   spawnStation,
+  STATION,
   testEnv,
   waitFor,
   waitForServer,
@@ -123,6 +124,20 @@ esac
   return cli;
 }
 
+/** The station's folder at `dir`, run by `run`, and a hub when `hub` is its name. */
+export function stationFolder(dir: string, hub?: string, run = STATION) {
+  const files = {
+    "CMakeLists.txt": "",
+    "station.toml": `[station]\nformat = 0\nname = "scratchpad"\nversion = "0.1.0"\nlanguage = "cpp"\nrun = ${JSON.stringify(run)}\n`,
+    ...(hub ? { ".paperboat/hub.toml": `schema = 3\nid = "furuta"\nname = "${hub}"\n` } : {}),
+  };
+  for (const [name, text] of Object.entries(files)) {
+    const file = path.join(dir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    fs.utimesSync(file, 0, 0); // older than the built scratchpad, or the engine builds that again first
+  }
+}
 /** A station program for a start whose port another program takes: `host` runs `run`, but first, the first time, has
  *  a program listen on the port it was given, which stays when `host` has ended. `lost` is that port; `end` ends the
  *  program. */

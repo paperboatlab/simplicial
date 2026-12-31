@@ -206,6 +206,12 @@ class OwnScratchpad {
     ended_ = true;
     StationManager::stop_scratchpad(pad_);
   }
+  // Nobody is on the page: ended, and started again for the next one that comes.
+  void rest() {
+    std::lock_guard lock(mutex_);
+    StationManager::stop_scratchpad(pad_);
+    pad_ = {};
+  }
 
  private:
   const int page_;
@@ -216,13 +222,77 @@ class OwnScratchpad {
 
 }  // namespace
 
-// Where Julix shares into the page's server (its record's ws_url); the page itself is never a station.
+// The windows on this server, by the socket each page holds here for as long as its window lives. The session in
+// paperboatd's list is told how many there are, and so is each page: it asks before the last one closes with something
+// still running. A page with no socket (a proxy that refuses it, a connection lost for a moment) says with a plain
+// request that it is there, and is counted until it says it is gone or has said nothing for a while.
+class PageWindows {
+ public:
+  explicit PageWindows(ix::HttpServer& server) : server_(server) {}
+  void came(const std::string& id, const std::string& page, const ix::WebSocket& ws) {
+    std::lock_guard lock(mutex_);
+    for (const auto& client : server_.getClients())  // the server holds it before it says Open
+      if (client.get() == &ws) open_.emplace(id, Socket{page, client});
+    asked_.erase(page);
+    said();
+  }
+  // Whether `id` was a window's socket.
+  bool went(const std::string& id) {
+    std::lock_guard lock(mutex_);
+    if (!open_.erase(id)) return false;
+    said();
+    return true;
+  }
+  // A plain request's word that the page `page` is there, or `gone`. The windows there are.
+  std::size_t asked(const std::string& page, bool gone) {
+    std::lock_guard lock(mutex_);
+    const bool socket = std::ranges::any_of(open_, [&](const auto& o) { return o.second.page == page; });
+    if (gone ? asked_.erase(page) > 0
+             : !socket && asked_.insert_or_assign(page, std::chrono::steady_clock::now()).second)
+      said();
+    return count();
+  }
+  void forget_silent() {
+    std::lock_guard lock(mutex_);
+    const auto before = std::chrono::steady_clock::now() - kSaidFor;
+    if (std::erase_if(asked_, [&](const auto& a) { return a.second < before; }) > 0) said();
+  }
+
+ private:
+  // a hidden tab's timers may run once a minute
+  static constexpr std::chrono::seconds kSaidFor{150};
+  struct Socket {
+    std::string page;
+    std::shared_ptr<ix::WebSocket> ws;
+  };
+  std::size_t count() const { return open_.size() + asked_.size(); }
+  void said() {
+    StationManager::session_windows(static_cast<int>(count()));
+    const std::string windows = nlohmann::json{{"windows", count()}}.dump();
+    for (const auto& [id, socket] : open_) socket.ws->sendText(windows);
+  }
+
+  ix::HttpServer& server_;
+  std::mutex mutex_;
+  std::map<std::string, Socket> open_;
+  std::map<std::string, std::chrono::steady_clock::time_point> asked_;
+};
+
+constexpr const char* kWindowPath = "/__paperboat/window";
+// Where Julix shares into the page's server (paperboatd's list names the server); the page itself is never a station.
 constexpr const char* kSharePath = "/__paperboat/share";
 
 int serve_files(const fs::path& dir, int port, const std::string& host, const fs::path& folder, const fs::path& open) {
   server_id();  // before anything is started: a restart's id leaves the environment
   toolkit::paperboat_in_background();  // long-lived: a slow paperboat never holds a page
   ix::initNetSystem();
+  // A shared hub's server: closing a window ends nothing there. The share is what lives and dies, and it starts a
+  // guest's stations itself, so this server holds no session and counts no window.
+  const bool shared = std::getenv("PAPERBOAT_GATEWAY_TOKEN") != nullptr;
+  if (const std::string why = shared ? std::string() : StationManager::cant_hold(); !why.empty()) {  // before any start
+    std::cerr << "error: " << why << '\n';
+    return 1;
+  }
   std::error_code ec;
   if (!folder.empty()) {
     if (!fs::is_directory(folder, ec)) {
@@ -286,54 +356,75 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
                                 }}};
   for (auto& route : hub_routes()) routes.push_back(std::move(route));
   routes.push_back(pbr_route(port));
+  PageWindows windows(server);
+  routes.push_back({kWindowPath, Match::exact, Guard::page,
+                    [&windows, shared](const Ask& a) {
+                      const std::string page = query(a.request->uri, "page");
+                      if (a.request->method != "POST" || !from_page(a.request) || page.empty() || page.size() > 64)
+                        return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
+                      if (shared) return respond(200, "application/json", "{}");
+                      const std::size_t count = windows.asked(page, !query(a.request->uri, "gone").empty());
+                      return respond(200, "application/json", nlohmann::json{{"windows", count}}.dump());
+                    },
+                    true});
   routes.insert(routes.end(), {{"/__paperboat/stations", Match::exact, Guard::page, station_list, false},
                                {"/__paperboat/status", Match::exact, Guard::page, station_status, false},
                                {kToolkits, Match::exact, Guard::page, toolkit_list, true},
                                {kToolkitFiles, Match::prefix, Guard::page, toolkit_file, true}});
-  server.setOnClientMessageCallback(
-      guarded_ws([&](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
-        const std::string& id = conn->getId();
-        if (msg->type == ix::WebSocketMessageType::Open)
-          if (const std::string no = refused(*conn); !no.empty()) return ws.close(4403, no);
-        if (msg->type == ix::WebSocketMessageType::Open) {
-          const std::string path = msg->openInfo.uri.substr(0, msg->openInfo.uri.find('?'));
-          if (path == kPbrEvents || path == kSettingsEvents) {
-            if (auto relay = events_on(server, ws, routes, path, msg->openInfo, conn->getRemoteIp())) {
-              std::lock_guard lock(events_mutex);
-              events.emplace(id, std::move(relay));
-            }
-            return;
-          }
-        }
-        if (msg->type == ix::WebSocketMessageType::Close) {
-          std::unique_ptr<EventRelay> gone;  // ended outside the lock: its end waits for its thread
+  server.setOnClientMessageCallback(guarded_ws([&](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws,
+                                                   const ix::WebSocketMessagePtr& msg) {
+    const std::string& id = conn->getId();
+    if (msg->type == ix::WebSocketMessageType::Open)
+      if (const std::string no = refused(*conn); !no.empty()) return ws.close(4403, no);
+    if (msg->type == ix::WebSocketMessageType::Open) {
+      const std::string path = msg->openInfo.uri.substr(0, msg->openInfo.uri.find('?'));
+      if (path == kWindowPath) {
+        const auto asked =
+            std::make_shared<ix::HttpRequest>(msg->openInfo.uri, "GET", "HTTP/1.1", "", msg->openInfo.headers);
+        const GatewayContext gateway = gateway_context(asked, conn->getRemoteIp());
+        if (gateway.rejected || (gateway.active ? gateway.person_id.empty() : !this_computer(msg->openInfo.headers)))
+          return ws.close(4403, "not from this server's page");
+        if (!shared) windows.came(id, query(msg->openInfo.uri, "page"), ws);
+        return;
+      }
+      if (path == kPbrEvents || path == kSettingsEvents) {
+        if (auto relay = events_on(server, ws, routes, path, msg->openInfo, conn->getRemoteIp())) {
           std::lock_guard lock(events_mutex);
-          if (const auto it = events.find(id); it != events.end()) {
-            gone = std::move(it->second);
-            events.erase(it);
-            return;
-          }
+          events.emplace(id, std::move(relay));
         }
-        // Julix comes to the record's path; anything else is a page taking this server for its station: it isn't one, and
-        // the close lets the page say so (Choose a station)
-        if (msg->type == ix::WebSocketMessageType::Open && msg->openInfo.uri != kSharePath)
-          return ws.close(4404, "not a station");
-        // what Julix shares is this computer's own (#174)
-        if (msg->type == ix::WebSocketMessageType::Open &&
-            (std::getenv("PAPERBOAT_GATEWAY_TOKEN") || !from_here(conn->getRemoteIp()) ||
-             !this_computer(msg->openInfo.headers)))
-          return ws.close(4403, "only for this computer");
-        std::lock_guard lock(live_mutex);
-        if (msg->type == ix::WebSocketMessageType::Close) {
-          live.drop(id);
-        } else if (msg->type == ix::WebSocketMessageType::Message) {
-          const json m = json::parse(msg->str, nullptr, false);
-          if (m.is_object() && m.value("type", "") == "variables.set" && m.contains("source") &&
-              m["source"].is_string() && !m["source"].get<std::string>().empty())
-            live.set(id, m.value("variables", json::array()), m["source"].get<std::string>());
-        }
-      }));
-  OwnScratchpad scratchpad(port, std::getenv("PAPERBOAT_GATEWAY_TOKEN") != nullptr);
+        return;
+      }
+    }
+    if (msg->type == ix::WebSocketMessageType::Close) {
+      if (windows.went(id)) return;
+      std::unique_ptr<EventRelay> gone;  // ended outside the lock: its end waits for its thread
+      std::lock_guard lock(events_mutex);
+      if (const auto it = events.find(id); it != events.end()) {
+        gone = std::move(it->second);
+        events.erase(it);
+        return;
+      }
+    }
+    // Julix comes to the record's path; anything else is a page taking this server for its station: it isn't one, and
+    // the close lets the page say so (Choose a station)
+    if (msg->type == ix::WebSocketMessageType::Open && msg->openInfo.uri != kSharePath)
+      return ws.close(4404, "not a station");
+    // what Julix shares is this computer's own (#174)
+    if (msg->type == ix::WebSocketMessageType::Open &&
+        (std::getenv("PAPERBOAT_GATEWAY_TOKEN") || !from_here(conn->getRemoteIp()) ||
+         !this_computer(msg->openInfo.headers)))
+      return ws.close(4403, "only for this computer");
+    std::lock_guard lock(live_mutex);
+    if (msg->type == ix::WebSocketMessageType::Close) {
+      live.drop(id);
+    } else if (msg->type == ix::WebSocketMessageType::Message) {
+      const json m = json::parse(msg->str, nullptr, false);
+      if (m.is_object() && m.value("type", "") == "variables.set" && m.contains("source") && m["source"].is_string() &&
+          !m["source"].get<std::string>().empty())
+        live.set(id, m.value("variables", json::array()), m["source"].get<std::string>());
+    }
+  }));
+  OwnScratchpad scratchpad(port, shared);
   StationManager::serving_page(port);  // before anything lists stations
   server.setOnConnectionCallback(guarded_http([&root, &routes, &launch, &launched, &refused, &scratchpad](
                                                   const ix::HttpRequestPtr& request,
@@ -409,17 +500,11 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     std::cerr << "error: cannot serve the web app on port " << port << ": " << error << '\n';
     return 1;
   }
+  // this server's session, which paperboatd ends when its last window has closed; Julix finds the server there
+  static std::atomic<bool> idle = false;
+  if (!shared) StationManager::hold_session(port, folder, [] { idle = true; });
   scratchpad.port();  // started before the first page asks for it
   server.start();
-  // the record Julix finds it by (a page's: no station lists it); a stale one goes with its process
-  RunningStation page;
-  page.port = port;
-  page.pid = platform::current_pid();
-  page.engine = "page";
-  page.page = true;
-  page.cwd = fs::current_path(ec);
-  page.ws_url = "ws://127.0.0.1:" + std::to_string(port) + kSharePath;
-  StationManager::register_running_station(page);
   // its own stop. The handler only notes the signal: it may allocate nothing and take no lock (#190)
   static std::atomic<bool> stopped = false;
   static_assert(std::atomic<bool>::is_always_lock_free);
@@ -427,12 +512,16 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   std::cout << "Simplicial web app on http://localhost:" << port << "/  (Ctrl+C stops it)" << std::endl;
   while (!stopped) {
     ProcessRunner::reap_detached();  // the stations it started that were stopped
+    windows.forget_silent();
+    if (idle.exchange(false)) {  // a person started this server, so it stays; what its pages started goes
+      scratchpad.rest();
+      for (const int pid : StationManager::session_processes()) ProcessRunner::kill_pid(pid, SIGTERM, 10000);
+    }
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
   // a background install's CLI first (by its pid; it runs in a group of its own, so nothing else ends it), then the
-  // server goes: its record, and no waiting on its threads
+  // server goes, with no waiting on its threads
   ProcessRunner::end_background();
-  StationManager::unregister_running_station(port);
   scratchpad.end();
   std::_Exit(0);
 }

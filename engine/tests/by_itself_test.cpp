@@ -28,6 +28,7 @@
 #include "paperboat/toolkit/platform.hpp"
 #include "page_post.hpp"
 #include "test_port.hpp"
+#include "what_runs.hpp"
 
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
@@ -351,23 +352,11 @@ TEST_CASE("each page server has a scratchpad of its own, on a free port, which g
 
   const std::vector<std::pair<std::string, std::string>> env = {
       {"PAPERBOAT_ROOT", app.string()}, {"PAPERBOAT_RUNTIME_DIR", run.string()}, {"PAPERBOAT_BIN", "false"}};
+  const what_runs::Daemon started(run / "control.sock");  // the one the page servers start, where there is one
   const int port = test_port(2);  // and the one after it
   const auto until = [](const auto& done) {
     for (int i = 0; i < 150 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return done();
-  };
-  const auto server = [&](int at) {
-    const int pid = core::ProcessRunner::run_detached(
-        {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(at), "--folder", pc.root.string()}, app, env,
-        pc.root / "web.log");
-    // it writes its record once it serves, its scratchpad listening by then
-    const fs::path record = run / ("station-" + std::to_string(at) + ".json");
-    REQUIRE(until([&] { return read(record).find("\"pid\": " + std::to_string(pid) + ",") != std::string::npos; }));
-    return pid;
-  };
-  const auto stop = [&](int pid) {
-    ::kill(pid, SIGTERM);
-    CHECK(until([&] { return !core::ProcessRunner::is_alive(pid); }));
   };
   // the port of the scratchpad of the page server on `at`, as it keeps it for its next start
   const auto pad = [&](int at) {
@@ -376,6 +365,17 @@ TEST_CASE("each page server has a scratchpad of its own, on a free port, which g
     return kept;
   };
   const auto up = [](int at) { return StationManager::is_port_listening(at); };
+  const auto server = [&](int at) {
+    const int pid = core::ProcessRunner::run_detached(
+        {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(at), "--folder", pc.root.string()}, app, env,
+        pc.root / "web.log");
+    REQUIRE(until([&] { return pad(at) > 0 && up(pad(at)); }));  // it serves, its scratchpad listening by then
+    return pid;
+  };
+  const auto stop = [&](int pid) {
+    ::kill(pid, SIGTERM);
+    CHECK(until([&] { return !core::ProcessRunner::is_alive(pid); }));
+  };
 
   // a person's own, on the engine's port: no page server takes it for its own, or ends it
   const bool taken = up(kEngines);

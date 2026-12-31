@@ -7,11 +7,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  control,
   ENGINE,
   listingPaperboat,
   missing,
   port,
   ROOT,
+  running,
   spawnServer,
   startApp,
   tempDir,
@@ -76,22 +78,23 @@ test("a station that needs a toolkit not installed: its start says so before a b
       });
     const other = await port();
     assert.equal((await install(other)).status, 404, "no start on that port");
+    // a start that failed, as this test holds it for one
+    const daemon = await control(env);
     const now = Date.now();
-    fs.writeFileSync(
-      path.join(run, "starting-999999.json"),
-      JSON.stringify({
+    const failedStart = (p: number, missingToolkit: string, on = daemon) =>
+      on.ask("station.hold", {
         name: "x",
         dir: station,
-        port: other,
-        pid: 999999,
+        port: p,
+        start_pid: 999999,
         state: "failed",
         stage: "prepare",
         started_at_ms: now,
         updated_at_ms: now,
         error: "needs",
-        missing: ["nosuchtoolkit"],
-      }),
-    );
+        missing: [missingToolkit],
+      });
+    await failedStart(other, "nosuchtoolkit");
     // answered at once (#136): the install goes on in the background, and the start's status says how it went
     assert.equal((await install(other)).status, 202);
     /** The start on `p` as the page server on `server` has it, once its install said how it went: failed, for
@@ -111,25 +114,13 @@ test("a station that needs a toolkit not installed: its start says so before a b
     assert.match((await failedOf(other))?.error ?? "", /nosuchtoolkit: unknown toolkit/);
     // answered, the failure is gone before the restart writes its own record (a status read in between saw "failed"):
     // one whose toolkit is there already (builtin) needs no install, so the route restarts it at once
-    const again = await port(),
-      answered = path.join(run, "starting-999998.json");
-    fs.writeFileSync(
-      answered,
-      JSON.stringify({
-        name: "x",
-        dir: station,
-        port: again,
-        pid: 999998,
-        state: "failed",
-        stage: "prepare",
-        started_at_ms: now,
-        updated_at_ms: now,
-        error: "needs",
-        missing: ["builtin"],
-      }),
-    );
+    const again = await port();
+    await failedStart(again, "builtin");
     assert.equal((await install(again)).status, 202);
-    assert.equal(fs.existsSync(answered), false, "the answered failure's record is still there");
+    assert.ok(
+      !(await running(env)).some((e) => e.port === again && e.error === "needs"),
+      "the answered failure is gone",
+    );
 
     // an install with no toolkit list (paperboat gave none) fails its start, saying why, and the server stays up
     const blindRun = path.join(tmp, "blind-run"),
@@ -138,21 +129,8 @@ test("a station that needs a toolkit not installed: its start says so before a b
     fs.mkdirSync(blindRun);
     app.kids.push(spawnServer(web2, folder, { ...env, PAPERBOAT_RUNTIME_DIR: blindRun, PAPERBOAT_BIN: "/bin/false" }));
     await waitForServer(web2);
-    fs.writeFileSync(
-      path.join(blindRun, "starting-999997.json"),
-      JSON.stringify({
-        name: "x",
-        dir: station,
-        port: third,
-        pid: 999997,
-        state: "failed",
-        stage: "prepare",
-        started_at_ms: now,
-        updated_at_ms: now,
-        error: "needs",
-        missing: [TOOLKIT],
-      }),
-    );
+    const theirs = await control({ ...env, PAPERBOAT_RUNTIME_DIR: blindRun });
+    await failedStart(third, TOOLKIT, theirs);
     assert.equal(
       (
         await fetch(`http://127.0.0.1:${web2}/__paperboat/station/install?port=${third}`, {
