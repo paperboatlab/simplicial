@@ -178,7 +178,8 @@ on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` 
 No test runs with your own folders, run directly or not: every test and helper that starts something imports
 `web/test/ownFolders.ts` (`web/test/ownFolders.test.ts` fails for one that doesn't), which gives a direct run a `HOME`,
 a Paperboat home and runtime folders of its own where they would be yours. The C++ test programs do the same with
-`engine/tests/own_folders.cpp`, or refuse to start outside a sandbox (`sandbox_guard.cpp`).
+`engine/tests/own_folders.cpp`, or refuse to start outside a sandbox (`sandbox_guard.cpp`); ctest gives the two script
+tests that run a station folders of their own.
 
 ## Rules the code keeps
 

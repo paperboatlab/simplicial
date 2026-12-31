@@ -381,3 +381,16 @@ add_test(NAME sdk_station_values_deprecation
   COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/deprecation-station
           -DCXX=${CMAKE_CXX_COMPILER} "-DGENERATOR=${CMAKE_GENERATOR}" -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCONFIG=$<CONFIG>
           -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_deprecation_test.cmake)
+
+# The tests that run a station are no Catch2 program, so nothing of theirs can move folders: ctest gives them their own,
+# or a run outside a sandbox would use yours. The runtime folder is a short one: a socket's path has about 100 characters.
+string(MD5 _pb_own "${CMAKE_BINARY_DIR}")
+string(SUBSTRING "${_pb_own}" 0 8 _pb_own)
+set(_pb_home "${CMAKE_CURRENT_BINARY_DIR}/own-folders")
+foreach(test IN ITEMS module_station_runs_natively sdk_new_station)
+  if(TEST ${test})
+    set_tests_properties(${test} PROPERTIES ENVIRONMENT
+      "HOME=${_pb_home}/home;PAPERBOAT_HOME=${_pb_home}/paperboat;PAPERBOAT_RUNTIME_DIR=/tmp/pb-ctest-${_pb_own}/paperboat;XDG_RUNTIME_DIR=/tmp/pb-ctest-${_pb_own}")
+  endif()
+endforeach()
+
