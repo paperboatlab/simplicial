@@ -9,8 +9,8 @@ import { hubCli, listening, Services, stationFolder } from "./stationFixture.ts"
 export const skip = missing || (!process.env.PAPERBOATD && "no paperboatd (scripts/build_pbr_service.sh)");
 
 /** A window on a folder that is a station, with the station started by its person; `env` as `paperboat app open` has it
- *  for a server it starts for a window. `cli`: more that the stand-in CLI answers. */
-export async function opened(tag: string, cli = "") {
+ *  for a server it starts for a window. `cli`: more that the stand-in CLI answers; `seconds`: how long loop.psf runs. */
+export async function opened(tag: string, cli = "", seconds = 120) {
   const tmp = tempDir(tag);
   const sv = new Services();
   const dir = path.join(tmp, "scratchpad");
@@ -26,7 +26,7 @@ export async function opened(tag: string, cli = "") {
       ],
       edges: [{ from: ["c1", "y"], to: ["d1", "in"] }],
     },
-    run: { duration: 120, speed: 1 },
+    run: { duration: seconds, speed: 1 },
   };
   for (const [name, text] of [
     ["step.md", "# Step\n"],

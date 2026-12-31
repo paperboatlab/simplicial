@@ -1,5 +1,5 @@
 // A window turned into another app keeps its page server, its scratchpad and its station for Settings' "Keep the previous
-// app running"; coming back ends that wait.
+// app running", and past it while a run still goes; coming back ends that wait.
 import assert from "node:assert/strict";
 import http from "node:http";
 import type net from "node:net";
@@ -10,8 +10,8 @@ import { opened, skip } from "./windowFixture.ts";
 
 /** A stand-in Malachite page, and a window on the station turned into it by the switcher's morph (a click on a .md with
  *  Settings' "Straight to the app"), with Settings keeping the app left for `keepMinutes`; `run`: with a run going,
- *  which the switch asks nothing about. */
-async function switchedAway(tag: string, keepMinutes: number, run = false) {
+ *  which the switch asks nothing about, of `seconds`. */
+async function switchedAway(tag: string, keepMinutes: number, run = false, seconds?: number) {
   const other = http.createServer((_q, r) => r.end("<!doctype html><title>Malachite</title>"));
   await new Promise<void>((done) => other.listen(0, "127.0.0.1", done));
   const there = `http://127.0.0.1:${(other.address() as net.AddressInfo).port}`;
@@ -24,6 +24,7 @@ async function switchedAway(tag: string, keepMinutes: number, run = false) {
     `  "settings --json") echo '${JSON.stringify({ version: 1, otherFiles: "app", keepMinutes })}' ;;
   "app list"*) echo '${JSON.stringify(apps)}' ;;
   "app open "*) echo '{"url":"${there}"}' ;;`,
+    seconds,
   );
   const asked: string[] = [];
   win.page.on("dialog", (d) => {
@@ -78,6 +79,20 @@ test("a window that doesn't come back from another app ends its server after the
     await sleep(25_000);
     assert.equal(await up(), 1 + ports.length);
     await gone(60); // 30 s of keeping, then the 20 s after a session's last window
+  } finally {
+    await end();
+  }
+});
+
+test("a run that is still going when the time is over goes on, and the server ends after it", {
+  skip,
+  timeout: 240_000,
+}, async () => {
+  const { ports, up, gone, end } = await switchedAway("calculating", 0.25, true, 60);
+  try {
+    await sleep(40_000); // past the 15 s it is kept and the 20 s after a session's last window
+    assert.equal(await up(), 1 + ports.length, "the run keeps its server");
+    await gone(60); // the run's last 20 s, and the 20 s after it
   } finally {
     await end();
   }

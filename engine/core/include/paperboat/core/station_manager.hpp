@@ -221,6 +221,8 @@ class StationManager {
   static void session_windows(int count);
   // The processes of the stations this session started.
   static std::vector<int> session_processes();
+  // Whether one of those stations has a run going, as each is asked (its GET /paperboat/running).
+  static bool session_running();
   // Whether the station of a later start is up from another export at the same path: every window that opens the package
   // is given that one, never this one again (#657).
   static bool superseded(const StartingStation& start);

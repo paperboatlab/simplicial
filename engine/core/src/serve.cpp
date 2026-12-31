@@ -222,6 +222,9 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
           if (body.is_object()) s.shared.revoke(body.value("sessionId", std::string()));
           return respond(200, "text/plain", "");
         }
+        // asked by the page server whose window went to another app: its session stays while a run goes
+        if (path == "/paperboat/running")
+          return respond(200, "application/json", json{{"runs", s.shared.running()}}.dump());
         if (path == "/variables.remote") {
           json variables;
           std::string label;
