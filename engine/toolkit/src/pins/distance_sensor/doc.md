@@ -2,7 +2,7 @@ Measure a distance with an ultrasonic sensor.
 
 ## Description
 
-The Distance sensor block asks an HC-SR04 sensor on two pins how far away the nearest thing is. It gives 0 before the first answer. Which pins there are, the board says: pick it under **Runs on** in **Run settings**.
+The Distance sensor block asks an HC-SR04 sensor on two pins how far away the nearest thing is. It gives 0 before the first answer. Choose the board under **Runs on** in **Run settings** first: the block then offers its pins.
 
 ## Examples
 
@@ -27,4 +27,5 @@ The Distance sensor block asks an HC-SR04 sensor on two pins how far away the ne
 
 ## See also
 
+- **Topics:** [[guides/run/run-on-a-board|Run a flow on an Arduino Uno]], [[guides/run/try-against-a-model|Try a flow against a model]]
 - **Blocks:** [[analog_in]]

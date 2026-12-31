@@ -4,7 +4,7 @@ Run a flow, play the run back, and choose how it is computed.
 
 A run takes the flow through time. At each step of its clock every block computes its outputs from its inputs, and a *solver* integrates the blocks that have a continuous state, such as a motor or a tank. Ten seconds of a flow are usually computed in a fraction of a second. You then play the run back at any speed and go to any moment in it. When somebody has to work a switch while the flow runs, the run keeps pace with the clock on the wall instead.
 
-The run settings say how long a run lasts, how large its steps are and which solver computes them. The defaults suit most flows: ten seconds, steps of 0.01 s, a fourth-order Runge–Kutta method. The blocks you can use come in *toolkits*. Ten are built in, and more can be installed.
+The run settings say how long a run lasts, how large its steps are and which solver computes them. The defaults suit most flows: ten seconds, steps of 0.01 s, a fourth-order Runge–Kutta method. The blocks you can use come in *toolkits*. Eleven are built in, and more can be installed. A flow can also run on a board, such as an Arduino Uno, once you install its package.
 
 ![The run controls with a Stop key, the time of the run so far, the speed 1× and the solver RK4.](../../shots/simplicial-run-running-light.webp)
 
@@ -25,6 +25,16 @@ The run settings say how long a run lasts, how large its steps are and which sol
 - [[guides/run/tune-a-pid|Tune a PID]]: find a controller's gains in a window over the Flow, before you run it
 - [[guides/run/change-run-settings|Change the run settings]]: choose the length of a run, its solver and how exact it is
 - [[guides/run/run-from-the-command-line|Run a flow from the terminal]]: run without a window, to try many values or to test a model
+
+### Run on a board
+
+```toctree hidden
+[[guides/run/run-on-a-board]]
+[[guides/run/try-against-a-model]]
+```
+
+- [[guides/run/run-on-a-board|Run a flow on an Arduino Uno]]: send a flow to a board that reads sensors and drives motors, and leave it there
+- [[guides/run/try-against-a-model|Try a flow against a model]]: let the board run your controller against a model, before you wire anything
 
 ### Add blocks
 

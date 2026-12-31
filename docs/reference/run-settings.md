@@ -4,6 +4,19 @@
 
 [[guides/run/change-run-settings|Change the run settings]] says when to use which. A station whose flows are computed [[reference/station-files|once instead of along a time]] has only the section **Solver**.
 
+## Target
+
+This section is there when a board package is installed, such as [[guides/run/run-on-a-board|arduino]], or when the flow names a board.
+
+| Setting | Values | At first | Name in a file |
+| --- | --- | --- | --- |
+| **Runs on** | **This computer**, or a board | This computer | `on`, such as `arduino/uno-r3` |
+| **Port** | **Automatic**, or one of the ports with something plugged in | Automatic | `port` |
+
+On a board, the run goes in real time with fixed steps, so **Speed** and the solvers with steps that vary are grey. **Clock step** is a whole number of milliseconds there, from 1 ms to 60 s. The section **Output** is gone, as the board sends what it measures once in each step.
+
+What is behind the pins, the model of the station or the board's own, is chosen in the run controls: [[guides/run/try-against-a-model|Try a flow against a model]]. In a flow file it is `behind`.
+
 ## Time
 
 | Setting | Values | At first | Name in a file |
@@ -59,6 +72,15 @@ The section shows the rows that the chosen solver reads.
 The error that is allowed in a step is the absolute tolerance plus the relative tolerance times the value. The absolute one therefore counts near zero, and the relative one everywhere else.
 
 **Sub-steps** divides the clock step for the solver only. The other blocks keep the clock step.
+
+## Code
+
+This section is there when **Runs on** is a board. It says what the program that goes to the board does.
+
+| Setting | Values | At first | Name in a file |
+| --- | --- | --- | --- |
+| **Late step** | **Count**: a step that takes too long is counted, and the run goes on. **Stop**: it switches every output off | Count | `late` |
+| **Keep the sketch** | On or off. It writes the program and the library that it calls into a folder beside the flow, with the name of the flow | Off | `keep` |
 
 ## In a flow file
 

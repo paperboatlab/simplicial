@@ -8,7 +8,7 @@ Two people can build one flow at the same time. Blocks, wires, variables and the
 
 ## With others in a shared hub
 
-Open a saved flow of a [[guides/share/work-in-a-shared-hub|shared hub]]. It is live from the start: the head of the Flow panel says **Live · saved**, and every change goes to the others and into the file. A guest can't change a flow of a hub that lies inside the shared one.
+Open a saved flow of a [[guides/share/work-in-a-shared-hub|shared hub]], as a guest at its address or, as the host, in your own window. It is live from the start: the head of the Flow panel says **Live · saved**, and every change goes to the others and into the file. A guest can't change a flow of a hub that lies inside the shared one.
 
 You see the pointers of the others on the canvas, with their names, and a coloured outline round the blocks they have selected. When Mei types 0.3 into the **kp** of the PID and presses {kbd}`Enter`, the number under the block changes in the window of Tomas too.
 
@@ -39,8 +39,8 @@ A live flow also takes what another program writes into its file. When a script 
 | *Moved to the trash* above the flow | Somebody has deleted its file. **Restore** brings it back for everybody: [[guides/organise/manage-files#delete-a-file-that-somebody-else-has-open\|Delete a file that somebody else has open]]. |
 | **Not saved · retrying** | The connection is gone. Go on working, and leave the tab open. Your changes are sent when it is back. |
 | **Recover live draft** in place of **Edit live** | The page was loaded again before your last changes were saved. Press the key to get them back. |
-| *Save this flow and stop any run before joining.* | **Edit live** needs a saved flow and no run going on. |
-| *This flow is being edited live. Save a copy, or open it again without saving and choose Edit live.* | You changed the flow in a window that hasn't joined, and it can't be saved there while others edit it. Keep your changes under another name with {kbd}`Ctrl Shift S`. To join, open the flow again, choose **Don't save**, and press **Edit live**. |
+| *Save this flow and stop any run before joining.* | **Edit live** needs a saved flow and no run going on. While you share a hub, your window joins by itself once both are so. |
+| *This flow is being edited live. Save a copy, or open it again without saving and choose Edit live.* | You changed the flow in a window that hasn't joined, and it can't be saved there while others edit it. Keep your changes under another name with {kbd}`Ctrl Shift S`. To join, open the flow again and choose **Don't save**. In your own window it joins by itself while you share the hub; else press **Edit live**. |
 | **Edit live** isn't there | The flow isn't saved yet, or it doesn't lie in the hub that the window has open. |
 
 ## See also

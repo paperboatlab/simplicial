@@ -77,7 +77,7 @@ In a note in Malachite, the line `![[motor-speed.psf]]` draws the flow with its 
 
 For the curves, save the run with {kbd}`Ctrl Alt S`, and write the name of that file into the note in the same way: `![[runs/motor-speed.pbr]]`. The note draws the first three signals. You choose others in the plot, zoom into them and measure, and a word above it says when the flow has changed since the run. [Show a results file](pb:malachite/guides/see-results/show-a-results-file) has the details.
 
-A note also draws a table, for example the one that **CSV, all** in the menu {menu}`⋯` of a Scope makes: [Show results in a note](pb:malachite/guides/see-results/show-results-in-a-note).
+A note also draws a table, for example the one that **CSV, all** under **More** of a Scope makes: [Show results in a note](pb:malachite/guides/see-results/show-results-in-a-note).
 
 If the folder is a hub, Malachite also keeps the earlier versions of your flows: [Go back to an earlier version](pb:paperboat/guides/hubs/history).
 
@@ -95,7 +95,7 @@ If the folder is a hub, Malachite also keeps the earlier versions of your flows:
 
 Paperboat installs Simplicial and keeps it up to date. It also has the hubs, the packages and the toolkits, and it runs the Python or Julia of the stations that are written in them. {menu}`Run > Manage runtimes…` opens the page of the Launcher that shows these languages: [Manage runtimes](pb:paperboat/guides/launcher/runtimes).
 
-When somebody installs a toolkit in the Launcher or in a terminal while your station runs, Simplicial tells you. If the station uses the toolkit, the message has the key **Restart station**, which loads it.
+When somebody installs a toolkit in the Launcher or in a terminal while your station runs, Simplicial tells you. A station that takes the toolkit starts again by itself, at once or when the last run ends: the scratchpad takes every toolkit, and another station the ones it asks for.
 
 ## See also
 
