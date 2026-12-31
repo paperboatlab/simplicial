@@ -194,8 +194,8 @@ ContextData Reader::context() {
 namespace {
 
 json port_json(const PortDef& p) {
-  json j = {{"id", p.id},         {"type", p.type},   {"unit", p.unit},        {"broadcast", p.broadcast},
-            {"matrix", p.matrix}, {"if", p.if_param}, {"stand_in", p.stand_in}};
+  json j = {{"id", p.id},         {"type", p.type},   {"unit", p.unit},         {"broadcast", p.broadcast},
+            {"matrix", p.matrix}, {"if", p.if_param}, {"stand_in", p.stand_in}, {"pin", p.pin}};
   j["dimension"] = p.dimension ? json(*p.dimension) : json(nullptr);
   json components = json::array();
   for (const auto& c : p.components) components.push_back({{"id", c.id}, {"unit", c.unit}});
@@ -212,6 +212,7 @@ PortDef port_from(const json& j) {
   p.matrix = j.at("matrix").get<bool>();
   p.if_param = j.value("if", std::string{});  // a plugin built before this doesn't say it
   p.stand_in = j.value("stand_in", false);    // nor this
+  p.pin = j.value("pin", std::string{});      // nor this
   if (!j.at("dimension").is_null()) p.dimension = j.at("dimension").get<std::size_t>();
   for (const auto& c : j.at("components"))
     p.components.push_back({c.at("id").get<std::string>(), c.at("unit").get<std::string>()});

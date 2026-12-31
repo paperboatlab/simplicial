@@ -65,6 +65,11 @@ struct PortDef {
   // input takes a model's signal in place of the pin, its output gives a model what goes to the pin. On this computer
   // it is a port like any other; what a board's program leaves of it is in codegen/codegen.hpp.
   bool stand_in = false;
+  // A station's port that is a pin of its board, the port's id the pin ("D9"): what the pin does. An input, which the
+  // board drives: "pwm_out" (a share, 0 to 1) or "digital_out" (on above a half). An output, which the board reads:
+  // "analog_in" (0 to 1), "digital_in" (0 or 1) or "pullup_in" (with the pin's pull-up, as the model's level: the flow
+  // is given 1 where the pin is low). "": no pin.
+  std::string pin = {};
 };
 
 // Why a wire may not join output `from` to input `to`, if it may not.

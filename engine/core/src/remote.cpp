@@ -60,7 +60,7 @@ using Def = nlohmann::ordered_json;
 
 std::string where(const std::string& name, const std::string& field) { return name + ": " + field; }
 
-// A port: "u", or {id, type?, unit?, dimension?, components?}.
+// A port: "u", or {id, type?, unit?, dimension?, components?, broadcast?, matrix?, pin?}.
 tk::PortDef port_from_json(const std::string& at, const Def& item) {
   tk::PortDef port;
   if (item.is_string()) {
@@ -79,6 +79,7 @@ tk::PortDef port_from_json(const std::string& at, const Def& item) {
                                               : tk::VectorComponent{c.value("id", ""), c.value("unit", "")});
   port.broadcast = item.value("broadcast", false);
   port.matrix = item.value("matrix", false);
+  port.pin = item.value("pin", "");
   return port;
 }
 

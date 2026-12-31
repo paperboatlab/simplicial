@@ -1256,6 +1256,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
       if (!p.if_param.empty()) port["if"] = p.if_param;
       if (p.matrix) port["matrix"] = true;
       if (p.stand_in) port["stand_in"] = true;
+      if (!p.pin.empty()) port["pin"] = p.pin;
       if (!p.components.empty()) {
         json components = json::array();
         for (const auto& component : p.components) {
@@ -1394,7 +1395,8 @@ std::vector<PortDef> described_ports(const json& list) {
                  .unit = p.value("unit", std::string{}),
                  .broadcast = p.value("broadcast", false),
                  .matrix = p.value("matrix", false),
-                 .stand_in = p.value("stand_in", false)};
+                 .stand_in = p.value("stand_in", false),
+                 .pin = p.value("pin", std::string{})};
     if (p.contains("dimension")) port.dimension = p.at("dimension").get<std::size_t>();
     for (const auto& c : p.value("components", json::array()))
       port.components.push_back({.id = c.at("id").get<std::string>(), .unit = c.value("unit", std::string{})});

@@ -580,6 +580,55 @@ TEST_CASE("a block's view: built-in for simple maths, inherited, overridden one 
   fails_with("{ glyph = 3 }", "glyph must be text");
 }
 
+namespace {
+struct Pinned final : tk::StationObject {
+  tk::Values read() const override { return {}; }
+  void step(const tk::Context&, const tk::Values&) override {}
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+tk::StationTemplate pinned(std::vector<tk::PortDef> inputs, std::vector<tk::PortDef> outputs) {
+  return tk::define_object<Pinned>("test", {.type = "pinned",
+                                            .label = "Pinned",
+                                            .block = tk::BlockDef{.type = "pinned",
+                                                                  .label = "Pinned",
+                                                                  .kind = tk::Kind::Source,
+                                                                  .inputs = std::move(inputs),
+                                                                  .outputs = std::move(outputs)}});
+}
+}  // namespace
+
+TEST_CASE("a station's port says which kind of pin it is, in the catalog, from it and from a plugin") {
+  tk::Registry registry = tk::builtins();
+  registry.add(pinned({{.id = "D9", .pin = "pwm_out"}, {.id = "load"}}, {{.id = "A0", .pin = "analog_in"}}));
+  const auto catalog = tk::load_descriptor(descriptor("[[objects]]\nuse = \"test/pinned\"\n"), registry);
+  const auto ports = [](const tk::Catalog& of) {
+    const auto& def = *of.find("pinned");
+    std::vector<std::string> out;
+    for (const auto* side : {&def.def.inputs, &def.def.outputs})
+      for (const auto& p : *side) out.push_back(p.id + ":" + p.pin);
+    return out;
+  };
+  const std::vector<std::string> said = {"D9:pwm_out", "load:", "A0:analog_in"};
+  CHECK(ports(catalog) == said);
+  tk::Registry ours = tk::builtins();
+  CHECK(ports(tk::described_catalog(tk::catalog_message(catalog), ours)) == said);
+  CHECK(tk::plugin_wire::def_from_json(tk::plugin_wire::def_json(catalog.find("pinned")->def)).inputs.at(0).pin ==
+        "pwm_out");
+}
+
+TEST_CASE("a pin's kind goes the way of its port, on one number") {
+  const auto refused = [](std::vector<tk::PortDef> inputs, std::vector<tk::PortDef> outputs, const char* why) {
+    tk::Registry registry = tk::builtins();
+    CHECK_THROWS_WITH(registry.add(pinned(std::move(inputs), std::move(outputs))), ContainsSubstring(why));
+  };
+  refused({{.id = "D9", .pin = "analog_in"}}, {},
+          "D9 is an input, which is no \"analog_in\" pin (pwm_out, digital_out)");
+  refused({}, {{.id = "A0", .pin = "pwm_out"}}, "A0 is an output, which is no \"pwm_out\" pin");
+  auto wide = tk::vector_port("D9", 2);
+  wide.pin = "pwm_out";
+  refused({wide}, {}, "D9 is a pin, which carries one number");
+}
+
 TEST_CASE("catalog_message matches the protocol's catalog shape") {
   const auto catalog = tk::load_descriptor(descriptor(R"(
 [[blocks]]

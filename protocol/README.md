@@ -367,6 +367,10 @@ not in the program. Such an output gives a model what goes to the pin. A text se
 which of the target's lists holds the ones to offer (`"pins": "pwm"`); the target's `pins.taken` says which pins can't
 be had, why, and whether only while the flow has a block of some type.
 
+A station's port that is a pin of its board says what the pin does in `"pin"`, and its id is the pin (`D9`, `A0`): an
+input the board drives is `pwm_out` or `digital_out`, an output the board reads is `analog_in`, `digital_in` or
+`pullup_in`.
+
 The page says which board it shows with `target.watch` and hears how it stands in `target.state`, again at every
 change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. While
 sending, `sent` goes from 0 to 1, where the target's file says how to read the sender's progress (`[send_progress]`). A
