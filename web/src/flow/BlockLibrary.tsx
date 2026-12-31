@@ -272,7 +272,7 @@ export function BlockLibrary({
                     <span>
                       {GUEST
                         ? "Only the host can install toolkits."
-                        : `Install it in Toolkits…, or with paperboat toolkit install ${missing.key}, then restart the station.`}
+                        : `Install it in Toolkits…, or with paperboat toolkit install ${missing.key}.`}
                     </span>
                   }
                 />
