@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
@@ -2794,6 +2795,10 @@ TEST_CASE("station/start gives starts that arrive together a port each, and one 
   package("a", 1);
   package("b", 3);
   package("c", 5);
+  // and a station that is a folder of the hub
+  fs::create_directories(hub / "d");
+  fs::copy(root / "source" / "a" / "tiny", hub / "d" / "tiny", fs::copy_options::recursive);
+  std::ofstream(hub / "d" / "tiny" / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n# k = 7\n";
   // the station host: it says which port it got and what it read in its folder, then registers as a station does
   const fs::path host = root / "host.sh";
   std::ofstream(host) << "#!/bin/sh\n"
@@ -2900,9 +2905,31 @@ TEST_CASE("station/start gives starts that arrive together a port each, and one 
   REQUIRE(read.count(two.second) == 1);
   CHECK(read.find(two.first)->second == "k = 1");
   CHECK(read.find(two.second)->second == "k = 3");
+
+  // a folder's station runs once too: two that arrive together, and one that comes when it is up (#1157)
+  const auto folder = together("d/tiny&asked=1", "d/tiny&asked=1");
+  REQUIRE(folder.first > 0);
+  CHECK(folder.second == folder.first);
+  CHECK(hosts(4).size() == 4);
+  CHECK(start("d/tiny&asked=1") == folder.first);
+  CHECK(start("d/tiny") == folder.first);  // it is up: nothing waits for the person
+  CHECK(hosts(4).size() == 4);
+  // changed since, it is another station, though the first still runs: it waits, and a person's Start takes a new one
+  std::ofstream(hub / "d" / "tiny" / "descriptor.toml", std::ios::app) << "# another\n";
+  CHECK(start("d/tiny") == 0);
+  const int changed = start("d/tiny&asked=1");
+  REQUIRE(changed > 0);
+  ports.push_back(changed);
+  CHECK(changed != folder.first);
+  CHECK(hosts(5).size() == 5);
+  CHECK(start("d/tiny") == changed);
+  CHECK(hosts(5).size() == 5);
 }
 
 TEST_CASE("the station of a replaced package ends once the new one is up and no window is on it (#657)") {
+  // and a folder of the hub that a window started again after a change (#1157)
+  const bool folder = GENERATE(false, true);
+  CAPTURE(folder);
   const fs::path root = fs::temp_directory_path() / ("pb_replaced_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
@@ -2935,6 +2962,10 @@ TEST_CASE("the station of a replaced package ends once the new one is up and no 
   const fs::path program = fake_paperboat(root / "paperboat", "build");
   const UsePaperboat paperboat(program);
   REQUIRE(pack_with(program, src, pst).value("ok", false));
+  const fs::path target = folder ? src : pst;
+  const char* window_start = std::getenv(core::kWindowStartEnv);
+  REQUIRE_FALSE(window_start);
+  if (folder) ::setenv(core::kWindowStartEnv, "1", 1);
 
   using core::StationManager;
   const auto until = [](const auto& done) {
@@ -2947,7 +2978,7 @@ TEST_CASE("the station of a replaced package ends once the new one is up and no 
   opts.unused = std::chrono::seconds(1);
   std::atomic<bool> ended = false;
   std::thread old([&] {
-    StationManager::run_station(pst, opts);
+    StationManager::run_station(target, opts);
     ended = true;
   });
   const int newer = core::ProcessRunner::run_detached({"sleep", "60"});  // the process that starts the new one
@@ -2962,7 +2993,7 @@ TEST_CASE("the station of a replaced package ends once the new one is up and no 
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   CHECK(::connect(window, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
   core::StartingStation start{.name = "tiny",
-                              .dir = pst,
+                              .dir = target,
                               .port = port + 1,
                               .pid = newer,
                               .state = "starting",
@@ -2970,8 +3001,8 @@ TEST_CASE("the station of a replaced package ends once the new one is up and no 
                               .started_at_ms = 0,
                               .updated_at_ms = 0,
                               .error = {},
-                              .package_path = pst,
-                              .package_sha256 = std::string(64, '0')};
+                              .package_path = folder ? fs::path{} : pst,
+                              .package_sha256 = folder ? std::string() : std::string(64, '0')};
   StationManager::write_start_record(start);
   std::ofstream(StationManager::runtime_record_path(port + 1)) << "{}";  // it is up
   std::this_thread::sleep_for(std::chrono::seconds(2));
@@ -2982,6 +3013,7 @@ TEST_CASE("the station of a replaced package ends once the new one is up and no 
 
   if (!ended) StationManager::free_port(port);
   old.join();
+  ::unsetenv(core::kWindowStartEnv);
   core::ProcessRunner::kill_pgid(newer);
   for (const auto& [name, v] : was) v ? (void)::setenv(name.c_str(), v->c_str(), 1) : (void)::unsetenv(name.c_str());
   fs::remove_all(root, ec);
