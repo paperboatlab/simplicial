@@ -23,6 +23,7 @@ import {
   tempDir,
   waitFor,
   waitForServer,
+  removeTemp,
 } from "./harness.ts";
 
 /** paperboatd: $PAPERBOATD, else on PATH; "" when it isn't installed. */
@@ -176,8 +177,8 @@ async function start(t: string, o: { daemon?: boolean | "broken" | "none"; examp
         /* not a record */
       }
     }
-    fs.rmSync(run, { recursive: true, force: true });
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTemp(run);
+    removeTemp(tmp);
   };
   let page;
   try {
@@ -345,8 +346,8 @@ test("each window opens on a scratchpad of its own, without asking, which ends w
         /* not a record, or gone */
       }
     }
-    fs.rmSync(records, { recursive: true, force: true });
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTemp(records);
+    removeTemp(tmp);
   }
 });
 
