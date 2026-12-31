@@ -68,6 +68,9 @@ test("a package's blocks: its label as their heading, found by its name and its 
     );
     assert.deepEqual(await names(), [...found], typed);
   }
+  // the first Escape takes the typed words out (the kit's find field), the second closes
+  await a.keyboard.press("Escape");
+  assert.equal(await search.inputValue(), "");
   await a.keyboard.press("Escape");
   await library.waitFor({ state: "detached" });
 

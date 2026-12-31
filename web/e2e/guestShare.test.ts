@@ -166,6 +166,7 @@ test("somebody the host takes out is told so, and takes along what they had type
   ada.on("websocket", (socket) => asked.push(socket.url()));
   await new Promise((done) => setTimeout(done, 2500));
   assert.deepEqual(asked, [], "the host's computer is asked nothing more");
+  assert.equal(await told.getByRole("button", { name: /^Sign in/ }).count(), 0, "signing in brings nobody back");
   const [file] = await Promise.all([
     ada.waitForEvent("download"),
     told.getByRole("button", { name: "Download draft" }).click(),
@@ -206,7 +207,8 @@ test("a guest whose sign-in ended while the share was down is told so, and takes
   await w.share();
   const told = ada.getByRole("dialog", { name: "Access ended" });
   await told.waitFor();
-  assert.match(await told.innerText(), /Copy what you need, then sign in again\./);
+  assert.match(await told.innerText(), /Your sign-in to this hub has ended\./);
+  await told.getByRole("button", { name: "Sign in, in a new tab" }).waitFor();
   await waitFor("no more trying", async () => (await ada.getByText("Lost the station").count()) === 0);
   const [file] = await Promise.all([
     ada.waitForEvent("download"),

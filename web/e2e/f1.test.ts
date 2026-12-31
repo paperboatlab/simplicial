@@ -301,6 +301,9 @@ test("F1 on a block: its page, when the docs of this version have one", {
     await cmd("Input.insertText", { text: "discrete pd" });
     await until("the station's own card", `${chosenCard}?.title.includes("(dpd)")`);
     await f1(place("simplicial.dialog.block-library"), "a station's own card");
+    // the first Escape takes the typed words out (the kit's find field), the second closes
+    await key("Escape", "Escape", 27);
+    await until("the words out", `document.querySelector('.block-library input').value === ""`);
     await key("Escape", "Escape", 27);
     await until("the library closed", `!document.querySelector(".block-library")`);
 
