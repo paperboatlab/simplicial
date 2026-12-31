@@ -11,6 +11,14 @@ Before you wire a motor to a board, you can let your controller drive a model of
 
 Open the station. The block of each of its objects is on the Flow already, and the block of the object that has the board has a port for each pin that the station uses, under the board's name for it, such as `D9` or `A0`. Wire your controller to these ports. No pin block stands in between.
 
+> [!note] Picture: simplicial-try-against-a-model-wired
+> **Shows:** A controller wired to the pins on the block of a station with a board.
+> **State:** A station of one object with a board in it, a motor on a PWM output `D9` and a sensor on an analog input `A0`, with a load as an input of the model's own. A Step, a Sum, a PID and a Gain into `D9`, `A0` back to the Sum, a Scope on the wanted value and `A0`. Not run.
+> **Labels:** 1 the port `D9` of the station's block; 2 the port `A0`; 3 the port of the load.
+> **Crop:** The Flow.
+> **Alt:** A flow whose controller ends in the port D9 of one block, with a wire from that block's port A0 back to the start of the loop.
+> **Caption:** The controller drives the pin `D9` (1) and reads the pin `A0` (2) of the station's block. The load (3) is the model's own.
+
 A value in the flow is what the board has on the pin:
 
 | The pin is | You wire | Value |
