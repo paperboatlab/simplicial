@@ -181,11 +181,12 @@ test("a flow whose board isn't here says so before anything runs, and runs nowhe
   await a.goto(w.url);
   await taken(a);
 
-  // as the flow opens: the board, its package and the way to it
-  const said = "The board board is in the package another-package, which isn't installed";
-  const banner = a.locator(".pb-banner").filter({ hasText: said });
-  await banner.getByText("paperboat package install another-package").waitFor();
-  await banner.getByRole("button", { name: "Copy", exact: true }).waitFor();
+  // as the flow opens: the board, its package and the key that installs it
+  const offer = "isn't installed: package another-package 1.2.0 fits";
+  const said = `The board board is in the package another-package, which ${offer}`;
+  const banner = a.getByRole("note", { name: /needs another-package\.$/ });
+  await banner.getByText(offer).waitFor();
+  await banner.getByRole("button", { name: "Install another-package 1.2.0", exact: true }).waitFor();
 
   // the run controls show the flow's board, missing, and no simulation
   await a.keyboard.press(shortcut("."));
@@ -217,37 +218,71 @@ test("a flow whose board isn't here says so before anything runs, and runs nowhe
   assert.deepEqual(errors, []);
 });
 
-test("a flow that names a board this station lacks says which, and how to get it", {
+test("a flow that names a board this station lacks says which, and installs its package from the page", {
   skip: missing,
   timeout: 120_000,
 }, async (t) => {
-  const { a, errors } = await opened(t, { ...pairFlow, run: { duration: 1, on: "another-package/board" } }, []);
+  const w = await windows(t, { ...pairFlow, run: { duration: 1, on: "another-package/board" } });
+  const board = await standInBoard(w.a, w.station, []);
+  const { a, errors } = w;
   // what `paperboat package check` says of the package, as the page server passes it on; none to ask at first
   let said: object | null = null;
   await a.route("**/__paperboat/package/check*", (r) =>
     said ? r.fulfill({ json: [said] }) : r.fulfill({ status: 404, body: "" }),
   );
   const need = { kind: "toolkit", name: "another-package", range: "", have: null, from: null, install: null };
+  // the install, as the page server answers it; the package is there once it is done
+  const installs: string[] = [];
+  await a.route("**/__paperboat/package/install*", (r) => {
+    if (r.request().method() === "POST") {
+      installs.push(new URL(r.request().url()).search);
+      return r.fulfill({ status: 202, json: { id: 1 } });
+    }
+    said = { ...need, state: "ok", have: "1.2.0" };
+    return r.fulfill({ json: { state: "done", line: "", error: "" } });
+  });
+  await a.goto(w.url);
+  await taken(a);
   const hint = async (words: string) => {
     await a.keyboard.press("Escape");
     await dialog(a).waitFor({ state: "detached" });
     await settings(a);
     await row(a, "Runs on").getByText(words, { exact: false }).waitFor();
   };
+  const key = (name: string | RegExp) => row(a, "Runs on").getByRole("button", { name });
   await settings(a);
   await select(a, "Runs on").getByText("another-package/board").waitFor();
   await row(a, "Runs on").getByText("This station has no board board of the package another-package").waitFor();
 
   const install = { package: "another-package", version: "1.2.0", update: false };
-  said = { ...need, state: "missing", install };
-  await hint("The board board is in the package another-package, which isn't installed");
-  await row(a, "Runs on").getByText("paperboat package install another-package").waitFor();
-  said = { ...need, state: "unknown" }; // no index lists it: nothing to run
-  await hint("which isn't installed");
-  assert.equal(await row(a, "Runs on").getByText("paperboat package install").count(), 0);
+  const missingIt = { ...need, state: "missing", install };
+  const of = "The board board is in the package another-package";
+  said = missingIt;
+  await hint(`${of}, which isn't installed: package another-package 1.2.0 fits`);
+  await key("Install another-package 1.2.0").waitFor();
+  said = { ...need, state: "unknown" }; // no index lists it: nothing to install
+  await hint("which isn't in any index you have, so nothing is offered");
+  await key("Find in Packages…").waitFor();
+  assert.equal(await key(/^Install/).count(), 0);
   said = { ...need, state: "ok", have: "1.2.0" };
   await hint("The package another-package is installed, but this station has no board board");
 
+  // over the flow, the notice a subsystem's toolkit has, with the board in its row, and its Install
+  said = missingIt;
+  await hint(of);
+  await a.keyboard.press("Escape");
+  await dialog(a).waitFor({ state: "detached" });
+  const notice = a.getByRole("note", { name: /needs another-package\.$/ });
+  await notice.getByText("toolkit · its board board").waitFor();
+  await notice.getByText("isn't installed: package another-package 1.2.0 fits").waitFor();
+  assert.equal(await a.getByText("paperboat package install").count(), 0, "no command to type");
+  await notice.getByRole("button", { name: "Install another-package 1.2.0" }).click();
+  // installed, the station starts again; it still has no such board, and nothing runs by itself
+  await a.getByText("The package another-package is installed, but this station has no board board").waitFor();
+  assert.deepEqual(installs, ["?package=another-package&version=1.2.0"]);
+  assert.deepEqual(board.here, []);
+
+  await settings(a);
   await pick(a, "Runs on", "This computer");
   assert.deepEqual(await groups(a), ["Time", "Output", "Solver"]);
   assert.deepEqual(errors, []);
