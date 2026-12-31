@@ -2,7 +2,8 @@
 // `paperboat package check`, each with the one install known to fit. Its subsystem files' toolkits (paperboat#259, #282;
 // needs.ts makes the rows; it replaces #237's toast), and the package of the board it runs on (paperboat-ui#1035;
 // target.ts), which Run settings says in the same words with the same Install. The kit's useNeeds holds the rows, runs
-// the installs and keeps their work; a file checked again (opened again) shows it again, and hiding lasts until then.
+// the installs and keeps their work; a file checked again (opened again) shows it again, and hiding lasts until then. A
+// shared hub's guest gets the rows with no key: the host installs.
 import { Banner, Key } from "@paperboatlab/ui";
 import { needKey, needMet, NeedsNotice, useNeeds, type NeedRow } from "@paperboatlab/ui/packages";
 import { baseName } from "@paperboatlab/ui/workspace";
@@ -10,7 +11,7 @@ import { useEffect, type ReactNode } from "react";
 import { HELP } from "./docs.ts";
 import { checkNeeds, GUEST, installPackage, openPackages } from "./hubs.ts";
 import { say, type MessageId, type Values } from "./messages.ts";
-import { needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "./needs.ts";
+import { guestRows, needRows, needsText, needsTitle, pssNeeds, refusedRows, refusedText } from "./needs.ts";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "./protocol.ts";
 import { boardNeeds, missingBoard } from "./target.ts";
 
@@ -57,6 +58,7 @@ export function useFileNeeds(page: Page & { blocks: BlockDef[] }) {
     check: async (_what, f) => {
       const asked = pssNeeds(f);
       if (!asked.length) return null;
+      if (GUEST) return guestRows(f, toolkits, blocks);
       const checks = await checkNeeds(asked);
       if (!checks) return null;
       // the CLI refused the list: every row says so, in its words (#330)
@@ -73,6 +75,7 @@ export function useFileNeeds(page: Page & { blocks: BlockDef[] }) {
     notices: fileNeeds.notices.map((n) => (
       <div key={n.key} style={{ display: "contents" }} data-help={HELP.needs}>
         <NeedsNotice
+          guest={GUEST}
           title={needsTitle(n.key, n.rows)}
           text={n.rows.some((r) => r.refused) ? refusedText(n.rows) : needsText(n.rows)}
           needs={n.rows}

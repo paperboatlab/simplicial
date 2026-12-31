@@ -30,6 +30,26 @@ export function needRows(
   });
 }
 
+/** A shared hub's guest's rows (paperboat#1254): the toolkits the file asks for that the station hasn't installed, by the
+ *  station's own list. A guest may not ask the host's Paperboat, and the station tells them of every toolkit a hub file
+ *  asks for (session.cpp guests_toolkits). None before the list is here; an older version is the host's to judge. */
+export function guestRows(f: SubsystemFile, toolkits: ToolkitStatus[], blocks: BlockDef[]): NeedRow[] {
+  if (!toolkits.length) return [];
+  const missing = pssNeeds(f)
+    .filter((n) => !toolkits.some((t) => t.installed && t.name === n.name))
+    // `install`: what the host would put in. The notice says the host has to, and draws no key for a guest
+    .map(
+      (n): NeedCheck => ({
+        ...n,
+        state: "missing",
+        have: null,
+        from: null,
+        install: { package: n.name, version: "", update: false },
+      }),
+    );
+  return needRows(missing, f, toolkits, blocks);
+}
+
 const unmet = (rows: NeedCheck[]) => rows.filter((r) => !needMet(r));
 
 /** "lift-control.pss needs 2 packages.", or the one by name: "lift-control.pss needs control." */
