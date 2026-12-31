@@ -27,6 +27,9 @@
 #include "paperboat/toolkit/solve.hpp"
 #include "paperboat/toolkit/station.hpp"
 
+// Defined when Model has feedthrough_from(std::size_t), so generated stations can guard it against older SDKs.
+#define PAPERBOAT_MODEL_FEEDTHROUGH_FROM 1
+
 namespace paperboat::toolkit {
 
 // One state of a Model, as a system's caller names it (paperboat/system.h): an id and its unit, if any.
@@ -52,6 +55,10 @@ class Model : public StationObject {
   // blocks that feed it, with this pass's inputs, and a wire from its outputs back to its inputs is an algebraic
   // loop. The default is none: its outputs are read before the pass, as a station object's always were.
   virtual bool feedthrough() const { return false; }
+  // Whether its outputs read input `index` (in the linked block's inputs' order, NumericModel::input_ids()).
+  // A run then waits for that input alone and passes it to outputs()/outputs_into(), leaving the other inputs
+  // at 0 (absent in Values). The default is feedthrough() for every input.
+  virtual bool feedthrough_from(std::size_t /*index*/) const { return feedthrough(); }
   // Its states' names and units, in the order of x(). The default: x1, x2… without units.
   virtual std::vector<StateDef> states() const;
   // x' = A x + B u, y = C x + D u exactly, for a linear Model (a linear station): its matrices over the linked

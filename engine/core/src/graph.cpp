@@ -487,9 +487,16 @@ Graph prepare_graph(const json& saved, const toolkit::Catalog& catalog, StationO
     // (an integrator, a delay) gives its outputs before it reads its inputs: a wire into
     // one doesn't make it wait, so a loop through it is allowed.
     // A Model with feedthrough (#256) is the exception: its outputs read this pass's inputs, so it waits for them.
+    // A Model overriding feedthrough_from() waits only for those inputs.
     // So is a wire into an input a block without feedthrough reads now (its reset: Block::feedthrough_from).
     const bool reads = dst.def.feedthrough || std::ranges::find(dst.reads_now, to.second) != dst.reads_now.end();
-    const bool waits = dst.object ? dst.model && dst.model->feedthrough() : !dst.step && reads;
+    const bool model_waits = dst.model && [&] {
+      const auto it = std::ranges::find(dst.def.inputs, to.second, &toolkit::PortDef::id);
+      return it != dst.def.inputs.end()
+                 ? dst.model->feedthrough_from(static_cast<std::size_t>(it - dst.def.inputs.begin()))
+                 : dst.model->feedthrough();
+    }();
+    const bool waits = dst.object ? model_waits : !dst.step && reads;
     const bool src_out = src.commented && src.comment_mode == "out";
     const bool dst_out = dst.commented && dst.comment_mode == "out";
     if (!src_out && !dst_out && !src.step && waits && story(from.first) == story(to.first))

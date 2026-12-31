@@ -247,6 +247,42 @@ struct Initialised final : tk::NumericModel {
   bool forgets;
 };
 
+// A rig with a feedback pin (D9, input 0, no feedthrough) and a direct model input (angle, input 1, feedthrough):
+// A0 reads angle from the first sample, while D9 stays 0 in outputs_into() and closes a loop without an algebraic loop.
+struct RigNumbers final : tk::NumericModel {
+  explicit RigNumbers(const tk::Values&) : NumericModel({0.0}) {}
+  void derivatives_into(double, std::span<const double>, std::span<const double> u,
+                        std::span<double> dx) const override {
+    held_d9_ = u[0];
+    dx[0] = u[0];
+  }
+  void outputs_into(double, std::span<const double>, std::span<const double> u, std::span<double> y) const override {
+    y[0] = u[1];
+    y[1] = u[0];
+    y[2] = held_d9_;
+  }
+  bool feedthrough() const override { return false; }
+  bool feedthrough_from(std::size_t index) const override { return index == 1; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+  mutable double held_d9_ = 0.0;
+};
+
+struct RigValues final : tk::Model {
+  explicit RigValues(const tk::Values&) : Model({0.0}) {}
+  tk::solve::State derivatives(double, const tk::solve::State&, const tk::Values& in) const override {
+    held_d9_ = tk::get_or(in, "D9");
+    return {held_d9_};
+  }
+  tk::Values outputs(double, const tk::solve::State&, const tk::Values& in) const override {
+    return {{"A0", tk::get_or(in, "angle")}, {"seen_d9", tk::get_or(in, "D9")}, {"held_d9", held_d9_}};
+  }
+  tk::Values read() const override { return {}; }
+  bool feedthrough() const override { return false; }
+  bool feedthrough_from(std::size_t index) const override { return index == 1; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+  mutable double held_d9_ = 0.0;
+};
+
 // Ends a run once it is 0.1 s on.
 struct Bell final : tk::DomainState {
   std::optional<std::string> step(const tk::Context& ctx) override {
@@ -306,6 +342,22 @@ const tk::Catalog& catalog() {
                                                                        .outputs = {{"y"}, {"n"}}}}));
     r.add(tk::define_object<Draining>("rig", plain("draining")));
     r.add(tk::define_object<Caught>("rig", plain("caught")));
+    r.add(tk::define_object<RigNumbers>(
+        "rig", {.type = "rig-numbers",
+                .label = "Rig numbers",
+                .block = tk::BlockDef{.type = "rig-numbers",
+                                      .label = "Rig numbers",
+                                      .kind = tk::Kind::Source,
+                                      .inputs = {{"D9"}, {"angle"}},
+                                      .outputs = {{"A0"}, {"seen_d9"}, {"held_d9"}}}}));
+    r.add(tk::define_object<RigValues>(
+        "rig", {.type = "rig-values",
+                .label = "Rig values",
+                .block = tk::BlockDef{.type = "rig-values",
+                                      .label = "Rig values",
+                                      .kind = tk::Kind::Source,
+                                      .inputs = {{"D9"}, {"angle"}},
+                                      .outputs = {{"A0"}, {"seen_d9"}, {"held_d9"}}}}));
     r.add(tk::define_object<Counter>(
         "rig",
         {.type = "counter",
@@ -621,4 +673,47 @@ TEST_CASE("a NumericModel reads out at the end of a run at the time and inputs t
   REQUIRE(lines.size() == 2);
   CHECK(lines[1] == "alone: fed = 0, time = 0.1, x = 0.1");
   CHECK(lines[0].ends_with("time = 0.1, x = 0.1"));
+}
+
+TEST_CASE("a Model with feedthrough_from reads that input at t = 0 without an algebraic loop") {
+  static_assert(PAPERBOAT_MODEL_FEEDTHROUGH_FROM == 1);
+  for (const std::string type : {"rig-numbers", "rig-values"}) {
+    CAPTURE(type);
+    std::map<std::string, std::vector<std::pair<double, double>>> series;
+    std::string errors;
+    const core::Station spec{.engine = "test", .catalog = &catalog(), .run = {.duration = 0.05, .real_time = false}};
+    const json station = {{"objects", {{{"id", "plant"}, {"type", type}}}}};
+    const json graph = {{"nodes",
+                         {{{"id", "plant"}, {"type", type}},
+                          {{"id", "angle"}, {"type", "constant"}, {"params", {{"value", 189}}}},
+                          {{"id", "drive"}, {"type", "gain"}, {"params", {{"k", 0.5}}}},
+                          {{"id", "ga"}, {"type", "graph"}},
+                          {{"id", "gs"}, {"type", "graph"}},
+                          {{"id", "gh"}, {"type", "graph"}}}},
+                        {"edges",
+                         {{{"from", {"angle", "y"}}, {"to", {"plant", "angle"}}},
+                          {{"from", {"plant", "A0"}}, {"to", {"drive", "u"}}},
+                          {{"from", {"drive", "y"}}, {"to", {"plant", "D9"}}},
+                          {{"from", {"plant", "A0"}}, {"to", {"ga", "in"}}},
+                          {{"from", {"plant", "seen_d9"}}, {"to", {"gs", "in"}}},
+                          {{"from", {"plant", "held_d9"}}, {"to", {"gh", "in"}}}}}};
+    const auto status = core::run(
+        "r", graph, station, spec,
+        [&](const json& m) {
+          if (m["type"] == "log" && m.value("level", "") == "error") errors += m.value("text", "") + "\n";
+          if (m["type"] == "signal")
+            series[m["node"].get<std::string>()].emplace_back(m["t"].get<double>(), m["v"].get<double>());
+        },
+        nullptr, {}, {{"solver", "rk4"}, {"dt", 0.01}});
+    INFO(errors);
+    REQUIRE(status == "done");
+    REQUIRE(series["ga"].size() >= 2);
+    CHECK(series["ga"].front().first == 0.0);
+    CHECK(series["ga"].front().second == 189.0);
+    CHECK(series["gs"].front().second == 0.0);
+    CHECK(series["gh"].front().second == 0.0);
+    CHECK(series["ga"][1].second == 189.0);
+    CHECK(series["gs"][1].second == 0.0);
+    CHECK(series["gh"][1].second == 94.5);
+  }
 }
