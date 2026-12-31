@@ -225,7 +225,7 @@ test("a block on a pin that another has says so on its plate and its card", {
   const plate = node(a, "b").locator(".compact-block.problem .plate-problem");
   await plate.waitFor();
   assert.equal(await plate.textContent(), said);
-  assert.equal(await node(a, "a").locator(".problem").count(), 0, "the first keeps its pin");
+  assert.equal(await node(a, "a").locator(".plate-problem").textContent(), said, "neither had the pin first");
   await node(a, "b").locator(".plate").first().dblclick();
   await node(a, "b").getByRole("button", { name: "Unfold" }).click();
   const card = node(a, "b").locator(".block.problem .block-problem");

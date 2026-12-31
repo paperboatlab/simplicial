@@ -74,7 +74,7 @@ test("a station's block holds the pins that its ports say, and a new block gets 
   assert.deepEqual(heldPins(off), []);
 });
 
-test("a block on a pin that another has is marked, in the engine's words, and a station's block never is", () => {
+test("a block on a pin that another has is marked, in the engine's words; both where neither was first", () => {
   const nodes = (more: { id: string; type: string; params?: Record<string, string>; commented?: boolean }[]) =>
     fromGraph({ nodes: more, edges: [] }, [MOTOR, PWM, ENCODER]).nodes;
   const said = (more: Parameters<typeof nodes>[0]) => Object.fromEntries(takenPins(nodes(more)));
@@ -84,7 +84,12 @@ test("a block on a pin that another has is marked, in the engine's words, and a 
   assert.deepEqual(said([motor, { id: "e", type: "encoder", params: { a: "2", b: "4" } }]), {
     e: "4 is already used by Motor",
   });
-  assert.deepEqual(said([nine, { id: "q", type: "pwm" }]), { q: `9 is already used by ${PWM.label}` });
+  const other = `9 is already used by ${PWM.label}`;
+  assert.deepEqual(said([nine, { id: "q", type: "pwm" }]), { p: other, q: other });
+  assert.deepEqual(said([motor, { id: "n", type: "motor" }]), {
+    m: "9 is already used by Motor",
+    n: "9 is already used by Motor",
+  });
   assert.deepEqual(said([{ ...motor, commented: true }, nine]), {});
   assert.deepEqual(said([motor, { ...nine, commented: true }]), {});
   assert.deepEqual(said([motor, { id: "e", type: "encoder", params: { a: "2", b: "2" } }]), {}, "a block's own two");

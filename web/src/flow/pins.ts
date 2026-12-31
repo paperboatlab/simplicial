@@ -69,8 +69,8 @@ export function heldPins(nodes: FlowNode[]): Held[] {
 
 /**
  * The blocks on a pin that another block has, each with what is said of it, in the words the engine has for it when the
- * flow is run (engine/core/src/graph.cpp check_pins_once): a station's block has its pins first, so it is the pin block
- * that is marked.
+ * flow is run (engine/core/src/graph.cpp check_pins_once). A station's block has its pins before any pin block, so only
+ * the pin block is marked; of two pin blocks, or two station blocks, neither was first and both are.
  */
 export function takenPins(nodes: FlowNode[]): ReadonlyMap<string, string> {
   const frames = nodes.filter(isFrame);
@@ -81,12 +81,17 @@ export function takenPins(nodes: FlowNode[]): ReadonlyMap<string, string> {
     .sort((a, b) => Number(!!b.data.def.linked) - Number(!!a.data.def.linked));
   const used = new Map<string, BlockNode>();
   const taken = new Map<string, string>();
+  const mark = (node: BlockNode, pin: string, other: BlockNode) => {
+    if (!taken.has(node.id)) taken.set(node.id, `${pin} is already used by ${other.data.def.label}`);
+  };
   for (const node of blocks)
     for (const { pin } of heldPins([...frames, node])) {
       const first = used.get(pin);
       if (!first) used.set(pin, node);
-      else if (first !== node && !taken.has(node.id))
-        taken.set(node.id, `${pin} is already used by ${first.data.def.label}`);
+      else if (first !== node) {
+        mark(node, pin, first);
+        if (!first.data.def.linked === !node.data.def.linked) mark(first, pin, node);
+      }
     }
   return taken;
 }
