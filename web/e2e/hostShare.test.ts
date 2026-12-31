@@ -1301,23 +1301,39 @@ test("a guest gets no Open on their station, nor does the host while a guest has
 
 // #1157: closing a window ends nothing in a share. What it runs ends when the host stops sharing.
 test("the last guest leaving ends nothing of the share, and stopping the share ends it all", {
-  skip,
-  timeout: 180_000,
+  skip: skip || (!fs.existsSync(HOST) && "no replacement station (PAPERBOAT_BUILD_TESTS)"),
+  timeout: 240_000,
 }, async (t) => {
   const w = await lab(t);
-  const share = await w.share();
-  /** The share's Simplicial programs: its page server and its station. */
+  // the station host a share runs a guest's package with: the one beside its `paperboat`
+  fs.symlinkSync(HOST, path.join(w.tmp, "paperboat-station"));
+  const sha256 = packStation(w.tmp, path.join(w.root, "stations/rig.pst"), w.env);
+  writeFlow(w.root, "rig.psf", { name: "tiny", version: "0.1.0", sha256, path: "stations/rig.pst" });
+  const share = await w.share("--run-code");
+  /** What the share runs: its page server, its station and the hosts of the packages its guests started. */
   const programs = () =>
     execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" })
       .split("\n")
       .map((line) => line.trim().split(/\s+/))
-      .filter(([, parent, program]) => parent === String(share.pid) && program?.includes("/apps/simplicial/bin/"))
-      .map(([pid]) => Number(pid));
-  const before = programs();
-  assert.equal(before.length, 2, "its page server and its station");
+      .filter(
+        ([, parent, program]) =>
+          parent === String(share.pid) && /\/apps\/simplicial\/bin\/|station$/.test(program ?? ""),
+      )
+      .map(([pid]) => Number(pid))
+      .sort((a, b) => a - b);
+  assert.equal(programs().length, 2, "its page server and its station");
   const guest = await w.guest("Ada");
   // a share's server says no count of windows, so a guest is asked nothing when they close
   assert.equal(await guest.evaluate(() => (globalThis as { paperboatWindows?: number }).paperboatWindows), undefined);
+  // the guest takes their window to the package, which the share starts
+  await guest.keyboard.press(shortcut("o"));
+  const picker = guest.getByRole("dialog", { name: /^Open a flow or a station/ });
+  await picker.locator('[data-path="rig.psf"]').click();
+  await picker.getByRole("button", { name: "Open", exact: true }).click();
+  await guest.getByRole("dialog", { name: "Another station" }).getByRole("button", { name: "Switch" }).click();
+  await guest.locator(".pg-flow .sum", { hasText: "rig.psf" }).waitFor();
+  await waitFor("the share to run the guest's package", () => programs().length === 3);
+  const before = programs();
   // the share is what lives and dies: its server is no session on the list, only the host's own page server is
   assert.equal((await running(w.env, "session.list")).length, 1);
   await guest.context().close();
