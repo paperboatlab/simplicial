@@ -208,12 +208,20 @@ const page = (body?: unknown): RequestInit => ({
 
 // the server holds a request whole in memory, and reads it for 30 s at most: a dropped file comes in parts
 const PART = 2 * 1024 * 1024;
+/** The largest file a drop brings: kDropMax in engine/core/src/web/drop_routes.cpp. */
+const DROP_MAX = 2 ** 31;
 
 /** A file or folder a drop on Files brought (engine/core/src/web/drop_routes.cpp): a new one, or refused. `file` null:
  *  the folder. Refused as "taken" where the name is, and the kit takes the next free one. */
 export async function addDropped(r: Root, path: string, file: File | null, job: Parameters<DropWrite>[2]) {
   const url = `/__paperboat/hub/add${q(r, path)}`;
   if (serverReplaced(PAGE_SERVER)) throw new Error("another server answers here now");
+  // its size is known before anything is sent: one over the limit is refused here, not after it was copied
+  if (file && file.size > DROP_MAX)
+    throw Object.assign(new Error(say("simplicial.msg.drop-too-large").title), {
+      reason: "refused",
+      msg: "simplicial.msg.drop-too-large",
+    });
   // a guest who is out of the hub sends no file: served() answers for the host's computer
   const answer =
     file && !out

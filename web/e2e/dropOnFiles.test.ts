@@ -163,6 +163,28 @@ test("files and a folder dropped on a folder are copied in, never over one that 
   assert.ok(!fs.existsSync(at(".pb-drop-0123456789abcdef.part")) && !fs.existsSync(at("c.txt")));
 });
 
+test("a dropped file over 2 GiB is refused at once, before any of it is sent", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { host, outside, at } = await lab(t, "folder");
+  // 2 GiB and a byte, a sparse file: nothing of it is on the disk
+  const big = path.join(outside, "camera.mp4");
+  fs.mkdirSync(outside, { recursive: true });
+  fs.writeFileSync(big, "");
+  fs.truncateSync(big, 2 ** 31 + 1);
+  const p = await host();
+  await files(p);
+  let asked = 0;
+  p.on("request", (r) => {
+    if (r.url().includes("/__paperboat/hub/add?")) asked++;
+  });
+  await drop(p, [big], "swing");
+  await note(p, /too large: 2 GiB at most/).waitFor();
+  assert.equal(asked, 0, "nothing of it was sent");
+  assert.ok(!fs.existsSync(at("swing/camera.mp4")));
+});
+
 test("a guest's drop into a shared hub is everyone's", { skip: missing, timeout: 180_000 }, async (t) => {
   const { host, guest, made, at } = await lab(t, "hub");
   const mine = await host();
