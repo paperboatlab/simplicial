@@ -1,17 +1,20 @@
 // This window, told to its page server for as long as it lives: the server's session ends when its last window has
 // closed (paperboat's docs/control.md, "What runs") and not while a page still shows. A socket says it; while there is
 // none (a proxy refuses it, a connection lost for a moment) the page says it with a plain request. The server says back
-// how many windows are on it; a shared hub's counts none and says nothing. It doesn't wait for the page's own code
-// (window.js in index.html, holdWindow.ts), so a page that takes long to load is a window already: it imports nothing.
+// how many windows are on it. A guest's page of a shared hub says nothing: closing one ends nothing there. It doesn't
+// wait for the page's own code (window.js in index.html, holdWindow.ts), so a page that takes long to load is a window
+// already: it imports nothing.
 
 type Held = { paperboatWindows?: number };
 
-/** Whether the server has said that closing this window would close the last one on it. A server that counts none
- *  says nothing: a shared hub's, where closing a window ends nothing, or a development one. */
+/** Whether the server has said that closing this window would close the last one on it. Never for a shared hub's
+ *  guest, or with a development server: neither says how many there are. */
 export const lastWindow = () => ((globalThis as Held).paperboatWindows ?? Infinity) <= 1;
 
 export function holdWindow(): void {
-  const base = (globalThis.document?.documentElement.dataset.base ?? "").replace(/\/+$/, "");
+  const data = globalThis.document?.documentElement.dataset;
+  if (data?.guest !== undefined) return; // the gateway's page: the host's computer hears nothing of it
+  const base = (data?.base ?? "").replace(/\/+$/, "");
   const path = `${base}/__paperboat/window?page=${Math.random().toString(36).slice(2)}`;
   const heard = (said: unknown) => {
     const windows = (said as { windows?: unknown } | undefined)?.windows;

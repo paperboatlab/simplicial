@@ -1,5 +1,5 @@
 // A window is told to its page server for as long as it lives: by a socket, and by a plain request while it has none.
-// The server's session ends when its last window has closed (#1157).
+// The server's session ends when its last window has closed (#1157). A shared hub's guest says nothing.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -73,4 +73,30 @@ test("a window says it is there, with a socket or without one, and knows whether
   // a page that closes while it has no socket says it is gone
   events.get("pagehide")!();
   assert.match(asked.at(-1)!, /&gone=1$/);
+});
+
+test("a shared hub's guest says nothing of their window, and is never the last", async (t) => {
+  let called = 0;
+  const count = () => void called++;
+  const was = {
+    WebSocket: globalThis.WebSocket,
+    document: globalThis.document,
+    fetch: globalThis.fetch,
+    addEventListener: globalThis.addEventListener,
+  };
+  Object.assign(globalThis, {
+    WebSocket: count,
+    document: { documentElement: { dataset: { guest: "1" } } },
+    fetch: count,
+    addEventListener: count,
+    paperboatWindows: undefined,
+  });
+  t.after(() => Object.assign(globalThis, was));
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const { holdWindow, lastWindow } = await import("../src/serverWindow.ts");
+
+  holdWindow();
+  t.mock.timers.tick(60_000);
+  assert.equal(called, 0);
+  assert.equal(lastWindow(), false);
 });
