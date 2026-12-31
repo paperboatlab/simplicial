@@ -1,6 +1,7 @@
 // Arrange on the Flow canvas: what the open level shows, read for the kit's Arrange (arrangeOff), and its answer put
 // back on the nodes. makeRoom, beside them, is what a block unfolded in place does.
 import type { Arranged, ArrangeBlock, ArrangeDrawing, ArrangePort } from "@paperboatlab/ui/canvas";
+import { isNote } from "./drawn.ts";
 import { hasPlate, hasStepPorts, inForm, isBlock, type BlockData, type FlowNode, type Wire } from "./flowModel.ts";
 import { absolute, FRAME_W, isFrame, type GroupNode } from "./groups.ts";
 import { isPortType, PORT_IN } from "./portBlocks.ts";
@@ -125,6 +126,7 @@ function blockOf(
       : ports.filter((p) => sideways(p) && ((sum && p.dir === "in") || (resets && p.id === "reset"))).map((p) => p.id);
   return {
     ...block,
+    note: isNote(n.data),
     plate: plateOf(width, ports),
     turned: !!n.data.mirror,
     turns,

@@ -39,7 +39,8 @@ import {
 import { isPinParam, pinNote, pinOptions } from "./pins.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasPlate, hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
-import { isNote, Note } from "./Note.tsx";
+import { isNote } from "./drawn.ts";
+import { Note } from "./Note.tsx";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
