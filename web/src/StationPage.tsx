@@ -3,7 +3,7 @@
 // provides, and the flows of the open folder or hub that are on it, newest first; then the keys of the file
 // workflow (Open folder…, Open file…, Connect to a hub…) and the recent lists. With a hub open it also imports a flow from
 // outside. App.tsx supplies what it reads and does what it asks: this is the drawing, on the kit's Start classes.
-import { Icon, Key, Spinner, Tag } from "@paperboatlab/ui";
+import { Icon, Key, Spinner, Tag, useTicker } from "@paperboatlab/ui";
 import { FileIcon } from "@paperboatlab/ui/files";
 import { HubMark } from "@paperboatlab/ui/hub";
 import {
@@ -51,6 +51,12 @@ export type StationPageProps = {
   onRecent: (entry: RecentEntry) => void;
 };
 
+/** How long ago `at` was, kept right while the page stands idle: this text alone is drawn again, once a minute. */
+function Age({ at, now }: { at: number; now?: number }) {
+  const clock = useTicker(true, 60_000);
+  return when(at, now ?? clock / 1000);
+}
+
 export function StationPage(p: StationPageProps) {
   const picker = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLElement>(null);
@@ -60,7 +66,6 @@ export function StationPage(p: StationPageProps) {
     if (!document.activeElement?.closest("[role=dialog], dialog, .hub-fly"))
       card.current?.focus({ preventScroll: true });
   }, []);
-  const now = p.now ?? Date.now() / 1000;
   const busy = !!p.opening && !p.opening.error;
   const shown = recentFor({ version: 1, recent: [...p.recent] }, "simplicial", { hubs: p.hubs });
   const row = (e: RecentEntry) => (
@@ -88,7 +93,9 @@ export function StationPage(p: StationPageProps) {
           {(isOpening(p.opening, e) && p.opening?.error) || tilde(e.path, p.home)}
         </small>
       </span>
-      <em>{when(e.at, now)}</em>
+      <em>
+        <Age at={e.at} now={p.now} />
+      </em>
     </button>
   );
   const group = (title: string, rows: RecentEntry[]) =>
@@ -217,7 +224,7 @@ export function StationPage(p: StationPageProps) {
                       </span>
                       <em className="station-end">
                         {f.open && <Tag>Open</Tag>}
-                        {f.at !== undefined && when(f.at, now)}
+                        {f.at !== undefined && <Age at={f.at} now={p.now} />}
                       </em>
                     </button>
                   </li>
