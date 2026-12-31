@@ -94,6 +94,14 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
               PAPERBOAT_PROGRAM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../codegen/program")
   endif()
 endif()
+# The programs without sandbox_guard.cpp give a run made directly folders of its own. WebAssembly's reach no host.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  foreach(program paperboat_core_tests paperboat_codegen_tests paperboat_pins_tests paperboat_plugin_module_tests)
+    if(TARGET ${program})
+      target_sources(${program} PRIVATE own_folders.cpp)
+    endif()
+  endforeach()
+endif()
 if(PAPERBOAT_CORE_ONLY)
   if(TARGET paperboat_codegen_tests)
     add_test(NAME paperboat_codegen_tests COMMAND paperboat_codegen_tests --reporter compact)
@@ -338,7 +346,7 @@ endif()
 # (the WebAssembly build's, in PAPERBOAT_TEST_WASM_PLUGINS), against the same toolkit compiled in natively under another
 # name. Its cases skip without Wasmtime (PAPERBOAT_WASMTIME) or without the module (scripts/test_wasm_plugins.sh has both).
 set(PAPERBOAT_TEST_WASM_PLUGINS "" CACHE PATH "A folder with abitest.plugin.wasm, for paperboat_wasm_plugin_tests")
-add_executable(paperboat_wasm_plugin_tests wasm_plugin_test.cpp plugins/abi_native.cpp)
+add_executable(paperboat_wasm_plugin_tests wasm_plugin_test.cpp plugins/abi_native.cpp own_folders.cpp)
 target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_TEST_WASM_PLUGINS="${PAPERBOAT_TEST_WASM_PLUGINS}")
 target_link_libraries(paperboat_wasm_plugin_tests PRIVATE paperboat::core paperboat::codegen paperboat::pbr tomlplusplus::tomlplusplus Catch2::Catch2WithMain paperboat_warnings)
 if(PAPERBOAT_WASMTIME)  # the hostile modules' cases build their WAT with Wasmtime's wat2wasm
@@ -373,3 +381,16 @@ add_test(NAME sdk_station_values_deprecation
   COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/deprecation-station
           -DCXX=${CMAKE_CXX_COMPILER} "-DGENERATOR=${CMAKE_GENERATOR}" -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCONFIG=$<CONFIG>
           -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_deprecation_test.cmake)
+
+# The tests that run a station are no Catch2 program, so nothing of theirs can move folders: ctest gives them their own,
+# or a run outside a sandbox would use yours. The runtime folder is a short one: a socket's path has about 100 characters.
+string(MD5 _pb_own "${CMAKE_BINARY_DIR}")
+string(SUBSTRING "${_pb_own}" 0 8 _pb_own)
+set(_pb_home "${CMAKE_CURRENT_BINARY_DIR}/own-folders")
+foreach(test IN ITEMS module_station_runs_natively sdk_new_station)
+  if(TEST ${test})
+    set_tests_properties(${test} PROPERTIES ENVIRONMENT
+      "HOME=${_pb_home}/home;PAPERBOAT_HOME=${_pb_home}/paperboat;PAPERBOAT_RUNTIME_DIR=/tmp/pb-ctest-${_pb_own}/paperboat;XDG_RUNTIME_DIR=/tmp/pb-ctest-${_pb_own}")
+  endif()
+endforeach()
+

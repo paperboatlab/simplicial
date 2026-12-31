@@ -1,5 +1,6 @@
 // The headless browser the e2e start. Apart from harness.ts, which checks the sandbox when it is imported, so a unit
 // test can ask it about another machine (web/test/e2eBrowser.test.ts).
+import "../test/ownFolders.ts";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

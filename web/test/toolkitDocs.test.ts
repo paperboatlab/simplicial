@@ -4,6 +4,7 @@
 // kit's stylesheet, a text that doesn't agree with its catalog, the pages of the guide, and the commands' folder rules.
 // CI's engine job runs both commands on every block of the built-in toolkits: the guide's pages must be the committed
 // ones (`docs:blocks -- --check`), the hub is exported and checked with `malachite hub site --check`.
+import "./ownFolders.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";

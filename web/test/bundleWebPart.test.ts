@@ -2,6 +2,7 @@
 // (scripts/bundle_web_part.sh, from scripts/build_wasm_toolkits.sh; paperboat#452), as `toolkit install` does
 // (bundle_web): every <block>/web/index.ts(x) under the toolkit, one register(host) calling each, React and the kit left
 // as bare imports for the page's import map, the parts' CSS in index.css. No web part: no web-dist.
+import "./ownFolders.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";

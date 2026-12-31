@@ -3,6 +3,7 @@
 // catalogue (web/src/messages.ts; the C++ through engine/core/include/paperboat/core/said.hpp, made from it),
 // never inline; docs/export/ and the header are as the code makes them, and --check says when they aren't. The F1 key
 // itself: web/e2e/f1.test.ts.
+import "./ownFolders.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
