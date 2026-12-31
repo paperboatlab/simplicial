@@ -477,17 +477,23 @@
       "type": "object",
       "required": ["g"],
       "additionalProperties": false,
-      "description": "A block's custom look: 1x1 (64x56), 2x1 or 1x2 plates only.",
+      "description": "A block's custom look in grid cells (64x56 each; at least 1x1).",
       "properties": {
         "w": {
-          "enum": [1, 2]
+          "type": "integer",
+          "minimum": 1
         },
         "wide_if": {
           "type": "string",
           "description": "Param id (a boolean); the plate is 2 cells wide while it is on: room for the ports it adds."
         },
         "h": {
-          "enum": [1, 2]
+          "type": "integer",
+          "minimum": 1
+        },
+        "names": {
+          "type": "boolean",
+          "description": "Each port on the left and right says its name inside the plate; the plate grows to fit them."
         },
         "g": {
           "type": "array",

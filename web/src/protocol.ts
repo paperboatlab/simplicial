@@ -163,12 +163,14 @@ export type IconPort = {
   if?: string;
 };
 
-/** A block's custom look: 1x1 (64x56), 2x1 or 1x2 plates only. */
+/** A block's custom look in grid cells (64x56 each; at least 1x1). */
 export type IconDef = {
-  w?: 1 | 2;
+  w?: number;
   /** Param id (a boolean); the plate is 2 cells wide while it is on: room for the ports it adds. */
   wide_if?: string;
-  h?: 1 | 2;
+  h?: number;
+  /** Each port on the left and right says its name inside the plate; the plate grows to fit them. */
+  names?: boolean;
   g: Prim[];
   ports?: IconPort[];
 };
