@@ -122,7 +122,7 @@ the Board ([engine/toolkit/README.md](engine/toolkit/README.md)).
 
 ## The page
 
-`web/src/main.tsx` loads the settings and the toolkits' web parts, then renders `App.tsx`. `window.js` (`holdWindow.ts`), loaded beside it and waiting for none of it, tells the page server that the window is there.
+`web/src/main.tsx` loads the settings and the toolkits' web parts, then renders `App.tsx`. `window.js` (`holdWindow.ts`), loaded beside it and waiting for none of it, tells the page server that the window is there. A shared hub's server counts no window: closing one ends nothing there.
 
 | Module | Owns |
 | --- | --- |

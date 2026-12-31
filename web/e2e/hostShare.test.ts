@@ -20,7 +20,9 @@ import {
   missing,
   port,
   removeTemp,
+  running,
   spawnServer,
+  sleep,
   spawnStation,
   stopAll,
   tempDir,
@@ -153,11 +155,12 @@ esac
     } catch {
       assert.fail(`the share didn't start:\n${said}`);
     }
-    return async (signal: "SIGTERM" | "SIGKILL") => {
+    const end = async (signal: "SIGTERM" | "SIGKILL") => {
       child.kill(signal);
       await exited(child, 40_000);
       assert.ok(child.exitCode !== null || child.signalCode !== null, "the share didn't end");
     };
+    return Object.assign(end, { pid: child.pid! });
   }
   async function window(url: string, cookie?: { name: string; value: string; url: string }) {
     const context = await chrome.newContext({ viewport: { width: 1440, height: 900 } });
@@ -1250,4 +1253,39 @@ test("a guest gets no Open on their station, nor does the host while a guest has
   assert.equal(saved().station.path, "stations/rig.pst");
   assert.equal(await question(host).count(), 0);
   assert.equal(await host.locator(".pg-flow .dirty").count(), 0);
+});
+
+// #1157: closing a window ends nothing in a share. What it runs ends when the host stops sharing.
+test("the last guest leaving ends nothing of the share, and stopping the share ends it all", {
+  skip,
+  timeout: 180_000,
+}, async (t) => {
+  const w = await lab(t);
+  const share = await w.share();
+  /** The share's Simplicial programs: its page server and its station. */
+  const programs = () =>
+    execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" })
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/))
+      .filter(([, parent, program]) => parent === String(share.pid) && program?.includes("/apps/simplicial/bin/"))
+      .map(([pid]) => Number(pid));
+  const before = programs();
+  assert.equal(before.length, 2, "its page server and its station");
+  const guest = await w.guest("Ada");
+  // a share's server says no count of windows, so a guest is asked nothing when they close
+  assert.equal(await guest.evaluate(() => (globalThis as { paperboatWindows?: number }).paperboatWindows), undefined);
+  // the share is what lives and dies: its server is no session on the list, only the host's own page server is
+  assert.equal((await running(w.env, "session.list")).length, 1);
+  await guest.context().close();
+  await sleep(25_000); // past the time a session is given after its last window
+  assert.deepEqual(programs(), before);
+  await share("SIGTERM");
+  await waitFor("what the share ran to end", () => {
+    const still = execFileSync("ps", ["-A", "-o", "pid="], { encoding: "utf8" }).split("\n").map(Number);
+    assert.deepEqual(
+      before.filter((pid) => still.includes(pid)),
+      [],
+    );
+    return true;
+  });
 });

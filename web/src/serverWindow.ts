@@ -1,13 +1,14 @@
 // This window, told to its page server for as long as it lives: the server's session ends when its last window has
 // closed (paperboat's docs/control.md, "What runs") and not while a page still shows. A socket says it; while there is
 // none (a proxy refuses it, a connection lost for a moment) the page says it with a plain request. The server says back
-// how many windows are on it. It doesn't wait for the page's own code (window.js in index.html, holdWindow.ts), so a
-// page that takes long to load is a window already: it imports nothing.
+// how many windows are on it; a shared hub's counts none and says nothing. It doesn't wait for the page's own code
+// (window.js in index.html, holdWindow.ts), so a page that takes long to load is a window already: it imports nothing.
 
 type Held = { paperboatWindows?: number };
 
-/** Whether closing this window would close the last one on its server. */
-export const lastWindow = () => ((globalThis as Held).paperboatWindows ?? 1) <= 1;
+/** Whether the server has said that closing this window would close the last one on it. A server that counts none
+ *  says nothing: a shared hub's, where closing a window ends nothing, or a development one. */
+export const lastWindow = () => ((globalThis as Held).paperboatWindows ?? Infinity) <= 1;
 
 export function holdWindow(): void {
   const base = (globalThis.document?.documentElement.dataset.base ?? "").replace(/\/+$/, "");

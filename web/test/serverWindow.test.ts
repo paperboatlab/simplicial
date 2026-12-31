@@ -41,7 +41,7 @@ test("a window says it is there, with a socket or without one, and knows whether
 
   holdWindow();
   assert.match(sockets[0]!.url, /^ws:\/\/127\.0\.0\.1:30471\/__paperboat\/window\?page=\w+$/);
-  assert.equal(lastWindow(), true, "before the server has said how many there are");
+  assert.equal(lastWindow(), false, "a server that says nothing, a shared hub's, has nobody asked");
 
   // the socket is refused: a plain request says it instead, at once and then again and again
   sockets[0]!.onclose!();

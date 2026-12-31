@@ -286,7 +286,10 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   server_id();  // before anything is started: a restart's id leaves the environment
   toolkit::paperboat_in_background();  // long-lived: a slow paperboat never holds a page
   ix::initNetSystem();
-  if (const std::string why = StationManager::cant_hold(); !why.empty()) {  // before anything is started
+  // A shared hub's server: closing a window ends nothing there. The share is what lives and dies, and it starts a
+  // guest's stations itself, so this server holds no session and counts no window.
+  const bool shared = std::getenv("PAPERBOAT_GATEWAY_TOKEN") != nullptr;
+  if (const std::string why = shared ? std::string() : StationManager::cant_hold(); !why.empty()) {  // before any start
     std::cerr << "error: " << why << '\n';
     return 1;
   }
@@ -355,10 +358,11 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   routes.push_back(pbr_route(port));
   PageWindows windows(server);
   routes.push_back({kWindowPath, Match::exact, Guard::page,
-                    [&windows](const Ask& a) {
+                    [&windows, shared](const Ask& a) {
                       const std::string page = query(a.request->uri, "page");
                       if (a.request->method != "POST" || !from_page(a.request) || page.empty() || page.size() > 64)
                         return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
+                      if (shared) return respond(200, "application/json", "{}");
                       const std::size_t count = windows.asked(page, !query(a.request->uri, "gone").empty());
                       return respond(200, "application/json", nlohmann::json{{"windows", count}}.dump());
                     },
@@ -380,7 +384,8 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
         const GatewayContext gateway = gateway_context(asked, conn->getRemoteIp());
         if (gateway.rejected || (gateway.active ? gateway.person_id.empty() : !this_computer(msg->openInfo.headers)))
           return ws.close(4403, "not from this server's page");
-        return windows.came(id, query(msg->openInfo.uri, "page"), ws);
+        if (!shared) windows.came(id, query(msg->openInfo.uri, "page"), ws);
+        return;
       }
       if (path == kPbrEvents || path == kSettingsEvents) {
         if (auto relay = events_on(server, ws, routes, path, msg->openInfo, conn->getRemoteIp())) {
@@ -419,7 +424,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
         live.set(id, m.value("variables", json::array()), m["source"].get<std::string>());
     }
   }));
-  OwnScratchpad scratchpad(port, std::getenv("PAPERBOAT_GATEWAY_TOKEN") != nullptr);
+  OwnScratchpad scratchpad(port, shared);
   StationManager::serving_page(port);  // before anything lists stations
   server.setOnConnectionCallback(guarded_http([&root, &routes, &launch, &launched, &refused, &scratchpad](
                                                   const ix::HttpRequestPtr& request,
@@ -497,7 +502,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   }
   // this server's session, which paperboatd ends when its last window has closed; Julix finds the server there
   static std::atomic<bool> idle = false;
-  StationManager::hold_session(port, folder, [] { idle = true; });
+  if (!shared) StationManager::hold_session(port, folder, [] { idle = true; });
   scratchpad.port();  // started before the first page asks for it
   server.start();
   // its own stop. The handler only notes the signal: it may allocate nothing and take no lock (#190)
