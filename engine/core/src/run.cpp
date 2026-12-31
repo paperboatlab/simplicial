@@ -6,6 +6,7 @@
 
 #include "measuring.hpp"
 
+#include <paperboat/toolkit/breaks.hpp>
 #include <paperboat/toolkit/model.hpp>
 #include <paperboat/toolkit/number.hpp>
 #include <paperboat/toolkit/series_data.hpp>
@@ -621,7 +622,7 @@ void Run::at_time(double t) {
     if (const auto given = tune_now_()) given->is_object() ? measure_asked(*given) : tune(*given);
   if (!measuring_) return;
   // a run that is for a measuring alone has no end of its own: that comes where the run would have ended
-  if (only_measures_ && settings_.duration > 0 && t >= settings_.duration - 1e-9 * std::max(1.0, settings_.duration))
+  if (only_measures_ && settings_.duration > 0 && t >= settings_.duration - toolkit::same_time(settings_.duration))
     settings_.duration = 0;
   if (measuring_->move()) {
     ++params_epoch_;
@@ -1052,7 +1053,8 @@ void Run::derivatives_into(double t, std::span<const double> x, std::span<double
 // Which hit of rate `r` (0, 1, …) `t` is at, within the times' rounding; none between two.
 static std::optional<double> hit(const Rate& r, double t) {
   const double k = (t - r.offset) / r.period, nearest = std::round(k);
-  if (nearest >= 0 && std::abs(k - nearest) < 1e-9 * std::max(1.0, k)) return nearest;
+  // toolkit::same_time, counted in periods (from the offset, where a hit's time is computed)
+  if (nearest >= 0 && std::abs(k - nearest) < std::min(1e-9 * std::max(1.0, k), 1e-6 / r.period)) return nearest;
   return std::nullopt;
 }
 
@@ -1088,7 +1090,7 @@ double Run::next_step(double t, double left) {
 // breakpoint at `t` is where the run is and one at the step's end is that end: (k+1)·dt − k·dt can be a rounding
 // short of dt, and a fixed step keeps its grid, with no step of one rounding after it.
 double Run::to_breakpoint(double t, double h) const {
-  const double eps = 1e-9 * std::max(1.0, std::abs(t));
+  const double eps = toolkit::same_time(t);
   double first = std::numeric_limits<double>::infinity();
   for (Node* n : breakpoint_nodes_) {
     if (asleep(n)) continue;
@@ -1105,6 +1107,15 @@ double Run::story_step(double t) {
   for (const auto& [gid, story] : g_.stories)
     if (const auto end = story.step->ends_at(); end && *end > t + 1e-9 * std::max(1.0, t)) h = std::min(h, *end - t);
   return to_breakpoint(t, h);
+}
+
+// Steps added one by one drift off the clock's grid by their rounding, after an event has ended one between its hits.
+// Late in a run that drift would pass same_time and cost a step of a rounding, so there a time at a hit is the hit.
+double Run::on_clock(double t) const {
+  if (t <= 1000) return t;  // same_time is 1e-9 of t up to here, which the drift stays far under
+  const Rate grid{.period = settings_.dt, .offset = 0};
+  const auto at = hit(grid, t);
+  return at ? *at * settings_.dt : t;
 }
 
 double Run::base_step(double t, double left) {
@@ -2278,7 +2289,7 @@ void Run::advance_states() {
   const double t0 = ctx_.t;
   // the run's end: its state stays there, never a solver step past it (#114)
   // (what steps itself took its last update above, as Simulink's discrete states at the final time do)
-  if (settings_.duration > 0 && t0 >= settings_.duration - 1e-9 * std::max(1.0, settings_.duration)) {
+  if (settings_.duration > 0 && t0 >= settings_.duration - toolkit::same_time(settings_.duration)) {
     // the continuous part evaluated once at the stop time, no step: what a Model works out in derivatives() (a
     // room's ambient temperature) and the continuous blocks' outputs are the stop time's in the final log and scene,
     // as Simulink computes its outputs at the final time; before #156 the step past the end did it

@@ -13,6 +13,7 @@ add_executable(paperboat_core_tests
   continuous_solver_test.cpp
   sample_once_test.cpp
   sample_offset_test.cpp
+  late_run_test.cpp
   forward_integrator_test.cpp
   step_test.cpp
   station_test.cpp

@@ -51,14 +51,17 @@ inline json wire(const std::string& from, const std::string& to) {
   return {{"from", end(from)}, {"to", end(to)}};
 }
 
-/** `nodes` and `edges` on a sheet of this flow type, for 0.05 s of 0.01 s steps; `settings` over those. */
+/** `nodes` and `edges` on a sheet of this flow type, for 0.05 s of 0.01 s steps; `settings` over those. The monitors
+ *  send every `emit_every`th step's samples. */
 inline Result run(json nodes, json edges, const std::string& flow = "signal", const json& variables = nullptr,
-                  const json& settings = nullptr) {
+                  const json& settings = nullptr, int emit_every = 4) {
   static const auto catalog = paperboat::toolkit::load_descriptor(
       "domain = \"f\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"discrete\", \"list\", \"board\", \"step\", \"string\"]\n",
       paperboat::toolkit::builtins());
   const paperboat::core::Station station{
-      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.05, .real_time = false}};
+      .engine = "test",
+      .catalog = &catalog,
+      .run = {.dt = 0.01, .duration = 0.05, .emit_every = emit_every, .real_time = false}};
   Result out;
   const json graph = {{"nodes", std::move(nodes)}, {"edges", std::move(edges)}, {"flow", flow}};
   out.status = paperboat::core::run(
