@@ -107,12 +107,13 @@ export function writeFlow(root: string, rel: string, station: object, at?: numbe
 }
 
 /** A stand-in `paperboat` that lists the hubs given and answers nothing else: where the page server learns of them. */
-export function hubCli(tmp: string, hubs: { id: string; name: string; path: string }[]): string {
+export function hubCli(tmp: string, hubs: { id: string; name: string; path: string }[], answers = ""): string {
   const cli = path.join(tmp, "paperboat");
   fs.writeFileSync(
     cli,
     `#!/bin/sh
 case "$*" in
+${answers}
   "hub list --json") echo '${JSON.stringify(makeHubs(hubs))}' ;;
   "settings --json") echo '{}' ;;
   "app list") echo '[]' ;;

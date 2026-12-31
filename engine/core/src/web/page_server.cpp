@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
@@ -220,17 +221,28 @@ class OwnScratchpad {
   bool ended_;
 };
 
+// settings.json `keepMinutes`, read as the Launcher reads it: how long a window that went to another app is still ours.
+std::chrono::seconds kept_for_another_app() {
+  const nlohmann::json s = workspace::settings(paperboat_cli());
+  double minutes = s.contains("keepMinutes") && s["keepMinutes"].is_number() ? s["keepMinutes"].get<double>() : 10;
+  if (minutes < 0 || minutes > 1440) minutes = 10;
+  return std::chrono::seconds(static_cast<long>(std::ceil(minutes * 60)));
+}
+
 }  // namespace
 
 // The windows on this server, by the socket each page holds here for as long as its window lives. The session in
 // paperboatd's list is told how many there are, and so is each page: it asks before the last one closes with something
 // still running. A page with no socket (a proxy that refuses it, a connection lost for a moment) says with a plain
 // request that it is there, and is counted until it says it is gone or has said nothing for a while.
+// A window that went on to another app (the switcher's morph) is still this server's for Settings' "Keep the previous
+// app running": paperboatd counts it as a window, the pages don't, until that time is over or its tab is back.
 class PageWindows {
  public:
   explicit PageWindows(ix::HttpServer& server) : server_(server) {}
-  void came(const std::string& id, const std::string& page, const ix::WebSocket& ws) {
+  void came(const std::string& id, const std::string& page, const std::string& tab, const ix::WebSocket& ws) {
     std::lock_guard lock(mutex_);
+    away_.erase(tab);
     for (const auto& client : server_.getClients())  // the server holds it before it says Open
       if (client.get() == &ws) open_.emplace(id, Socket{page, client});
     asked_.erase(page);
@@ -243,19 +255,31 @@ class PageWindows {
     said();
     return true;
   }
-  // A plain request's word that the page `page` is there, or `gone`. The windows there are.
-  std::size_t asked(const std::string& page, bool gone) {
+  // A plain request's word that the page `page` is there, or `gone`; with `away`, its window went on to another app and
+  // its tab `tab` stays this server's that long. The windows there are.
+  std::size_t asked(const std::string& page, bool gone, const std::string& tab, std::chrono::seconds away) {
     std::lock_guard lock(mutex_);
     const bool socket = std::ranges::any_of(open_, [&](const auto& o) { return o.second.page == page; });
-    if (gone ? asked_.erase(page) > 0
-             : !socket && asked_.insert_or_assign(page, std::chrono::steady_clock::now()).second)
-      said();
+    bool changed = false;
+    if (gone) {
+      changed = asked_.erase(page) > 0;
+      if (away.count() > 0 && !tab.empty()) {
+        away_[tab] = std::chrono::steady_clock::now() + away;
+        changed = true;
+      }
+    } else {
+      changed = away_.erase(tab) > 0;
+      if (!socket && asked_.insert_or_assign(page, std::chrono::steady_clock::now()).second) changed = true;
+    }
+    if (changed) said();
     return count();
   }
   void forget_silent() {
     std::lock_guard lock(mutex_);
-    const auto before = std::chrono::steady_clock::now() - kSaidFor;
-    if (std::erase_if(asked_, [&](const auto& a) { return a.second < before; }) > 0) said();
+    const auto now = std::chrono::steady_clock::now();
+    const auto silent = std::erase_if(asked_, [&](const auto& a) { return a.second < now - kSaidFor; });
+    const auto over = std::erase_if(away_, [&](const auto& a) { return a.second < now; });
+    if (silent + over > 0) said();
   }
 
  private:
@@ -267,7 +291,7 @@ class PageWindows {
   };
   std::size_t count() const { return open_.size() + asked_.size(); }
   void said() {
-    StationManager::session_windows(static_cast<int>(count()));
+    StationManager::session_windows(static_cast<int>(count() + away_.size()));
     const std::string windows = nlohmann::json{{"windows", count()}}.dump();
     for (const auto& [id, socket] : open_) socket.ws->sendText(windows);
   }
@@ -276,6 +300,7 @@ class PageWindows {
   std::mutex mutex_;
   std::map<std::string, Socket> open_;
   std::map<std::string, std::chrono::steady_clock::time_point> asked_;
+  std::map<std::string, std::chrono::steady_clock::time_point> away_;  // by tab: until when
 };
 
 constexpr const char* kWindowPath = "/__paperboat/window";
@@ -363,7 +388,10 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
                       if (a.request->method != "POST" || !from_page(a.request) || page.empty() || page.size() > 64)
                         return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
                       if (shared) return respond(200, "application/json", "{}");
-                      const std::size_t count = windows.asked(page, !query(a.request->uri, "gone").empty());
+                      const auto away =
+                          query(a.request->uri, "away").empty() ? std::chrono::seconds(0) : kept_for_another_app();
+                      const std::size_t count = windows.asked(page, !query(a.request->uri, "gone").empty(),
+                                                              query(a.request->uri, "tab"), away);
                       return respond(200, "application/json", nlohmann::json{{"windows", count}}.dump());
                     },
                     true});
@@ -384,7 +412,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
         const GatewayContext gateway = gateway_context(asked, conn->getRemoteIp());
         if (gateway.rejected || (gateway.active ? gateway.person_id.empty() : !this_computer(msg->openInfo.headers)))
           return ws.close(4403, "not from this server's page");
-        if (!shared) windows.came(id, query(msg->openInfo.uri, "page"), ws);
+        if (!shared) windows.came(id, query(msg->openInfo.uri, "page"), query(msg->openInfo.uri, "tab"), ws);
         return;
       }
       if (path == kPbrEvents || path == kSettingsEvents) {
