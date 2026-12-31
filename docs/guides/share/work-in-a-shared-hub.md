@@ -47,6 +47,10 @@ Flows on the built-in blocks run in every shared hub. A flow on a [[concepts/flo
 
 Guests make, change and run flows, and save results. What would change the host's computer is left to the host: installing toolkits and packages, restarting a station, and managing runtimes. Guests find these keys grey. An [[guides/write/open-an-example|example]] opens for a guest as a copy in the hub.
 
+Running code is a right of its own. With the command above no guest has it, unless the host adds `--run-code`. In a hub that [stays on a server](pb:paperboat/guides/hubs/share-from-a-server), the host says [for each person what they may do](pb:paperboat/guides/hubs/invite), and whether they may run code. A guest who may not can still [[guides/share/make-a-package|make a package]] of subsystem files. Code files are grey there with *needs host permission*, and a package that holds them is refused: *The host hasn't let you run code in this hub. Ask the host to allow it.*
+
+A hub that lies inside the shared one is the host's alone, as the packages of the hub are. Guests read what is in it, and change nothing there.
+
 What a guest chooses in **Settings** counts in that guest's browser alone.
 
 ## Troubleshooting

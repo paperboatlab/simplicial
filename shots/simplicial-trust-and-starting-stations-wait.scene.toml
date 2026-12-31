@@ -15,4 +15,4 @@ folder = "trust"
 wait = { text = "Start station" }
 
 [[step]]
-eval = "(()=>{const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:400px;top:285px;width:640px;height:360px';document.body.appendChild(d);})()"
+eval = "(()=>{const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:400px;top:266px;width:640px;height:360px';document.body.appendChild(d);})()"

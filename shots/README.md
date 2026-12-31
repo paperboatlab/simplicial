@@ -1,7 +1,7 @@
 # The pictures of the Simplicial guide
 
 `take.sh [<name>...]` takes the scenes beside it into `../docs/shots/`, in a shell that sourced a test copy's `env.sh`
-(see `PICTURES.md` of the picture tools). Taken with Simplicial 0.15.0. The block pages have their own pictures, not
+(see `PICTURES.md` of the picture tools). Taken with Simplicial 0.16.0. The block pages have their own pictures, not
 made here.
 
 Lines `take.sh` reads in a scene: `# corners <radius>` (a window cut at its border: clear what is outside),
@@ -23,6 +23,7 @@ inhome simplicial stop 51350
 
 `<id>` by scene: the example the scene's address names, except:
 
+- `examples-pendulum`: the packed station of `ctl-05-pendulum`, `pendulum.pst`; its flow is not run before the picture.
 - `examples-airfoil`: a copy of `07-airfoil-cfd-python` with `alpha`'s `value` set to 14.0 in `descriptor.toml`, and
   numpy added (`paperboat package add python numpy`).
 - `python-julia-api-card`: the water station in Python from the start files.
@@ -31,7 +32,10 @@ inhome simplicial stop 51350
 - `python-tank-station-flow`: the finished station of the tutorial (`level.psf` lies in the scene's folder).
 - `create-a-station-first-run`: a fresh `paperboat new demo --python`, `visible = false` under `[station]` of its `descriptor.toml`.
 
-`install-toolkits-window` needs the toolkit `optimization` installed in the copy.
+`install-toolkits-window` needs the toolkit `optimization` installed in the copy, and no other toolkit.
+
+The scenes in `ctl/`, `tune-motor` and `tune-tank` copy their flows from the control examples, `$PBD/ex/ctl-…`, and need
+the toolkit `control`. All but the pendulum's run on the scratchpad, without a station of their own.
 
 ## Scenes
 
@@ -51,12 +55,17 @@ The names are without `simplicial-`. Folders are beside this file; the pages are
 | examples-airfoil | `py/flows` | tutorials/index.md | station by hand (below) |
 | examples-cart-pole | `cart/flows` | tutorials/index.md |  |
 | examples-cocktail-barista | `py/flows` | tutorials/index.md | station by hand (below) |
+| examples-heater-dead-time | `ctl/heater-dead-time` | tutorials/index.md |  |
 | examples-low-poly-island | `py/flows` | tutorials/index.md | station by hand (below) |
+| examples-motor-position | `ctl/motor-position` | tutorials/index.md |  |
+| examples-motor-speed | `ctl/motor-speed` | tutorials/index.md |  |
 | examples-pantograph | `panto/flows` | tutorials/index.md |  |
+| examples-pendulum | `ctl/pendulum` | tutorials/index.md | station by hand (below) |
 | examples-robot | `py/flows` | tutorials/index.md | station by hand (below) |
 | examples-rover-lander | `py/flows` | tutorials/index.md | station by hand (below) |
 | examples-smart-thermostat | `py/flows` | tutorials/index.md | station by hand (below) |
 | examples-synth | `synth/flows` | tutorials/index.md |  |
+| examples-tank-level | `ctl/tank-level` | tutorials/index.md |  |
 | filling-sequence-result-plain | `bottle` | index.md, tutorials/index.md |  |
 | filling-sequence-result | `bottle` | tutorials/filling-sequence.md |  |
 | getting-started-window | `motor` | getting-started.md |  |
@@ -87,6 +96,8 @@ The names are without `simplicial-`. Folders are beside this file; the pages are
 | select-and-arrange-bar | `flows` | guides/write/select-and-arrange.md |  |
 | stations-tank | `tankw` | guides/stations/index.md, guides/stations/write-a-python-station.md | station by hand (below) |
 | trust-and-starting-stations-wait | `trust` | concepts/trust-and-starting-stations.md |  |
+| tune-a-pid-measure | `tune-tank` | guides/run/tune-a-pid.md | about 2 min: waits for the third period |
+| tune-a-pid-window | `tune-motor` | guides/run/tune-a-pid.md |  |
 | use-the-board-arrange | `heater-short` | guides/see-results/use-the-board.md, reference/interface.md |  |
 | use-the-board-run | `heater` | guides/see-results/use-the-board.md |  |
 | use-the-station-page-page | `Furuta Lab` | guides/organise/use-the-station-page.md, reference/interface.md |  |

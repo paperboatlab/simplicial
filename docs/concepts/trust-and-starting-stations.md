@@ -31,6 +31,10 @@ A package with a module may start by itself because of how it runs. Its code is 
 
 A start in the terminal, with `paperboat run` or `paperboat open`, counts as yours.
 
+## Who a running station answers
+
+A station answers the programs of the user it runs as. Another user of the same computer can't watch it or send it a run, and gets *This Simplicial belongs to another user of this computer.* A station that you start with `sudo` answers you too. On Windows the station doesn't ask who it is.
+
 ## In a shared hub
 
 When you share a hub, the flows of your guests run on your computer. So a guest can start only what runs in that box: a station written in C++ or exported from Articula, [[guides/share/pack-a-station|packed]] into a `.pst` in the hub. A station written in Python or Julia doesn't start for a guest.

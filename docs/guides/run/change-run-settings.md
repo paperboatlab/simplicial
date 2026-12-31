@@ -18,7 +18,7 @@ A change counts from the next run on; only the speed also changes a run that is 
 
 ## Choose a solver
 
-Between two ticks the solver follows the blocks that change all the time. How exactly it does so depends on the method that you choose under **Solver** (3):
+Between two ticks the solver follows the blocks that change all the time. A run has one solver for every block and station object. How exactly it follows them depends on the method that you choose under **Solver** (3):
 
 | Solver | When to take it |
 | --- | --- |
@@ -31,6 +31,19 @@ Between two ticks the solver follows the blocks that change all the time. How ex
 The motor of Getting started shows the difference. Its speed should peak at 101.73 rad/s. RK4 finds this with 1000 steps, and RK45 with 86. Euler with a clock step of 0.05 s gives 104.24.
 
 For RK45, CVODE and IDA, **Relative tolerance** and **Absolute tolerance** set the accuracy: a smaller number is more exact and takes longer. For RK4, RK2 and Euler, **Sub-steps** divides each clock step for the solver only. With 10 sub-steps and a clock step of 0.01 s it integrates in steps of 0.001 s, while the other blocks keep theirs.
+
+## Flows and stations that choose a solver
+
+Only the run settings choose a solver. Derivative, Integrator, State space, Transfer function and Zero-pole-gain have no `solver` setting, and Derivative, Transfer function and Zero-pole-gain have no `realize` or `start`. In `s` the run's solver integrates these blocks, in `z` they take a sample every `sample_time`, and all start at rest, the Derivative from its first input.
+
+A flow that was saved with one of these settings opens and runs, and a notification says once what it had. For two blocks it reads *2 blocks may compute otherwise now*, with *Integrator (int) had solver = euler; Transfer function (tf) had realize = z, sample_time = 0.1.* Run the flow, look at what those blocks give, and save it. The saved flow is without the settings.
+
+Two blocks can compute differently and get no notification, so look at them too:
+
+- A Derivative that was saved with none of the three settings. The run's solver integrates it.
+- A Transfer function or Zero-pole-gain in `s` that is only a gain. It takes no samples, also with a `sample_time`.
+
+A station's object can't choose a solver either. It can say that it works in steps, `discrete`, and nothing else. The run of a station that names a solver, `auto` too, fails with *the run's solver integrates it now: delete the word "rk4"*. Delete the word in the code and build the station again. C++ code that calls `set_solver()` or `solve::param()` doesn't compile: take the call out.
 
 ## Draw a smoother curve
 

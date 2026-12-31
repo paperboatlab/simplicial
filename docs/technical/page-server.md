@@ -17,6 +17,7 @@ A run doesn't go through this server. For that, the page talks to the station di
 
 | Rule | Status when it is broken |
 | --- | --- |
+| The connection comes from a program of the user that the server runs as: [whose connection it is](#whose-connection-it-is) | 403 |
 | A request comes from this computer: the headers `Host` and, if there is one, `Origin` say `localhost`, `127.0.0.1` or `[::1]` | 403 |
 | A request that changes something is a `POST` with the header `X-Paperboat-Page`. A form on another web site can't send this header | 405 |
 | A route that works on files says where: `?hub=<id>` for a hub, or `?folder=<path>` with the whole path of a folder | 404 |
@@ -24,6 +25,14 @@ A run doesn't go through this server. For that, the page talks to the station di
 | `hub/file` writes only into the hub or the folder that the window has open, and never into an example | 403 |
 
 A refusal has its words in the body and the id of the message in the header `X-Paperboat-Msg`. [[technical/results-and-servers#help-ids-and-messages|Help ids and messages]] explains both, and the section before it the header `X-Paperboat-Server`.
+
+## Whose connection it is
+
+The page server answers the programs of the user it runs as, on Linux those of root too (macOS doesn't show them), and nobody else on the same computer. It asks the system whose program is at the other end of each connection, before it answers a request or opens a socket. Another user gets one sentence, *This Simplicial belongs to another user of this computer.* When the system doesn't say whose a connection is, the server refuses it too, and its log says why.
+
+A [[concepts/flows-and-stations|station's]] own server does the same. A station that was started with `sudo` also answers the user who called `sudo`. A page server started with `sudo` answers root's programs only.
+
+Two cases ask nothing: a page server started with another `--host`, which is meant to be reached from elsewhere, and both servers on Windows.
 
 ## The routes
 
@@ -95,10 +104,10 @@ Starting can take a while. The page asks `status` until the state of the station
 
 ## Install a package
 
-An installation may take minutes, so the `POST` to `package/install?package=control&version=0.3.0` answers at once with the status 202 and an `id`. `GET package/install?id=1` then says how it goes:
+An installation may take minutes, so the `POST` to `package/install?package=control&version=0.4.0` answers at once with the status 202 and an `id`. `GET package/install?id=1` then says how it goes:
 
 ```json
-{"package": "control", "version": "0.3.0", "state": "working", "line": "…", "error": ""}
+{"package": "control", "version": "0.4.0", "state": "working", "line": "…", "error": ""}
 ```
 
 `line` is the latest line of `paperboat package install`, and the state ends as `done` or `failed`. While a package is being installed, asking for it again gives the same `id`. An installation that takes longer than 30 minutes is stopped.

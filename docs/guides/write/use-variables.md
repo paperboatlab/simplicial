@@ -20,9 +20,9 @@ The param now shows the name in an outline (4), and the block's caption on the c
 
 *Two params of the PID take their values from variables. `ki` is a formula, so it follows `kp`.*
 
-Point at a variable in the card to see where it is used: its blocks get a ring. When you rename it, the blocks and the formulas follow.
+Point at a variable in the card to see where it is used: its blocks get a ring. When you rename it, the blocks, the formulas and the [[guides/write/edit-station-objects|station's objects]] that use it follow, and one {kbd}`Ctrl Z` on the Flow takes the name back with all of them. A variable that an object uses can't be removed until you change the property: *The flow still uses "piece". Change its bindings first.* In a flow that is [[guides/share/edit-a-flow-together|edited live]], such a variable also keeps its name: *The station uses "piece": rename it when this flow isn't edited live.*
 
-To give a param a value of its own again, type a number over the name. A text, a switch or a choice shows the name as a key. Click it, and press **Unbind**: the param keeps the value that the variable has now. **Show** beside it leads to the variable in the card.
+To give a param a value of its own again, type a number over the name. A text, a switch or a choice shows the name as a key. Click it, and press **Unbind**: the param keeps the value that the variable has now, or gets its default when there is no value to keep, as with a name that no variable has. **Show** beside it leads to the variable in the card.
 
 ## Let one value follow another
 
@@ -70,8 +70,7 @@ While Julix, our Julia workspace, runs on the same computer, its variables appea
 | Problem | Cause and fix |
 | --- | --- |
 | **Variable** is grey | The flow runs: *Wait for the run to end*. |
-| The run fails with *unknown variable "kp"* | A param or a formula uses a name that no variable has. In a number or a formula, type a value over the name. After that you can add the variable again and type its name: a new variable can't take a name while something still uses it. For a text, a switch or a choice, see the next row. |
-| **Unbind** is grey | Point at it to read why. With *… doesn't fit here*, press **Show** and give the variable a value that the param takes. With *There's no variable …*, {kbd}`Ctrl Z` brings back a variable that you have just removed. In any other case, put a new block in place of this one. |
+| The run fails with *unknown variable "kp"* | A param or a formula uses a name that no variable has. Add a variable and give it that name, and what uses the name takes its value. Or type a value over the name, or press **Unbind**. |
 | The run fails with *variables loop: a → b → a* | Two formulas use each other. Give one of them a value. |
 
 ## See also

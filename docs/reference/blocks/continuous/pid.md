@@ -24,6 +24,8 @@ With `u_min` below `u_max` the output is limited, as a real actuator is. At a li
 
 The gains are settings. With `external_gains` on they can also be signals: the block then has the inputs `kp`, `ki` and `kd`, and other blocks change the gains while the flow runs. A gain without a wire keeps its setting. When `ki` changes, the integral part keeps the value it has and grows faster or slower from there.
 
+**Tune**, in the bar above the block and on its card, finds the gains by how fast and how calm the loop should be, and shows what the loop would do before anything changes: [[guides/run/tune-a-pid|Tune a PID]].
+
 ## Examples
 
 ### Turn a motor to an angle
@@ -91,11 +93,11 @@ With the gain by speed both turns are the same. With `kp` fixed at 1, which is r
 
 ## Tips
 
-- Start with `kp` alone and raise it until the loop is fast enough. Add `ki` when an error stays, and `kd` with an `n` when the loop overshoots.
+- Let [[guides/run/tune-a-pid|Tune]] find the gains. By hand, start with `kp` alone and raise it until the loop is fast enough. Add `ki` when an error stays, and `kd` with an `n` when the loop overshoots.
 - Give `kp`, `ki` and `kd` [[guides/write/use-variables|tunable variables]] to change them while the flow runs, and see their effect at once.
 - The analyses of the [control toolkit](https://paperboatlab.org/toolkits/control/) need an `n` above 0 as soon as `kd` isn't 0. They refuse a PID with `external_gains` on, because its gains aren't fixed.
 
 ## See also
 
-- **Topics:** [[tutorials/closed-loop-control|Tune a motor controller]]
+- **Topics:** [[guides/run/tune-a-pid|Tune a PID]], [[tutorials/closed-loop-control|Tune a motor controller]]
 - **Blocks:** [[reference/blocks/continuous/transfer_fn|Transfer function]], [[reference/blocks/continuous/integrator|Integrator]], [[reference/blocks/continuous/derivative|Derivative]], [[reference/blocks/math/saturation|Saturation]], [[reference/blocks/math/sum|Sum]]

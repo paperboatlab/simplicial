@@ -66,3 +66,11 @@ n = 5
 on = { text = "kp", in = { css = ".block-float" } }
 place = "left"
 dx = -26
+
+[[mark]]
+kind = "number"
+n = 6
+on = { text = "tune", in = { css = ".block-float" } }
+place = "top"
+dx = 8
+dy = -20

@@ -115,10 +115,14 @@ When another window comes to the front, the flow lets go of the keys that you st
 | | In a subsystem | Goes up one level |
 | | During a run | Stops the run |
 | | During a replay | Leaves the replay |
+| | With the window of this guide open | Closes it |
 | {kbd}`F1` | On the Flow, with one block selected or its card open | Opens the page of this block in the [[reference/blocks/index\|block reference]] |
 | | In the block library, and in the small search on the canvas | Opens the page of the chosen block |
 | | In a dialog, or after a click on a key or a field of a panel | Opens its section in [[reference/interface\|Interface]] |
-| | Elsewhere | Opens the first page of this guide |
+| | Elsewhere | Shows this guide where you left it, or closes it |
+| {kbd}`Ctrl Z` | With the Flow in view | Takes back the last change on the Flow |
+| | With the Flow hidden behind another page | Nothing: {menu}`Edit > Undo` is grey and says why |
+| | In the list of files | Takes back what you did last [[guides/organise/manage-files\|in the list]] |
 
 When several lines fit {kbd}`Esc`, the upper one counts. Press it again for the next: in a subsystem with a block selected, the third {kbd}`Esc` stops the run.
 

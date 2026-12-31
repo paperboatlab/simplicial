@@ -45,14 +45,19 @@ A flow opens together with its station. When the window has another station, or 
 
 ## Get back what you didn't save
 
-Before a flow with unsaved changes is closed or replaced from inside the window, Simplicial asks: **Save**, **Don't save** or **Cancel**. It asks when you:
+Before a flow with unsaved changes is closed or replaced, Simplicial asks: **Save**, **Don't save** or **Cancel**. It asks when you:
 
 - choose {menu}`File > New flow`, {menu}`File > Close file` or {menu}`File > Close folder`
 - open another flow, folder or hub
 - go to another station
 - sign out of a shared hub, or let the Launcher take the window to another hub
+- close the window, or quit the Launcher
 
-Closing the window doesn't ask, and neither does quitting the Launcher. Your changes are kept, as they are after a crash or a power cut. Open the folder again, and the window asks *Restore your last session?* with the name of the flow. **Restore** brings the changes back, unsaved, so that you can look at them first. **Discard** drops them, and **Not now** asks again next time. They wait for up to 90 days.
+As the window closes, the question names the flow: *Save changes to controller.psf?* On a flow that was never saved, **Save** first asks for its name and place. When the flow can't be written, the window stays open and the question says why. When Simplicial runs in a tab of a browser, the browser shows a warning of its own, which names no file.
+
+A flow that you [[guides/share/edit-a-flow-together|edit live]] goes into its file as you work, so there is nothing to ask about. A change that stays your own, to the run settings, is still asked about.
+
+After **Don't save** at closing, your changes are still kept, as they are after a crash or a power cut. Open the folder again, and the window asks *Restore your last session?* with the name of the flow. **Restore** brings the changes back, unsaved, so that you can look at them first. **Discard** drops them, and **Not now** asks again next time. They wait for up to 90 days.
 
 ## Troubleshooting
 
