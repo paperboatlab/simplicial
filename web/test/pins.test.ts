@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromGraph } from "../src/flow/flowGraph.ts";
 import type { FlowNode } from "../src/flow/flowModel.ts";
-import { freePins, groupPins, heldPins, pinNote, pinOptions, settingKey } from "../src/flow/pins.ts";
+import { freePins, groupPins, heldPins, pinNote, pinOptions, settingKey, takenPins } from "../src/flow/pins.ts";
 import type { BlockDef, ParamDef, TargetDef } from "../src/protocol.ts";
 import { pinBoardOf } from "../src/target.ts";
 
@@ -26,6 +26,7 @@ const SERVO = block("servo", "Servo", [pin("pin", "digital", "9")]);
 // a station's block, whose ports say which pins they are
 const MOTOR: BlockDef = {
   ...block("motor", "Motor", []),
+  linked: true,
   inputs: [
     { id: "9", type: "signal", pin: "pwm_out" },
     { id: "load", type: "signal" },
@@ -71,6 +72,22 @@ test("a station's block holds the pins that its ports say, and a new block gets 
   assert.deepEqual(freePins(PWM, nodes, BOARD), { pin: "3" });
   const off = fromGraph({ nodes: [{ id: "m", type: "motor", commented: true }], edges: [] }, [MOTOR]).nodes;
   assert.deepEqual(heldPins(off), []);
+});
+
+test("a block on a pin that another has is marked, in the engine's words, and a station's block never is", () => {
+  const nodes = (more: { id: string; type: string; params?: Record<string, string>; commented?: boolean }[]) =>
+    fromGraph({ nodes: more, edges: [] }, [MOTOR, PWM, ENCODER]).nodes;
+  const said = (more: Parameters<typeof nodes>[0]) => Object.fromEntries(takenPins(nodes(more)));
+  const motor = { id: "m", type: "motor" };
+  const nine = { id: "p", type: "pwm" };
+  assert.deepEqual(said([nine, motor]), { p: "9 is already used by Motor" }, "whichever was placed first");
+  assert.deepEqual(said([motor, { id: "e", type: "encoder", params: { a: "2", b: "4" } }]), {
+    e: "4 is already used by Motor",
+  });
+  assert.deepEqual(said([nine, { id: "q", type: "pwm" }]), { q: `9 is already used by ${PWM.label}` });
+  assert.deepEqual(said([{ ...motor, commented: true }, nine]), {});
+  assert.deepEqual(said([motor, { ...nine, commented: true }]), {});
+  assert.deepEqual(said([motor, { id: "e", type: "encoder", params: { a: "2", b: "2" } }]), {}, "a block's own two");
 });
 
 test("the pins the blocks hold, with a block commented out left out", () => {

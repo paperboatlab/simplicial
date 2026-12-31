@@ -3,7 +3,7 @@
 // file, and from nowhere else. Pure; web/test/pins.test.ts.
 import { isRef } from "@paperboatlab/ui/canvas";
 import type { BlockDef, ParamDef, ParamValue, TargetDef } from "../protocol.ts";
-import { type FlowNode, inForm, isBlock } from "./flowModel.ts";
+import { type BlockNode, type FlowNode, inForm, isBlock } from "./flowModel.ts";
 import { isFrame } from "./groups.ts";
 
 export type PinList = NonNullable<Extract<ParamDef, { pins?: unknown }>["pins"]>;
@@ -65,6 +65,30 @@ export function heldPins(nodes: FlowNode[]): Held[] {
     });
     return [...own, ...set];
   });
+}
+
+/**
+ * The blocks on a pin that another block has, each with what is said of it, in the words the engine has for it when the
+ * flow is run (engine/core/src/graph.cpp check_pins_once): a station's block has its pins first, so it is the pin block
+ * that is marked.
+ */
+export function takenPins(nodes: FlowNode[]): ReadonlyMap<string, string> {
+  const frames = nodes.filter(isFrame);
+  const blocks = nodes
+    .filter(isBlock)
+    // a pin block holds its pin only where it is in the program; a station's block also when it is bypassed
+    .filter((n) => !n.data.commented || (n.data.def.linked && n.data.commentMode === "through"))
+    .sort((a, b) => Number(!!b.data.def.linked) - Number(!!a.data.def.linked));
+  const used = new Map<string, BlockNode>();
+  const taken = new Map<string, string>();
+  for (const node of blocks)
+    for (const { pin } of heldPins([...frames, node])) {
+      const first = used.get(pin);
+      if (!first) used.set(pin, node);
+      else if (first !== node && !taken.has(node.id))
+        taken.set(node.id, `${pin} is already used by ${first.data.def.label}`);
+    }
+  return taken;
 }
 
 /** How `groupPins` names a subsystem's setting. */
