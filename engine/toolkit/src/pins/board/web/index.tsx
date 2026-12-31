@@ -32,11 +32,7 @@ function BoardPictureInstrument({ name, board, onBlock }: InstrumentProps) {
   const target = board?.target;
   const step = board ? Number((board.dt * 1000).toFixed(3)) : 0;
   return (
-    <Instrument
-      name={name}
-      className="board-picture"
-      value={board && `${board.target.short}${board.plugged ? "" : " · not plugged in"}`}
-    >
+    <Instrument name={name} className="board-picture" value={board?.says}>
       {board && target ? (
         <>
           {target.picture && (

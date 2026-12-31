@@ -107,6 +107,18 @@ test("a board with much memory says it in megabytes, and no bar's name touches i
   );
 });
 
+test("the picture of an emulated board says that it is the emulated one that runs", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { board, tile, errors } = await opened(t, { on: drawn.id, emulated: true }, { ...drawn, emulator: true });
+  board.now({ plugged: false, ports: [] });
+  await tile.getByText("Emulated Example", { exact: true }).waitFor();
+  assert.equal(await tile.getByText("not plugged in").count(), 0);
+  assert.equal(await tile.locator("svg.pb-pinout .pb-pinout-led.lit").count(), 0); // nothing is powered
+  assert.deepEqual(errors, []);
+});
+
 test("a board whose file draws none shows the bars, and without a board the block says where one is set", {
   skip: missing,
   timeout: 120_000,

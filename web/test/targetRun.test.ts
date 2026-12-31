@@ -46,6 +46,27 @@ test("the well says how the board stands", () => {
   });
 });
 
+test("with no board plugged in, Run offers the board's emulator, and Upload says what it did", () => {
+  const emulated = { ...rover, emulator: true };
+  const offer = "Plug in the Mk2, or choose Emulated Mk2 in Run settings";
+  const out = wellOf(emulated, stands({ plugged: false, ports: [] }), false);
+  assert.deepEqual([out.why, out.runWhy], ["No Mk2 is plugged in", offer]);
+  assert.equal(wellOf(emulated, stands({ plugged: false, ports: [], uploaded: 1 }), false).runWhy, offer);
+  // no offer where there is none to take, or something else is to be done first
+  const chip = [{ port: "/dev/ttyUSB0", name: "USB serial", board: false }];
+  const command = { why: "unplugged" as const, text: "A program has taken the chip", command: "sudo true" };
+  for (const none of [
+    wellOf(rover, stands({ plugged: false, ports: [] }), false), // no emulator
+    wellOf(emulated, stands({ ports: [] }), false), // plugged in
+    wellOf(emulated, stands({ plugged: false, ports: chip }), false), // a copy, maybe: its port is to be chosen
+    wellOf(emulated, stands({ plugged: false, ports: [], refused: command }), false),
+    wellOf(emulated, stands({ plugged: false, ports: [] }), true), // a guest's Run is the host's
+    wellOf(emulated, stands({ plugged: false, ports: [] }), false, true), // emulated already
+    wellOf(emulated, null, false),
+  ])
+    assert.equal(none.runWhy, undefined);
+});
+
 test("a board the station hasn't got greys the keys with what is said of it", () => {
   assert.deepEqual(missingWell("No such board"), {
     state: "away",
