@@ -693,7 +693,6 @@ export async function runningStations(): Promise<Running[] | null> {
         !item ||
         typeof item !== "object" ||
         typeof item.engine !== "string" ||
-        !item.engine ||
         !Number.isInteger(item.port) ||
         item.port < 1 ||
         item.port > 65535 ||
@@ -702,7 +701,9 @@ export async function runningStations(): Promise<Running[] | null> {
         (item.sha256 !== undefined && typeof item.sha256 !== "string")
       )
         return [];
-      const scratchpad = item.engine === "scratchpad" && item.path === undefined;
+      // a station is on record by its port: one that says no name of its own goes by the list's
+      const engine = item.engine || (typeof item.name === "string" ? item.name : "");
+      const scratchpad = engine === "scratchpad" && item.path === undefined;
       if (
         GUEST &&
         !scratchpad &&
@@ -717,7 +718,7 @@ export async function runningStations(): Promise<Running[] | null> {
         return [];
       return [
         {
-          engine: item.engine,
+          engine,
           port: item.port,
           ...(item.path !== undefined ? { path: item.path } : {}),
           ...(item.version !== undefined ? { version: item.version } : {}),

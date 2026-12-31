@@ -1583,6 +1583,8 @@ TEST_CASE(
 // What `station/find` matches a host's export by: a start from the folder of an unpacked package, by its path or its
 // name, says the digest it holds, as a start from the .pst does (#656).
 TEST_CASE("a station started from an unpacked package's folder is listed with the export's digest (#656)") {
+  // a station host built with an older Simplicial says nothing of itself: the starter says it, under its name
+  const bool older = GENERATE(false, true);
   const fs::path root = fs::temp_directory_path() / ("pb_folder_digest_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
@@ -1596,6 +1598,7 @@ TEST_CASE("a station started from an unpacked package's folder is listed with th
   std::ofstream(installed / "CMakeLists.txt") << "project(tiny CXX)\n";
   const std::string sha(64, 'c');
   std::ofstream(installed / ".pst-stamp.json") << "{\"sha256\": \"" << sha << "\"}";
+  if (older) std::ofstream(installed / "says-nothing") << "";
   const fs::path host = PAPERBOAT_STAND_IN_STATION;  // a station host that serves, and says it runs
   const fs::path paperboat = fake_paperboat(root / "paperboat", "build");
 
@@ -1626,6 +1629,7 @@ TEST_CASE("a station started from an unpacked package's folder is listed with th
   INFO(log.str());
   REQUIRE(running);
   CHECK(running->package_sha256 == sha);
+  CHECK(running->engine == (older ? "tiny" : "stand-in"));
   fs::remove_all(root, ec);
 }
 
