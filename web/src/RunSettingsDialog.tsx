@@ -60,8 +60,8 @@ export function RunSettingsDialog({
   // The dialog opens at its head, on Target's first key or else the ×: left to itself the focus goes to a key in the
   // foot, and a short window scrolls down to it.
   const [first] = useState(() => (targets.length || value.on ? 'button[aria-label="Runs on"]' : ".dialog-head button"));
-  // with a board as the target the flow runs there: fixed steps, and real time, but for an emulated one, which goes as
-  // fast as it can
+  // with a board as the target the flow runs there: fixed steps and real time, on an emulated one too, whose emulator
+  // keeps the chip to the computer's clock
   const onBoard = !!value.on;
   const emulated = onBoard && !!value.emulated;
   const picked = targetOf(targets, value.on);
@@ -136,7 +136,7 @@ export function RunSettingsDialog({
             label="Speed"
             hint={
               onBoard
-                ? `The ${short} runs ${emulated ? "as fast as it can" : "in real time"}`
+                ? `The ${short} runs in real time`
                 : hint(
                     "max: as fast as it can, then replay it on the timeline; or paced, times real time. During a run it changes the run at once. A flow with a Key, a Switch, a Speaker or a tunable variable, or one run until cancelled, runs live, in real time",
                     value.speed,
@@ -147,12 +147,12 @@ export function RunSettingsDialog({
           >
             <Select
               label="Speed"
-              value={onBoard ? (emulated ? 0 : 1) : speed}
+              value={onBoard ? 1 : speed}
               disabled={onBoard}
               onChange={(speed) => set({ speed })}
               options={
                 onBoard
-                  ? [emulated ? { value: 0, label: "max" } : { value: 1, label: "real time" }]
+                  ? [{ value: 1, label: "real time" }]
                   : SPEEDS.map((x) => ({ value: x, label: x === 0 ? "max" : x === 1 ? "1× (real time)" : `${x}×` }))
               }
             />

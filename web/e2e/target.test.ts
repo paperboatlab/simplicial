@@ -297,10 +297,10 @@ test("Runs on has an emulated board under each board whose file has an emulator,
   await row(a, "Runs on").getByText("256 KB for the program, 32 KB of memory, 48 MHz").waitFor();
   assert.deepEqual(await groups(a), ["Target", "Time", "Solver", "Code"]);
   assert.equal(await row(a, "Port").count(), 0);
-  // it has no clock to keep, fixed steps as the board has, and no upload
+  // real time and fixed steps as the board has, and no upload
   assert.ok(await select(a, "Speed").isDisabled());
-  assert.equal(await select(a, "Speed").textContent(), "max");
-  await row(a, "Speed").getByText("The emulated Mk2 runs as fast as it can").waitFor();
+  assert.equal(await select(a, "Speed").textContent(), "real time");
+  await row(a, "Speed").getByText("The emulated Mk2 runs in real time").waitFor();
   await row(a, "Length").getByText("How long Run stays with the emulated Mk2").waitFor();
   assert.doesNotMatch((await row(a, "Length").textContent()) ?? "", /uploaded/);
   await menu(a, "Solver");
