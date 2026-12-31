@@ -59,16 +59,11 @@ cleanup() {
   for p in $("$app/simplicial-engine" status --json 2> /dev/null | python3 -I -c 'import json,sys; print(*[s["pid"] for s in json.load(sys.stdin)["stations"] if s.get("pid")])' 2> /dev/null || true); do
     case $(readlink "/proc/$p/exe" 2> /dev/null) in "$here"/*) kill "$p" 2> /dev/null && gone "$p" ;; esac  # still ours
   done
-  timeout 30 "$paperboat" daemon stop > /dev/null 2>&1 || true
+  for dir in "$here/rt" "$here/rt-host"; do
+    PAPERBOAT_RUNTIME_DIR=$dir timeout 30 "$paperboat" daemon stop > /dev/null 2>&1 || true
+  done
 }
 trap cleanup EXIT
-# a paperboatd that keeps the list of what runs, which the page server needs ($PAPERBOATD, scripts/build_pbr_service.sh),
-# started before an older paperboat of the host starts its own on this runtime dir; cleanup's `daemon stop` ends it
-if [ -n "${PAPERBOATD:-}" ]; then
-  mkdir -p -m 700 "$PAPERBOAT_RUNTIME_DIR"
-  "$PAPERBOATD" --socket "$PAPERBOAT_RUNTIME_DIR/control.sock" > "$here/daemon.log" 2>&1 &
-  for i in $(seq 100); do [ -S "$PAPERBOAT_RUNTIME_DIR/control.sock" ] && break; sleep 0.1; done
-fi
 free() {  # free <port>: nothing listens there within 20 s
   for i in $(seq 40); do [ -z "$(listener "$1")" ] && return 0; sleep 0.5; done
   return 1
@@ -113,12 +108,22 @@ echo "ok: it stops, and its station host with it"
 mkdir -p "$here/standin"
 cat > "$here/standin/paperboat" << SH
 #!/bin/sh
-# Paperboat with a build image that carries no optional toolkit: everything else is $paperboat's
+# Paperboat with a build image that carries no optional toolkit: everything else is $paperboat's, on a runtime dir of
+# its own, since an older paperboat replaces a newer paperboatd with its own
 [ "\$1 \$2" = "module toolkits" ] && { echo '{"missing": ["control", "optimization"], "toolkits": []}'; exit 0; }
-exec "$paperboat" "\$@"
+PAPERBOAT_RUNTIME_DIR="$here/rt-host" exec "$paperboat" "\$@"
 SH
 chmod +x "$here/standin/paperboat"
 export PAPERBOAT_BIN="$here/standin/paperboat"
+# The page server needs a paperboatd that keeps the list of what runs ($PAPERBOATD, scripts/build_pbr_service.sh): the
+# host's older one, which the first part left on this runtime dir, doesn't
+if [ -n "${PAPERBOATD:-}" ]; then
+  timeout 30 "$paperboat" daemon stop > /dev/null 2>&1 || true
+  mkdir -p -m 700 "$PAPERBOAT_RUNTIME_DIR"
+  for i in $(seq 100); do [ -S "$PAPERBOAT_RUNTIME_DIR/control.sock" ] || break; sleep 0.1; done
+  "$PAPERBOATD" --socket "$PAPERBOAT_RUNTIME_DIR/control.sock" > "$here/daemon.log" 2>&1 &
+  for i in $(seq 100); do [ -S "$PAPERBOAT_RUNTIME_DIR/control.sock" ] && break; sleep 0.1; done
+fi
 cp -r "$cartpole" "$here/cart-pole-native"
 rm -rf "$here/cart-pole-native/build" "$here/cart-pole-native/build-wasm"
 status=0
