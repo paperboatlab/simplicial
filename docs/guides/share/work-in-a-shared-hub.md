@@ -65,8 +65,8 @@ What a guest chooses in **Settings** counts in that guest's browser alone.
 | *Can't start tank* · *Guests can start only a C++ station packed with WebAssembly…* | The station is written in Python or Julia. The host can run its flows, on the host's own computer. |
 | *cart-pole is an unpackaged station* | The station is a folder. The host packs it with the command in the message, `paperboat pack stations/cart-pole`. |
 | *Only the host can install or remove toolkits* | The host installs the toolkit. The station starts again by itself, at once or when its runs have ended. |
-| *Taken out of this hub* | The host has removed you, and the window says who. **Download draft** keeps what you hadn't saved. To come in again, ask for a new link. |
-| *Access ended* | Your sign-in is over. Keep what you need with **Download draft**, then sign in again. |
+| A window says **Taken out of this hub** | The host removed you, and the window says who. If it offers **Download draft**, it has changes that the hub doesn't have, so take that first. **Close** leaves the flow to read and to copy from. To come back, ask for a new invitation. |
+| A window says **Access ended** | With a developer code, your sign-in is more than a week old. With a link, the host stopped sharing. You may also have signed out in another tab. If the window offers **Download draft**, take that first. **Close** leaves the flow to read and to copy from. To come back, press **Sign in, in a new tab**, sign in there and load this page again: it brings Simplicial back, or says why you can't come in. |
 
 ## See also
 
