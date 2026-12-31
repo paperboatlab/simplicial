@@ -363,12 +363,16 @@ std::map<std::string, std::vector<double>> initialised(const json& into, const j
                 {{"from", {"hold", "y"}}, {"to", {"held", "in"}}},
                 {{"from", {"m", "n"}}, {"to", {"n", "in"}}}};
   wires.insert(wires.end(), edges.begin(), edges.end());
-  REQUIRE(core::run(
-              "r", {{"nodes", nodes}, {"edges", wires}}, station, spec,
-              [&](const json& msg) {
-                if (msg["type"] == "signal") out[msg["node"]].push_back(msg["v"].get<double>());
-              },
-              nullptr, {}, nullptr) == "done");
+  std::string said;  // the run's other messages, shown when it fails
+  const std::string ended = core::run(
+      "r", {{"nodes", nodes}, {"edges", wires}}, station, spec,
+      [&](const json& msg) {
+        if (msg["type"] == "signal") out[msg["node"]].push_back(msg["v"].get<double>());
+        else said += msg.dump() + "\n";
+      },
+      nullptr, {}, nullptr);
+  INFO(said);
+  REQUIRE(ended == "done");
   return out;
 }
 
