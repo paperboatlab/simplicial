@@ -44,13 +44,9 @@ The run controls say *Building*, then *Sending*, and then show the time of the r
 
 A flow runs on your computer until you choose a board. Press the solver in the run controls, such as **RK4 · dt 0.01 s**, to open the run settings, and choose **Arduino Uno R3** under **Runs on**. The flow keeps this in its file.
 
-> [!note] Picture: simplicial-run-on-a-board-settings
-> **Shows:** The run settings with the Uno chosen.
-> **State:** A copy of the example `arduino/blink` with the board plugged in; open the run settings.
-> **Labels:** 1 **Runs on**; 2 **Port**; 3 **Late step**; 4 **Keep the sketch**.
-> **Crop:** The Run settings window.
-> **Alt:** The Run settings with the groups Target, Time, Solver and Code.
-> **Caption:** The board (1) and its port (2), what a step that is late does (3), and whether to keep the program (4).
+![The Run settings with the groups Target, Time, Solver and Code.](../../shots/simplicial-run-on-a-board-settings-light.webp)
+
+*The board (1) and its port (2), what a step that is late does (3), and whether to keep the program (4).*
 
 | Setting | What it says |
 | --- | --- |

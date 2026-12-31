@@ -4,13 +4,9 @@ Before you wire a motor to a board, you can let the board run your controller ag
 
 The model is a [[concepts/flows-and-stations|station]], a rig of objects with inputs and outputs, whose ports are called like pins, such as `D9` or `A0`. One made in [Articula](pb:articula/index) with the Uno on it has them, and so does a station of your own that names them so.
 
-> [!note] Picture: simplicial-behind-the-pins-choice
-> **Shows:** The two choices opened from the run controls, over a flow with pin blocks on a station.
-> **State:** A copy of the example `arduino/motor-rig-station` in a folder `bench`, its flow renamed `speed.psf`, with an Uno plugged in; press **Uno R3 · Model** in the run controls.
-> **Labels:** 1 **Runs on**; 2 **Behind the pins**.
-> **Crop:** The lower half of the window, with the flow above the run controls.
-> **Alt:** A small panel over the run controls with Runs on set to Uno R3 and Behind the pins set to Model.
-> **Caption:** Where the program runs (1), and whether the model or the real pins stand behind it (2).
+![A small panel over the run controls with Runs on set to Uno R3 and Behind the pins set to Model.](../../shots/simplicial-behind-the-pins-choice-light.webp)
+
+*Where the program runs (1), and whether the model or the real pins stand behind it (2).*
 
 ## Pins and ports of the same name
 
