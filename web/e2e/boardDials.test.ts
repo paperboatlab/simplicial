@@ -146,7 +146,7 @@ test("a Slider and a Knob set numbers during a run, and a Gauge and a Level show
     // the run stopped: the controls stand where it left them, and are not to be worked
     await run(`${control("heading")}.focus()`);
     await key("End", "End", 35);
-    await shows("heading", "180 °", "turned to the end");
+    await shows("heading_is", "180", "turned to the end"); // the run has it: the Knob itself says so at once
     await run(`document.activeElement.blur()`);
     if (await run<boolean>(`!!document.querySelector(".notch[data-open]")`)) await key("Escape", "Escape", 27);
     await key("Escape", "Escape", 27);
@@ -272,8 +272,12 @@ const FORMULAS = {
       },
       { id: "measured", type: "gauge", params: { from: 0, to: { expr: "2 * rated" } }, pos: [300, 0] },
       { id: "heading", type: "knob", params: { from: -180, to: 180, initial: { var: "home" } }, pos: [0, 200] },
+      { id: "heading_is", type: "display", pos: [300, 200] },
     ],
-    edges: [{ from: ["speed", "y"], to: ["measured", "in"] }],
+    edges: [
+      { from: ["speed", "y"], to: ["measured", "in"] },
+      { from: ["heading", "y"], to: ["heading_is", "in"] },
+    ],
   },
 };
 
@@ -335,7 +339,7 @@ test("a formula's range is the engine's, and a start or range changed after a ru
     await shows("measured", "3000 rpm", "at the end of the range");
     await run(`${card("heading")}.querySelector(".dial-control").focus()`);
     await key("End", "End", 35);
-    await shows("heading", "180", "turned to the end");
+    await shows("heading_is", "180", "turned to the end");
 
     // the run stopped: the numbers hold while the variable they were worked out from does
     await run(`document.activeElement.blur()`);
@@ -357,6 +361,89 @@ test("a formula's range is the engine's, and a start or range changed after a ru
     await until("the Slider to work again", `${control} && !${control}.inert`, 30000);
     await shows("speed", "200 rpm", "at the new start");
     await until("the Gauge's new end", `${end} === "2000"`);
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
+
+// a Slider and a Knob with a step of one, to count what arrives
+const COUNTED = {
+  paperboat: 1,
+  station: { name: "scratchpad" },
+  run: { duration: 120, speed: 1 },
+  flow: {
+    nodes: [
+      { id: "speed", type: "slider", params: { from: 0, to: 270, step: "1", initial: 0 }, pos: [0, 0] },
+      { id: "heading", type: "knob", params: { from: 0, to: 270, step: "1", initial: 0 }, pos: [0, 200] },
+      { id: "speed_is", type: "display", pos: [300, 0] },
+      { id: "heading_is", type: "display", pos: [300, 200] },
+    ],
+    edges: [
+      { from: ["speed", "y"], to: ["speed_is", "in"] },
+      { from: ["heading", "y"], to: ["heading_is", "in"] },
+    ],
+  },
+};
+
+test("a key held or tapped 30 times a second during a run moves a step for each press", {
+  skip: missing,
+  timeout: 180_000,
+}, async () => {
+  const tmp = tempDir("board-dials-counted");
+  const folder = path.join(tmp, "Furuta Lab"),
+    home = path.join(tmp, "home");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(folder, "counted.psf"), JSON.stringify(COUNTED));
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const { page } = app;
+  try {
+    const { cmd, run, until, settled, key } = page;
+    const card = (id: string) => `document.querySelector('.pg-board [data-card="${id}"]')`;
+    const control = (id: string) => `${card(id)}.querySelector(".dial-control")`;
+    const reads = (id: string) => `${card(id)}.querySelector("output")?.textContent.trim()`;
+
+    await cmd("Page.navigate", { url: app.url("counted.psf") });
+    await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("counted.psf")`, 40000);
+    await key("3", "Digit3", 51, 1); // Alt 3: the Board
+    await until("the Board", `document.querySelector('.pg-board [data-card="heading"]')`);
+    await settled();
+    await key("r", "KeyR", 82, CTRL);
+    await until("the Knob to work", `!${control("heading")}.inert`, 30000);
+
+    /** 27 presses of an arrow on `id`, 33 ms apart: the one key held, or 27 taps. */
+    const press = async (id: string, arrow: "ArrowUp" | "ArrowDown", held: boolean) => {
+      await run(`${control(id)}.focus()`);
+      const event = { key: arrow, code: arrow, windowsVirtualKeyCode: arrow === "ArrowUp" ? 38 : 40 };
+      const start = performance.now();
+      for (let i = 0; i < 27; i++) {
+        await sleep(Math.max(0, start + i * 33 - performance.now()));
+        await cmd("Input.dispatchKeyEvent", { type: "rawKeyDown", ...event, autoRepeat: held && i > 0 });
+        if (!held) await cmd("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+      }
+      if (held) await cmd("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+    };
+    const arrived: string[] = [];
+    for (const [id, arrow, held, to] of [
+      ["heading", "ArrowUp", true, 27],
+      ["heading", "ArrowDown", false, 0],
+      ["speed", "ArrowUp", true, 27],
+      ["speed", "ArrowDown", false, 0],
+    ] as const) {
+      await press(id, arrow, held);
+      await sleep(1000); // what the run answers last is in
+      const got = await run<string>(reads(`${id}_is`));
+      arrived.push(
+        `${id} ${held ? "held" : "tapped"} to ${to}: the run has ${got}, the control shows ${await run<string>(reads(id))}`,
+      );
+    }
+    assert.deepEqual(arrived, [
+      "heading held to 27: the run has 27, the control shows 27",
+      "heading tapped to 0: the run has 0, the control shows 0",
+      "speed held to 27: the run has 27, the control shows 27",
+      "speed tapped to 0: the run has 0, the control shows 0",
+    ]);
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();

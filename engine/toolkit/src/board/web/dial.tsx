@@ -1,6 +1,7 @@
 // What the Slider's and the Knob's instruments share: the block's settings for the kit's control, and the `input` each
-// move sends. The control shows only what the run latched (after it and in a replay too), before a run the number it
-// starts at. Nothing to draw while its range, or the start it would show, isn't known.
+// move sends. The control is given what the run latched (after it and in a replay too), before a run the number it
+// starts at; during a run it shows what was just set until the run says it. Nothing to draw while its range, or the start
+// it would show, isn't known.
 import type { InstrumentProps } from "@paperboat/host";
 import type { SliderInstrumentProps } from "@paperboatlab/ui/plot";
 import { number, start, unworked, works } from "./settings.ts";
