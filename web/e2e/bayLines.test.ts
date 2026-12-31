@@ -136,8 +136,15 @@ test("the lines over the flow lie over the Station page, each of them, in every 
   await taken(a);
   await onTop(a, 2, "needs and missing board");
   // the Station page is up there, behind them: without this the test would say nothing
-  const [page, line] = await Promise.all([a.locator(".pg-station").boundingBox(), a.locator(LINES).first().boundingBox()]);
-  assert.ok(page!.y < line!.y && page!.y + page!.height > line!.y + line!.height / 2, JSON.stringify([page, line]));
+  const [page, line] = await a.evaluate(
+    (lines) =>
+      [".pg-station", lines].map((at) => {
+        const { top = 0, bottom = 0 } = document.querySelector(at)?.getBoundingClientRect() ?? {};
+        return { top, bottom };
+      }),
+    LINES,
+  );
+  assert.ok(page.top < line.top && page.bottom > (line.top + line.bottom) / 2, JSON.stringify([page, line]));
   // the other window trashes the file: the window that did it closes it, this one says so, with Restore and Save as
   await missing(b);
   await b.goto(url);
