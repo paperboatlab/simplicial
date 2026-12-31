@@ -207,6 +207,10 @@ test("a guest whose sign-in ended while the share was down is told so, and takes
   await w.share();
   const told = ada.getByRole("dialog", { name: "Access ended" });
   await told.waitFor();
+  // F1 on it opens the page on a shared hub's access, not the one on Simplicial stopped
+  assert.equal(await told.getAttribute("data-help"), "simplicial.dialog.access-ended");
+  const help = JSON.parse(fs.readFileSync(new URL("../dist/docs/reader/help.json", import.meta.url), "utf8")).help;
+  assert.equal(help["simplicial.dialog.access-ended"], "guides/share/work-in-a-shared-hub#troubleshooting");
   assert.match(await told.innerText(), /Your sign-in to this hub has ended\./);
   await told.getByRole("button", { name: "Sign in, in a new tab" }).waitFor();
   await waitFor("no more trying", async () => (await ada.getByText("Lost the station").count()) === 0);
