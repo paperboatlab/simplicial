@@ -2937,20 +2937,21 @@ TEST_CASE("same-name exports running together keep separate unpack folders (#657
   REQUIRE(fs::is_regular_file(cli));
   NEEDS_THE_LIST();
   const fs::path paperboat = fake_paperboat(root / "paperboat", "build");
-  const auto package = [&](const std::string& at, int k) {
-    const fs::path src = root / "source" / at / "tiny", pst = root / "hub" / at / "tiny.pst";
-    fs::create_directories(src);
-    fs::create_directories(pst.parent_path());
-    std::ofstream(src / "station.toml")
-        << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\n"
-           "language = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
-    std::ofstream(src / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n# k = " << k << "\n";
-    std::ofstream(src / "main.cpp") << "int main() {}\n";
-    std::ofstream(src / "CMakeLists.txt") << "project(tiny CXX)\n";
-    const auto packed = pack_with(paperboat, src, pst);
-    REQUIRE(packed.value("ok", false));
-    return std::pair{pst, packed.value("sha256", std::string{})};
-  };
+  const auto package =
+      [&](const std::string& at, int k) {
+        const fs::path src = root / "source" / at / "tiny", pst = root / "hub" / at / "tiny.pst";
+        fs::create_directories(src);
+        fs::create_directories(pst.parent_path());
+        std::ofstream(src / "station.toml")
+            << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\n"
+               "language = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
+        std::ofstream(src / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n# k = " << k << "\n";
+        std::ofstream(src / "main.cpp") << "int main() {}\n";
+        std::ofstream(src / "CMakeLists.txt") << "project(tiny CXX)\n";
+        const auto packed = pack_with(paperboat, src, pst);
+        REQUIRE(packed.value("ok", false));
+        return std::pair{pst, packed.value("sha256", std::string{})};
+      };
   const auto [first, first_sha] = package("a", 1);
   const auto [second, second_sha] = package("b", 3);
   REQUIRE(first_sha.size() == 64);
