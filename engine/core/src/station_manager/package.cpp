@@ -52,9 +52,11 @@ bool as_unpacked(const fs::path& dir) {
   return !ec && found == files.size();
 }
 
+}  // namespace
+
 // Whether a station runs from `dir` or is starting from it, or any process works in it or names it: one that another
 // program started, with records of its own or none.
-bool in_use(const fs::path& dir) {
+bool station_manager_detail::in_use(const fs::path& dir) {
   std::error_code ec;
   const fs::path real = fs::weakly_canonical(dir, ec);
   const auto within = [&](const fs::path& path) {
@@ -69,8 +71,6 @@ bool in_use(const fs::path& dir) {
                              [&](const StartingStation& s) { return s.state != "failed" && within(s.dir); }) ||
          ProcessRunner::any_uses(dir);
 }
-
-}  // namespace
 
 PackResult StationManager::pack_station(const fs::path& path, const fs::path& out_path, bool /*fast*/,
                                         const PackProgress& progress, const PackMessage& message) {

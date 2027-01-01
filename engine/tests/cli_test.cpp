@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <csignal>
@@ -2924,6 +2925,201 @@ TEST_CASE("the station of a replaced package ends once the new one is up and no 
   ::close(up);
   ::unsetenv(core::kWindowStartEnv);
   core::ProcessRunner::kill_pgid(newer);
+  for (const auto& [name, v] : was) v ? (void)::setenv(name.c_str(), v->c_str(), 1) : (void)::unsetenv(name.c_str());
+  fs::remove_all(root, ec);
+}
+
+TEST_CASE("same-name exports running together keep separate unpack folders (#657)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_separate_unpack_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path cli = find_cli(), launched = root / "launched.txt";
+  REQUIRE(fs::is_regular_file(cli));
+  NEEDS_THE_LIST();
+  const fs::path paperboat = fake_paperboat(root / "paperboat", "build");
+  const auto package =
+      [&](const std::string& at, int k) {
+        const fs::path src = root / "source" / at / "tiny", pst = root / "hub" / at / "tiny.pst";
+        fs::create_directories(src);
+        fs::create_directories(pst.parent_path());
+        std::ofstream(src / "station.toml")
+            << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\n"
+               "language = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
+        std::ofstream(src / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n# k = " << k << "\n";
+        std::ofstream(src / "main.cpp") << "int main() {}\n";
+        std::ofstream(src / "CMakeLists.txt") << "project(tiny CXX)\n";
+        const auto packed = pack_with(paperboat, src, pst);
+        REQUIRE(packed.value("ok", false));
+        return std::pair{pst, packed.value("sha256", std::string{})};
+      };
+  const auto [first, first_sha] = package("a", 1);
+  const auto [second, second_sha] = package("b", 3);
+  REQUIRE(first_sha.size() == 64);
+  REQUIRE(second_sha.size() == 64);
+  REQUIRE(first_sha != second_sha);
+
+  const fs::path host = root / "host.sh";
+  std::ofstream(host) << "#!/bin/sh\n"
+                         "while [ $# -gt 0 ]; do [ \"$1\" = --port ] && port=$2; shift; done\n"
+                         "echo \"$$ $port $(pwd) $(grep -o 'k = [0-9]' descriptor.toml)\" >> \""
+                      << launched.string()
+                      << "\"\n"
+                         "exec python3 -c 'import socket, sys, time; s = socket.create_server((\"127.0.0.1\", "
+                         "int(sys.argv[1]))); time.sleep(60)' \"$port\"\n";
+  fs::permissions(host, fs::perms::owner_all);
+
+  const int base_port = test_port(3);
+  const std::vector<std::pair<std::string, std::string>> env = {
+      {"HOME", (root / "home").string()},
+      {"PAPERBOAT_HOME", (root / "home" / "paperboat").string()},
+      {"PAPERBOAT_BIN", paperboat.string()},
+      {"PAPERBOAT_STATION", host.string()},
+      {"PAPERBOAT_RUNTIME_DIR", core::StationManager::runtime_dir().string()}};
+  std::vector<int> starters;
+  const std::vector<int> ports = {base_port, base_port + 1, base_port + 2};
+  struct Stop {
+    const std::vector<int>& starters;
+    const std::vector<int>& ports;
+    fs::path launched, root;
+    ~Stop() {
+      for (const int pid : starters) core::ProcessRunner::kill_pgid(pid);
+      for (const auto& line : lines_of(launched)) core::ProcessRunner::kill_pid(std::stoi(line));
+      for (const int port : ports) core::StationManager::unregister_running_station(port);
+      std::error_code gone;
+      fs::remove_all(root, gone);
+    }
+  } const stop{starters, ports, launched, root};
+
+  const auto start_and_wait = [&](const fs::path& pst, int port, std::size_t expected_lines) {
+    const std::vector<std::string> cmd = {cli.string(), "start", pst.string(), "--port", std::to_string(port)};
+    const fs::path log = root / ("start-" + std::to_string(port) + ".log");
+    const int pid = core::ProcessRunner::run_detached(cmd, {}, env, log);
+    REQUIRE(pid > 0);
+    starters.push_back(pid);
+    bool ready = false;
+    for (int i = 0; i < 600 && !ready; ++i) {
+      ready = core::StationManager::is_port_listening(port) && lines_of(launched).size() >= expected_lines;
+      if (!ready) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    REQUIRE(ready);
+  };
+  const auto parse_line = [](const std::string& line) {
+    std::istringstream in(line);
+    int pid = 0, port = 0;
+    std::string dir, tag;
+    in >> pid >> port >> dir;
+    std::getline(in >> std::ws, tag);
+    return std::pair{fs::path(dir), tag};
+  };
+  const auto read_text = [](const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    std::ostringstream out;
+    out << in.rdbuf();
+    return out.str();
+  };
+
+  start_and_wait(first, base_port, 1);
+  // the first host is already listening, so the unpack lock is free when the second export starts
+  start_and_wait(second, base_port + 1, 2);
+  const auto lines2 = lines_of(launched);
+  REQUIRE(lines2.size() == 2);
+  const auto [dir1, tag1] = parse_line(lines2[0]);
+  const auto [dir2, tag2] = parse_line(lines2[1]);
+  CHECK(tag1 == "k = 1");
+  CHECK(tag2 == "k = 3");
+  CHECK_FALSE(fs::equivalent(dir1, dir2, ec));
+  CHECK_FALSE(ec);
+  CHECK(dir2.filename().string() == "tiny-" + second_sha.substr(0, 12));
+  CHECK(read_text(dir1 / "descriptor.toml").find("k = 1") != std::string::npos);
+  CHECK(read_text(dir2 / "descriptor.toml").find("k = 3") != std::string::npos);
+
+  // starting the second export again reuses its digest folder and leaves the first intact
+  start_and_wait(second, base_port + 2, 3);
+  const auto lines3 = lines_of(launched);
+  REQUIRE(lines3.size() == 3);
+  const auto [dir3, tag3] = parse_line(lines3[2]);
+  CHECK(tag3 == "k = 3");
+  CHECK(fs::equivalent(dir3, dir2, ec));
+  CHECK_FALSE(ec);
+  CHECK(read_text(dir1 / "descriptor.toml").find("k = 1") != std::string::npos);
+}
+
+TEST_CASE("a stale package pin is refused and a matching pin is dropped from the host environment (#657)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_pin_env_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "tiny", pst = root / "tiny.pst", env_file = root / "env.txt";
+  fs::create_directories(src);
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "CMakeLists.txt") << "project(tiny CXX)\n";
+  const fs::path paperboat = fake_paperboat(root / "paperboat", "build");
+  const auto packed = pack_with(paperboat, src, pst);
+  REQUIRE(packed.value("ok", false));
+  std::string sha = packed.value("sha256", std::string{});
+  REQUIRE(sha.size() == 64);
+
+  const fs::path host = root / "host.sh";
+  const std::string out = env_file.string();
+  std::ofstream(host) << "#!/bin/sh\n"
+                         "if [ -z \"${PAPERBOAT_START_PACKAGE_SHA256+x}\" ]; then\n"
+                         "  echo UNSET > \""
+                      << out
+                      << "\"\n"
+                         "else\n"
+                         "  echo \"SET:$PAPERBOAT_START_PACKAGE_SHA256\" > \""
+                      << out
+                      << "\"\n"
+                         "fi\n";
+  fs::permissions(host, fs::perms::owner_all);
+
+  std::map<std::string, std::optional<std::string>> was;
+  const char* names[] = {"HOME", "PAPERBOAT_HOME", "PAPERBOAT_BIN", "PAPERBOAT_STATION",
+                         "PAPERBOAT_START_PACKAGE_SHA256"};
+  for (const char* name : names) {
+    const char* v = std::getenv(name);
+    was[name] = v ? std::optional<std::string>(v) : std::nullopt;
+  }
+  ::setenv("HOME", (root / "home").c_str(), 1);
+  ::setenv("PAPERBOAT_HOME", (root / "home" / "paperboat").c_str(), 1);
+  ::setenv("PAPERBOAT_BIN", paperboat.c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
+  NEEDS_THE_LIST();
+
+  const int port = test_port();
+  core::StationRunOptions opts;
+  opts.port = port;
+  const std::string stale(64, '0');
+  REQUIRE(stale != sha);
+  ::setenv("PAPERBOAT_START_PACKAGE_SHA256", stale.c_str(), 1);
+  std::ostringstream err_out;
+  auto* saved_err = std::cerr.rdbuf(err_out.rdbuf());
+  const int refused_code = core::StationManager::run_station(pst, opts);
+  std::cerr.rdbuf(saved_err);
+  CHECK(refused_code == 1);
+  CHECK(err_out.str().find("the selected package changed before it started") != std::string::npos);
+  CHECK(std::getenv("PAPERBOAT_START_PACKAGE_SHA256") == nullptr);
+  CHECK_FALSE(fs::exists(env_file));
+  const auto starts = core::StationManager::list_starting_stations();
+  const auto found = std::ranges::find_if(starts, [port](const auto& s) { return s.port == port; });
+  REQUIRE(found != starts.end());
+  CHECK(found->state == "failed");
+  CHECK(found->error.find("the selected package changed before it started") != std::string::npos);
+  core::StationManager::remove_start_record(::getpid());
+
+  // case-insensitive match succeeds, and the pin is not inherited by the station host
+  std::ranges::transform(sha, sha.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+  ::setenv("PAPERBOAT_START_PACKAGE_SHA256", sha.c_str(), 1);
+  CHECK(core::StationManager::run_station(pst, opts) == 0);
+  CHECK(std::getenv("PAPERBOAT_START_PACKAGE_SHA256") == nullptr);
+  REQUIRE(fs::is_regular_file(env_file));
+  std::string host_env;
+  std::ifstream env_in(env_file);
+  std::getline(env_in, host_env);
+  CHECK(host_env == "UNSET");
+
   for (const auto& [name, v] : was) v ? (void)::setenv(name.c_str(), v->c_str(), 1) : (void)::unsetenv(name.c_str());
   fs::remove_all(root, ec);
 }

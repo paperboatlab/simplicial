@@ -310,6 +310,8 @@ inline ProcessResult run_packer(const std::vector<std::string>& args, const fs::
   return r;
 }
 
+// Whether a station runs from `dir` or is starting from it, or any process works in it or names it (package.cpp).
+bool in_use(const fs::path& dir);
 // The runtime dir, made if missing: the user's alone (0700), as paperboatd makes it (records.cpp).
 fs::path made_runtime_dir();
 // The process the list of what runs names for `port` (a station, a page server); 0 when none does (records.cpp).
