@@ -362,8 +362,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   const bool building = kind == StationKind::Cpp && opts.build;
   StartingStation start{.name = domain_name,
                         .dir = dir,
-                        // a headless run on the station's own port has none: that port's records are another's
-                        .port = takes_port || opts.port > 0 ? port : 0,
+                        // a headless run listens on no port: another station's port records are not its own
+                        .port = takes_port ? port : 0,
                         .pid = platform::current_pid(),
                         .state = building ? "building" : "starting",
                         .stage = "prepare",
