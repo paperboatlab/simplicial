@@ -29,6 +29,24 @@ bool is_run_error(std::string_view line) {
   return m.is_object() && m.value("type", "") == "log" && m.value("level", "") == "error";
 }
 
+bool same_digest(std::string_view a, std::string_view b) {
+  return !a.empty() && a.size() == b.size() &&
+         std::equal(a.begin(), a.end(), b.begin(),
+                    [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
+}
+
+// The digest the page server's start pinned this one to: read once, and not handed on to what this start runs.
+std::string take_package_pin() {
+  std::string selected;
+  if (const char* pinned = std::getenv("PAPERBOAT_START_PACKAGE_SHA256"); pinned && *pinned) selected = pinned;
+#if defined(_WIN32)
+  _putenv_s("PAPERBOAT_START_PACKAGE_SHA256", "");
+#else
+  unsetenv("PAPERBOAT_START_PACKAGE_SHA256");
+#endif
+  return selected;
+}
+
 }  // namespace
 
 StationKind StationManager::detect_station_kind(const fs::path& path) {
@@ -211,55 +229,68 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 
   // If target is an archive (.pst or .paperboat-pkg or .pkk), unpack it first to user_stations_dir
   const fs::path from_package = is_package(target) ? fs::absolute(target) : fs::path{};
-  // Every package of one file name unpacks into that one folder: this start has it to itself from the unpack until its
-  // station serves, and so has read it (#655).
-  std::optional<RuntimeLock> folder;
-  if (is_package(target)) {
-    folder.emplace("unpack-" + target.stem().string() + ".lock");
+  const std::string selected_sha256 = from_package.empty() ? std::string{} : take_package_pin();
+  const std::string package_stem = from_package.empty() ? std::string{} : target.stem().string();
+  // Every package of one file name shares `unpack-<stem>.lock` while choosing and unpacking its folder until its
+  // station serves (#655). When another export already uses `udir/<stem>`, this export unpacks into its own
+  // `udir/<stem>-<sha12>` folder so a running host never has its files replaced underneath it (#657).
+  std::optional<RuntimeLock> folder, chosen_lock;
+  std::string package_sha256;
+  if (!from_package.empty()) {
+    folder.emplace("unpack-" + package_stem + ".lock");
+    const auto packages = hubs::stations({target});
+    const std::string archive_sha256 = packages.size() == 1 ? packages.front().sha256 : std::string{};
+    if (!selected_sha256.empty() && !archive_sha256.empty() && !same_digest(selected_sha256, archive_sha256))
+      return refused("the selected package changed before it started; choose the current package again");
     fs::path udir = user_stations_dir();
     std::error_code ec;
     fs::create_directories(udir, ec);
-    std::string stem = target.stem().string();
-    fs::path dest = udir / stem;
-    std::cout << "==> Unpacking package " << target.filename().string() << " to " << dest.string() << "…\n";
-    auto unpack_res = unpack_station(
-        target, dest, /*verify=*/true,
-        [](int files, int total, uint64_t bytes) {
-          std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB"
-                    << (files == total ? "\n" : "") << std::flush;
-        },
-        /*own=*/true);
-    if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("It runs an FMU"))
-      return refused(unpack_res.errors.front());  // fmu_refusal, naming the package
-    if (!unpack_res.ok) {
-      // what the check found says it all: the package itself unpacked
-      std::string why = unpack_res.unverified ? "" : "failed to unpack package: ";
-      for (std::size_t i = 0; i < unpack_res.errors.size(); ++i) why += (i ? "; " : "") + unpack_res.errors[i];
-      return refused(why);
+    const fs::path base = udir / package_stem;
+    const fs::path by_digest =
+        archive_sha256.size() >= 12 ? udir / (package_stem + "-" + archive_sha256.substr(0, 12)) : fs::path{};
+    const std::string base_sha = unpacked_digest(base);
+    const std::string digest_sha = by_digest.empty() ? std::string{} : unpacked_digest(by_digest);
+    fs::path dest = base;
+    if (!by_digest.empty() && same_digest(digest_sha, archive_sha256)) {
+      dest = by_digest;
+    } else if (!by_digest.empty() && !base_sha.empty() && !same_digest(base_sha, archive_sha256) && in_use(base)) {
+      dest = by_digest;
     }
-    target = unpack_res.destination_dir;
-  }
-
-  // The host records only its unpacked folder, which every export of that file name shares: the archive it came from
-  // and its digest go in this start's record (below), where a running host's listing finds them.
-  std::string package_sha256;
-  if (!from_package.empty()) {
+    if (dest != base) chosen_lock.emplace("unpack-" + dest.filename().string() + ".lock");
+    const std::string chosen_sha = dest == base ? base_sha : digest_sha;
+    const bool keep_running = !archive_sha256.empty() && same_digest(chosen_sha, archive_sha256) && in_use(dest);
+    if (keep_running) {
+      if (const auto why = fmu_refusal(dest, from_package); !why.empty()) return refused(why);
+      const auto check_res = check_station(dest, /*fast=*/true);
+      if (!check_res.ok) {
+        std::string why;
+        for (std::size_t i = 0; i < check_res.errors.size(); ++i) why += (i ? "; " : "") + check_res.errors[i];
+        return refused(why);
+      }
+      target = dest;
+    } else {
+      std::cout << "==> Unpacking package " << target.filename().string() << " to " << dest.string() << "…\n";
+      auto unpack_res = unpack_station(
+          target, dest, /*verify=*/true,
+          [](int files, int total, uint64_t bytes) {
+            std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB"
+                      << (files == total ? "\n" : "") << std::flush;
+          },
+          /*own=*/true);
+      if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("It runs an FMU"))
+        return refused(unpack_res.errors.front());  // fmu_refusal, naming the package
+      if (!unpack_res.ok) {
+        // what the check found says it all: the package itself unpacked
+        std::string why = unpack_res.unverified ? "" : "failed to unpack package: ";
+        for (std::size_t i = 0; i < unpack_res.errors.size(); ++i) why += (i ? "; " : "") + unpack_res.errors[i];
+        return refused(why);
+      }
+      target = unpack_res.destination_dir;
+    }
     package_sha256 = unpacked_digest(target);
     if (package_sha256.empty()) return refused("could not verify the extracted package digest");
-    // The digest the page server's start pinned this one to: read once, and not handed on to what this start runs.
-    std::string selected;
-    if (const char* pinned = std::getenv("PAPERBOAT_START_PACKAGE_SHA256"); pinned && *pinned) selected = pinned;
-#if defined(_WIN32)
-    _putenv_s("PAPERBOAT_START_PACKAGE_SHA256", "");
-#else
-    unsetenv("PAPERBOAT_START_PACKAGE_SHA256");
-#endif
-    if (!selected.empty()) {
-      const bool same = selected.size() == package_sha256.size() &&
-                        std::equal(selected.begin(), selected.end(), package_sha256.begin(),
-                                   [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
-      if (!same) return refused("the selected package changed before it started; choose the current package again");
-    }
+    if (!selected_sha256.empty() && !same_digest(selected_sha256, package_sha256))
+      return refused("the selected package changed before it started; choose the current package again");
     // the versions before this one that an earlier start unpacked and nothing uses go (#858); a .pst brings one back
     for (const fs::path& old : remove_older_versions(target))
       std::cout << "==> Removed an older version that no station runs: " << old.string() << std::endl;
@@ -321,7 +352,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // the run would get the modules the station there imported, as they were before an edit, and share their state
   // (paperboat#917).
   const bool takes_port = !opts.run || kind == StationKind::Python || kind == StationKind::Julia;
-  const std::string domain_name = is_prebuilt_wb ? "scratchpad" : dir.filename().string();
+  const std::string domain_name =
+      is_prebuilt_wb ? "scratchpad" : (!package_stem.empty() ? package_stem : dir.filename().string());
   // Flushed per line: when stdout is a pipe (the console, a log file) lines still come live.
   std::string last_error;  // the station's last `error: …` line: why it stopped, for the window waiting on it
   // A headless run that writes its results file (`run <flow.psf> --results`) has every sample and message in it: the
@@ -422,6 +454,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       while (!over && !up) {
         if (start.port > 0 && is_port_listening(start.port)) {
           up = true;
+          chosen_lock.reset();
           folder.reset();
         } else {
           std::this_thread::sleep_for(std::chrono::milliseconds(50));
