@@ -3,18 +3,10 @@
 // provides, and the flows of the open folder or hub that are on it, newest first; then the keys of the file
 // workflow (Open folder…, Open file…, Connect to a hub…) and the recent lists. With a hub open it also imports a flow from
 // outside. App.tsx supplies what it reads and does what it asks: this is the drawing, on the kit's Start classes.
-import { Icon, Key, Spinner, Tag, useTicker } from "@paperboatlab/ui";
+import { Icon, Key, Tag, useTicker } from "@paperboatlab/ui";
 import { FileIcon } from "@paperboatlab/ui/files";
 import { HubMark } from "@paperboatlab/ui/hub";
-import {
-  baseName,
-  isOpening,
-  recentFor,
-  tilde,
-  when,
-  type Opening,
-  type RecentEntry,
-} from "@paperboatlab/ui/workspace";
+import { StartOpening, StartRecent, StartRow, when, type Opening, type RecentEntry } from "@paperboatlab/ui/workspace";
 import { useEffect, useRef } from "react";
 import { HELP } from "./docs.ts";
 import type { FlowItem, Provided } from "./stationPage.ts";
@@ -51,12 +43,6 @@ export type StationPageProps = {
   onRecent: (entry: RecentEntry) => void;
 };
 
-/** How long ago `at` was, kept right while the page stands idle: this text alone is drawn again, once a minute. */
-function Age({ at, now }: { at: number; now?: number }) {
-  const clock = useTicker(true, 60_000);
-  return when(at, now ?? clock / 1000);
-}
-
 export function StationPage(p: StationPageProps) {
   const picker = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLElement>(null);
@@ -67,49 +53,9 @@ export function StationPage(p: StationPageProps) {
       card.current?.focus({ preventScroll: true });
   }, []);
   const busy = !!p.opening && !p.opening.error;
-  const shown = recentFor({ version: 1, recent: [...p.recent] }, "simplicial", { hubs: p.hubs });
-  const row = (e: RecentEntry) => (
-    <button
-      type="button"
-      className={`start-rec${isOpening(p.opening, e) ? " opening" : ""}`}
-      title={e.path}
-      disabled={busy}
-      aria-busy={(isOpening(p.opening, e) && busy) || undefined}
-      onClick={() => p.onRecent(e)}
-    >
-      {isOpening(p.opening, e) && busy ? (
-        <Spinner size={16} />
-      ) : e.kind === "hub" ? (
-        <HubMark />
-      ) : (
-        <FileIcon name={e.path} kind={e.kind === "folder" ? "folder" : "file"} className="ws-glyph" />
-      )}
-      <span>
-        <b>{baseName(e.path)}</b>
-        <small
-          className={isOpening(p.opening, e) && p.opening?.error ? "bad" : undefined}
-          role={isOpening(p.opening, e) && p.opening?.error ? "alert" : undefined}
-        >
-          {(isOpening(p.opening, e) && p.opening?.error) || tilde(e.path, p.home)}
-        </small>
-      </span>
-      <em>
-        <Age at={e.at} now={p.now} />
-      </em>
-    </button>
-  );
-  const group = (title: string, rows: RecentEntry[]) =>
-    rows.length > 0 && (
-      <div className="start-group">
-        <h3 className="start-glab">{title}</h3>
-        <ul className="station-list" aria-label={title}>
-          {rows.map((e) => (
-            <li key={`${e.kind}:${e.path}`}>{row(e)}</li>
-          ))}
-        </ul>
-      </div>
-    );
-  const none = !shown.folders.length && !shown.hubs.length && !shown.files.length;
+  // The clock the ages are told by, kept right while the page stands idle: it is read again once a minute.
+  const clock = useTicker(true, 60_000);
+  const now = p.now ?? clock / 1000;
   return (
     <section
       ref={card}
@@ -145,7 +91,7 @@ export function StationPage(p: StationPageProps) {
               <h3 className="start-glab">
                 {g.label} <span>{g.items.length + g.more}</span>
               </h3>
-              <ul className="station-list station-tags" aria-label={g.label}>
+              <ul className="start-list station-tags" aria-label={g.label}>
                 {g.items.map((item) => (
                   <li key={item}>
                     <Tag>{item}</Tag>
@@ -207,26 +153,23 @@ export function StationPage(p: StationPageProps) {
             {p.flows === undefined ? null : p.flows === null ? (
               <p className="start-none">Open a folder or a hub to see the flows saved on {p.name}.</p>
             ) : p.flows.length ? (
-              <ul className="station-list" aria-label={`Flows on ${p.name}`}>
+              <ul className="start-list" aria-label={`Flows on ${p.name}`}>
                 {p.flows.map((f) => (
                   <li key={f.path}>
-                    <button
-                      type="button"
-                      className="start-rec"
+                    <StartRow
+                      icon={<FileIcon name={f.path} className="ws-glyph" />}
+                      name={f.name}
+                      detail={f.path}
                       title={f.path}
+                      end={
+                        <>
+                          {f.open && <Tag>Open</Tag>}
+                          {f.at !== undefined && when(f.at, now)}
+                        </>
+                      }
                       disabled={busy}
                       onClick={() => p.onFlow(f)}
-                    >
-                      <FileIcon name={f.path} className="ws-glyph" />
-                      <span>
-                        <b>{f.name}</b>
-                        <small>{f.path}</small>
-                      </span>
-                      <em className="station-end">
-                        {f.open && <Tag>Open</Tag>}
-                        {f.at !== undefined && <Age at={f.at} now={p.now} />}
-                      </em>
-                    </button>
+                    />
                   </li>
                 ))}
               </ul>
@@ -234,34 +177,16 @@ export function StationPage(p: StationPageProps) {
               <p className="start-none">No flow here uses {p.name} yet.</p>
             )}
           </div>
-          {p.opening?.error && !shown.folders.concat(shown.hubs, shown.files).some((e) => isOpening(p.opening, e)) && (
-            <div className="start-opening bad" role="alert">
-              <Icon name="error" />
-              <span>
-                <b>Couldn't open {p.opening.name}</b>
-                <small>{p.opening.error}</small>
-              </span>
-            </div>
-          )}
-          {busy && p.opening?.detail && (
-            <div className="start-more" role="status">
-              <span>{p.opening.detail}</span>
-              {p.opening.onCancel && (
-                <Key size="sm" kind="quiet" onClick={p.opening.onCancel}>
-                  Cancel
-                </Key>
-              )}
-            </div>
-          )}
-          {none ? (
-            <p className="start-none">Nothing opened yet: what you open shows here.</p>
-          ) : (
-            <>
-              {group("Folders", shown.folders)}
-              {group("Hubs", shown.hubs)}
-              {group("Files", shown.files)}
-            </>
-          )}
+          <StartOpening app="simplicial" hubs={p.hubs} recent={p.recent} opening={p.opening} />
+          <StartRecent
+            app="simplicial"
+            hubs={p.hubs}
+            recent={p.recent}
+            home={p.home}
+            now={now}
+            opening={p.opening}
+            onRecent={p.onRecent}
+          />
         </div>
       </div>
     </section>
