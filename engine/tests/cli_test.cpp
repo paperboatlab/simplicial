@@ -3202,10 +3202,10 @@ TEST_CASE("paperboat open validates project file and station") {
 // A run beside a window's station: a headless one of a tiny station of that language, on the port where another process
 // listens and is registered. Whether that one is still there after it, and its record.
 struct Beside {
-  bool alive = false, listed = false, ran = false;
+  bool alive = false, listed = false, ran = false, started_on_port = false;
   int code = -1;
 };
-Beside headless_run_beside(const std::string& language, bool named_port) {
+Beside headless_run_beside(const std::string& language, bool named_port, bool fail_build = false) {
   const fs::path root = fs::temp_directory_path() / ("pb_run_leaves_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
@@ -3229,7 +3229,8 @@ Beside headless_run_beside(const std::string& language, bool named_port) {
   REQUIRE(station > 0);
   REQUIRE(what_runs::until([&] { return what_runs::station(port).has_value(); }));
 
-  const fs::path paperboat = fake_paperboat(root / "paperboat", "build"), host = fake_station_host(root / "host");
+  const fs::path paperboat = fake_paperboat(root / "paperboat", fail_build ? "no-podman" : "build"),
+                 host = fake_station_host(root / "host");
   ::setenv("PAPERBOAT_BIN", paperboat.c_str(), 1);
   ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
   core::StationRunOptions opts;
@@ -3241,8 +3242,10 @@ Beside headless_run_beside(const std::string& language, bool named_port) {
   ::unsetenv("PAPERBOAT_STATION");
   out.ran = fs::exists(host.parent_path() / "args.txt");
   out.alive = core::ProcessRunner::is_alive(station);
-  // the station, not the failed start this process has said on its port
   out.listed = what_runs::station(port).value_or(nlohmann::json::object()).value("state", "") == "running";
+  out.started_on_port = std::ranges::any_of(core::StationManager::list_starting_stations(),
+                                            [port](const auto& s) { return s.port == port; });
+  core::StationManager::remove_start_record(::getpid());
   core::ProcessRunner::kill_pid(station);
   if (runtime) ::setenv("PAPERBOAT_RUNTIME_DIR", runtime->c_str(), 1);
   else ::unsetenv("PAPERBOAT_RUNTIME_DIR");
@@ -3258,7 +3261,15 @@ TEST_CASE("a headless run leaves the station on its port running (#618)") {
     CHECK(run.ran);
     CHECK(run.alive);
     CHECK(run.listed);
+    CHECK_FALSE(run.started_on_port);
   }
+  // A failed headless run with --port naming a port in use leaves no start record on that port either (#618).
+  const Beside failed = headless_run_beside("cpp", true, true);
+  CHECK(failed.code == 1);
+  CHECK_FALSE(failed.ran);
+  CHECK(failed.alive);
+  CHECK(failed.listed);
+  CHECK_FALSE(failed.started_on_port);
 }
 
 // A paperboatd before 0.15 has one runtime for a folder: beside the station a window has, the run would compute with the

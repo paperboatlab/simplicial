@@ -321,6 +321,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // the run would get the modules the station there imported, as they were before an edit, and share their state
   // (paperboat#917).
   const bool takes_port = !opts.run || kind == StationKind::Python || kind == StationKind::Julia;
+  const bool port_in_use = (takes_port || opts.port > 0) && is_port_listening(port);
   const std::string domain_name = is_prebuilt_wb ? "scratchpad" : dir.filename().string();
   // Flushed per line: when stdout is a pipe (the console, a log file) lines still come live.
   std::string last_error;  // the station's last `error: …` line: why it stopped, for the window waiting on it
@@ -362,8 +363,9 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   const bool building = kind == StationKind::Cpp && opts.build;
   StartingStation start{.name = domain_name,
                         .dir = dir,
-                        // a headless run on the station's own port has none: that port's records are another's
-                        .port = takes_port || opts.port > 0 ? port : 0,
+                        // a headless run listens on no port: leave another station's port records alone, unless
+                        // --port named a free port of its own
+                        .port = takes_port || (opts.port > 0 && !port_in_use) ? port : 0,
                         .pid = platform::current_pid(),
                         .state = building ? "building" : "starting",
                         .stage = "prepare",
@@ -400,7 +402,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // by now is somebody else's and stays, and the window starts again on another (port_taken).
   const bool windows = std::getenv(kWindowStartEnv) != nullptr;
   const std::string taken = "port " + std::to_string(port) + " is in use by another program";
-  if (takes_port && is_port_listening(port)) {
+  if (takes_port && port_in_use) {
     if (!windows) std::cout << "[notice] port " << port << " is in use, stopping the station on it…\n";
     if (windows || !free_port(port, 2000)) {
       std::cerr << "error: " << taken << (windows ? "\n" : ": choose another with --port\n");
